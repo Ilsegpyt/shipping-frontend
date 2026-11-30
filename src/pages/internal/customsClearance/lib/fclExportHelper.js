@@ -31,7 +31,8 @@ const BASE_EMAIL_COL_WIDTHS = {
   certificateNumber: 100,
   customsDeclarations: 110,
   acidNumber: 135,
-  clearanceType: 85,
+  certificationType: 90,
+  clearanceType: 110,
   customsArea: 95,
   numberOfContainers: 65,
   containerType: 115,
@@ -164,7 +165,7 @@ export function getShipmentChecklistMeta(shipment, fmt) {
 /**
  * Fetches all shipments for the given Customs Clearance tab (respecting backend MaxPageSize = 100).
  */
-export async function fetchAllCustomsShipments({ reportType, status = "Open", search = "", alert = "" }) {
+export async function fetchAllCustomsShipments({ reportType, status = "Open", search = "", alert = "", rulesJson = "", sortBy = "", sortDirection = "" }) {
   const pageSize = 100;
   const firstPage = await customsClearanceService.getAll({
     reportType,
@@ -173,6 +174,9 @@ export async function fetchAllCustomsShipments({ reportType, status = "Open", se
     pageSize,
     search,
     alert,
+    rulesJson,
+    sortBy,
+    sortDirection,
   });
 
   let allItems = Array.isArray(firstPage?.items) ? [...firstPage.items] : [];
@@ -191,6 +195,9 @@ export async function fetchAllCustomsShipments({ reportType, status = "Open", se
           pageSize,
           search,
           alert,
+          rulesJson,
+          sortBy,
+          sortDirection,
         }),
       ),
     );
@@ -250,6 +257,7 @@ export function formatCustomsCellValue(shipment, containerTypeValue, field, fmt,
 
   if (field.key === "clientId") return fmt.clientName(raw);
   if (field.key === "clearanceType") return fmt.clearanceName(raw);
+  if (field.key === "certificationType") return fmt.certificationName(raw);
   if (field.key === "track") return fmt.trackLabel(String(raw));
   if (["pod", "pol", "terminal", "currentStage"].includes(field.key)) {
     return fmt.optionLabel(String(raw));

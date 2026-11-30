@@ -1124,7 +1124,7 @@
 .ccl-root[dir="rtl"] #eTable tr.alert-bad > td:first-child{box-shadow:inset -3px 0 0 var(--bad)}
 .ccl-root #eTable .cbox.cell-alert{font-weight:700}
 .ccl-root #eTable .cbox.eta-soon,.ccl-root #eTable .cbox.eta-today,.ccl-root #eTable .cbox.ft-soon,.ccl-root #eTable .cbox.ft-today{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,var(--card))}
-.ccl-root #eTable .cbox.eta-overdue,.ccl-root #eTable .cbox.ft-expired{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,var(--card));color:var(--bad)}
+.ccl-root #eTable .cbox.eta-overdue,.ccl-root #eTable .cbox.ft-expired,.ccl-root #eTable .cbox.do-overdue{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,var(--card));color:var(--bad)}
 
 /* ---------- Alerts: cell badges, sticky Alert 2/3 errors, briefing dialog ---------- */
 .ccl-root .ccl-alert-badge{display:inline-block;margin-inline-start:6px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.5;white-space:nowrap;vertical-align:middle;color:#fff;background:var(--tone)}
@@ -1155,3 +1155,50 @@
 /* Open table: read-only data cells open the FCL-style details drawer */
 .ccl-root #eTable .cbox.cbox-details{cursor:pointer}
 .ccl-root #eTable .cbox.cbox-details:hover{border-color:#38bdf8!important;box-shadow:0 0 0 2px rgba(56,189,248,.22)!important;background:color-mix(in srgb,#0ea5e9 8%,var(--card))!important}
+
+/* Data Entry toolbar on one wrapping row: quick search + rules + Sort by + Fields / Copy (extra rules wrap) */
+.ccl-root .triptools.triptools-one{align-items:center}
+.ccl-root .triptools.triptools-one>.tripsearch{width:auto;flex:1 1 520px}
+.ccl-root .triptools .tripquick .tripvalue{width:260px;max-width:260px}
+
+/* ---------- Ocean Import: Track row coloring (underneath alerts, errors, selection & hover) ---------- */
+.ccl-root #eTable tr.track-blue{--track-c:#2563eb}
+.ccl-root #eTable tr.track-yellow{--track-c:#eab308}
+.ccl-root #eTable tr.track-green{--track-c:#16a34a}
+.ccl-root #eTable tr.track-green-imports{--track-c:#0d9488}
+.ccl-root #eTable tr.track-red{--track-c:#dc2626}
+.ccl-root #eTable :where(tr.ccl-track) .cbox{background:color-mix(in srgb,var(--track-c) 11%,var(--card))!important;border-color:color-mix(in srgb,var(--track-c) 35%,var(--line))}
+.ccl-root[data-theme="dark"] #eTable :where(tr.ccl-track) .cbox{background:color-mix(in srgb,var(--track-c) 17%,var(--card))!important;border-color:color-mix(in srgb,var(--track-c) 42%,var(--line))}
+.ccl-root #eTable :where(tr.ccl-track) .cbox.cell-locked{background:color-mix(in srgb,var(--track-c) 14%,var(--mist))!important}
+.ccl-root #eTable .cbox.cell-auto{border-style:dashed;color:var(--steel)}
+.ccl-root tr.row-editing td>.cbox.cell-auto{box-shadow:none}
+
+/* Ensure alert and field-error cell highlights always win over Track row tint */
+.ccl-root #eTable .cbox.eta-soon,.ccl-root #eTable .cbox.eta-today,.ccl-root #eTable .cbox.ft-soon,.ccl-root #eTable .cbox.ft-today{border-color:var(--warn)!important;background:color-mix(in srgb,var(--warn) 18%,var(--card))!important}
+.ccl-root #eTable .cbox.eta-overdue,.ccl-root #eTable .cbox.ft-expired,.ccl-root #eTable .cbox.do-overdue{border-color:var(--bad)!important;background:color-mix(in srgb,var(--bad) 16%,var(--card))!important;color:var(--bad)}
+.ccl-root #eTable .cbox.field-error{border:2px solid var(--bad)!important;background:color-mix(in srgb,var(--bad) 14%,var(--card))!important}
+
+/* Smart-search dropdowns (OptionSelect -> SearchableSelect) in the create form and the row editor */
+.ccl-root .ccl-tw.ccl-ss{display:block;width:100%;min-width:0}
+.ccl-root .ccl-tw.ccl-ss [tabindex]{height:30px;min-height:30px;font-size:12px}
+.ccl-root .ccl-tw.ccl-ss.ccl-ss-error [tabindex]{border-color:var(--bad);box-shadow:0 0 0 2px color-mix(in srgb,var(--bad) 18%,transparent)}
+.ccl-root[data-theme="dark"] .ccl-tw.ccl-ss [tabindex]{background:var(--card);border-color:var(--line);color:var(--ink)}
+.ccl-root[data-theme="dark"] .ccl-tw.ccl-ss [tabindex] span{color:var(--ink)}
+
+/* Top horizontal scrollbar kept in sync with the table grid */
+.ccl-root .egrid-topscroll{overflow-x:auto;overflow-y:hidden;height:14px;margin:0 2px 2px}
+.ccl-root .egrid-topscroll>div{height:1px}
+
+/* Soft lock: row locked by another user, manager take over, local draft pill */
+.ccl-root .act-btn.locked{display:inline-flex;flex-direction:column;align-items:center;gap:1px;background:#fffbeb;border-color:#f59e0b;color:#92400e;line-height:1.15;padding:3px 7px;max-width:110px}
+.ccl-root .act-btn.locked svg{display:inline}
+.ccl-root .act-btn.locked .lock-name{font-weight:700;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ccl-root .act-btn.locked small{font-size:9.5px;opacity:.85}
+.ccl-root .act-btn.takeover{display:inline-flex;align-items:center;gap:4px;background:#fef2f2;border-color:#fca5a5;color:#b91c1c;margin-top:3px}
+.ccl-root .draft-pill{display:inline-flex;align-items:center;gap:2px;margin-top:3px;border:1px solid #f59e0b;background:#fffbeb;border-radius:999px;padding:1px 3px}
+.ccl-root .draft-pill button{display:inline-flex;align-items:center;gap:3px;border:0;background:transparent;color:#92400e;font:inherit;font-size:10.5px;font-weight:700;padding:2px 5px;border-radius:999px;cursor:pointer}
+.ccl-root .draft-pill button:hover{background:#fef3c7}
+.ccl-root .draft-pill .x{color:#b45309;padding:2px 4px}
+.ccl-root[data-theme="dark"] .act-btn.locked,.ccl-root[data-theme="dark"] .draft-pill{background:#3b2f12;color:#fcd34d}
+.ccl-root[data-theme="dark"] .draft-pill button{color:#fcd34d}
+.ccl-root #eTable .actions-cell .cbox{flex-wrap:wrap}

@@ -33,15 +33,39 @@ import {
   Eye,
   Copy,
   Check,
+  ClipboardCheck,
 } from 'lucide-react';
 import FclTab from './FclTab';
+import CustomsSuggestionsTab from './CustomsSuggestionsTab';
 import SearchableSelect from '../../../../../components/common/SearchableSelect';
 import { COLS, CONTAINER_TYPES, sortPortsWithPriority, is20Container, PAIR_MERGE_COLS } from '../constants';
 import { fmtDay, fmtTime12, fixDate, normTime } from '../tptEngine';
 import { normalizeContainerType, mapBackendOperationsToFrontend } from '../operationsAdapter';
 import { extractErrorMessage } from '../OceanTransportDashboard';
-import { addContainerUpdate, getOperationById, getOperationStatusAudits, getPagedOperations, lockOperation, unlockOperation, takeOverOperation } from '../../../../../services/operationsService';
+import { addContainerUpdate, getCustomsSuggestionsCount, getFclFilterOptions, getOperationById, getOperationStatusAudits, getPagedOperations, lockOperation, unlockOperation, takeOverOperation } from '../../../../../services/operationsService';
+import FclRulesToolbar from './FclRulesToolbar';
+import { isEgyptianPort } from '../../../../../utils/ports';
+import { ARCHIVE_ONLY_FILTERS, fclRulesJson, newFclRule } from '../fclRules';
 import { useAuth } from '../../../../../auth/AuthContext';
+
+// FCL operation Source column (Form / Import / Fcl / CustomsClearance).
+const SOURCE_COL = { k: 'source', h: 'Source', ar: 'المصدر', t: 'source', g: 'g7', w: 150, uniq: true };
+
+const SOURCE_BADGES = {
+  form: { en: 'Manual', ar: 'إدخال يدوي', cls: 'bg-slate-50 text-slate-700 border-slate-200' },
+  import: { en: 'Excel Import', ar: 'استيراد إكسل', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  fcl: { en: 'FCL', ar: 'FCL', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+  customsclearance: { en: 'Customs Clearance', ar: 'التخليص الجمركي', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
+};
+
+const SourceBadge = ({ source, lang }) => {
+  const badge = SOURCE_BADGES[String(source || 'Form').toLowerCase()] || SOURCE_BADGES.form;
+  return (
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${badge.cls}`}>
+      {lang === 'ar' ? badge.ar : badge.en}
+    </span>
+  );
+};
 
 export const isLockActive = (lockedAtUtc, timeoutMinutes = 10) => {
   if (!lockedAtUtc) return false;
@@ -394,7 +418,12 @@ export default function DataEntryTab({
     dateType: 'created',
     dateFrom: '',
     dateTo: '',
+    rulesJson: '',
+    sortBy: '',
+    sortDirection: 'asc',
   });
+  // Active Import / Export toolbar rules ({ k, v, join }); synced into filters.rulesJson after a short pause.
+  const [ruleRows, setRuleRows] = useState(() => [newFclRule()]);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 10;
@@ -465,6 +494,8 @@ export default function DataEntryTab({
     Object.keys(f || {}).forEach((k) => {
       if (dir === 'Import' && (k === 'clearanceType' || k === 'customs')) return;
       if (dir !== 'Delivered' && dir !== 'Deleted' && k === 'direction') return;
+      if ((dir === 'Import' || dir === 'Export') && ARCHIVE_ONLY_FILTERS.has(k)) return;
+      if (dir !== 'Import' && dir !== 'Export' && (k === 'rulesJson' || k === 'sortBy' || k === 'sortDirection')) return;
       const v = f[k];
       if (v !== '' && v !== null && v !== undefined) {
         clean[k] = v;
@@ -506,6 +537,8 @@ export default function DataEntryTab({
         const isDelivered = targetDir === 'Delivered';
         const isDeleted = targetDir === 'Deleted';
 
+        const activeTab = targetDir === 'Import' || targetDir === 'Export';
+        const archiveFilter = (v) => (activeTab ? undefined : (v || undefined));
         const res = await getPagedOperations({
           page: targetPage,
           pageSize: currentTabSize,
@@ -514,19 +547,22 @@ export default function DataEntryTab({
           onlyActive: (isDelivered || isDeleted) ? false : true,
           isDeleted: isDeleted,
           search: cleanSearch || undefined,
-          client: targetFilters.client || undefined,
-          line: targetFilters.line || undefined,
-          port: targetFilters.port || undefined,
-          transporter: targetFilters.transporter || undefined,
-          containerType: targetFilters.containerType || undefined,
-          destination: targetFilters.destination || undefined,
-          clearanceType: (targetDir === 'Export' || (isDelivered && targetFilters.direction === 'Export')) ? (targetFilters.clearanceType || undefined) : undefined,
-          missingDocs: targetFilters.missingDocs || undefined,
-          createdBy: targetFilters.createdBy || undefined,
-          customs: (targetDir === 'Export' || (isDelivered && targetFilters.direction === 'Export')) ? (targetFilters.customs || undefined) : undefined,
+          client: archiveFilter(targetFilters.client),
+          line: archiveFilter(targetFilters.line),
+          port: archiveFilter(targetFilters.port),
+          transporter: archiveFilter(targetFilters.transporter),
+          containerType: archiveFilter(targetFilters.containerType),
+          destination: archiveFilter(targetFilters.destination),
+          clearanceType: (targetDir === 'Export' || (isDelivered && targetFilters.direction === 'Export')) ? (archiveFilter(targetFilters.clearanceType)) : undefined,
+          missingDocs: archiveFilter(targetFilters.missingDocs),
+          createdBy: archiveFilter(targetFilters.createdBy),
+          customs: (targetDir === 'Export' || (isDelivered && targetFilters.direction === 'Export')) ? (archiveFilter(targetFilters.customs)) : undefined,
           dateType: targetFilters.dateType || undefined,
-          dateFrom: targetFilters.dateFrom || undefined,
-          dateTo: targetFilters.dateTo || undefined,
+          dateFrom: archiveFilter(targetFilters.dateFrom),
+          dateTo: archiveFilter(targetFilters.dateTo),
+          rulesJson: activeTab ? (targetFilters.rulesJson || undefined) : undefined,
+          sortBy: activeTab ? (targetFilters.sortBy || undefined) : undefined,
+          sortDirection: activeTab && targetFilters.sortBy ? targetFilters.sortDirection : undefined,
         });
 
         // Discard response if user changed tab or triggered a newer request while this one was inflight
@@ -676,6 +712,10 @@ export default function DataEntryTab({
       };
     });
   }, [lookups.ports]);
+
+  // Import POD and Export POL are Egyptian ports only (same priority order). Export POD / POW and the
+  // port filter keep the full world list in portOptions.
+  const egyptianPortOptions = useMemo(() => portOptions.filter((o) => isEgyptianPort(o.item)), [portOptions]);
 
   const portTerminalOptions = useMemo(() => {
     return (lookups.portTerminals || []).map((t) => ({
@@ -1718,6 +1758,26 @@ export default function DataEntryTab({
     user?.role === 'SuperAdmin' ||
     user?.permissions?.includes('reports.upload')
   );
+  const canCreate = Boolean(
+    user?.isSuperAdmin ||
+    user?.role === 'SuperAdmin' ||
+    user?.permissions?.includes('operations.create')
+  );
+
+  // FCL "Customs Suggestions" tab badge (pending Ocean Import shipments from Customs Clearance).
+  const [customsSuggestionsCount, setCustomsSuggestionsCount] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    getCustomsSuggestionsCount()
+      .then((n) => { if (!cancelled) setCustomsSuggestionsCount(Number(n) || 0); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  const handleCustomsOperationCreated = useCallback(() => {
+    clearTabPagesCache();
+    if (onRefreshDeleted) onRefreshDeleted();
+  }, [clearTabPagesCache, onRefreshDeleted]);
+  const isFclSideTab = currentDir === 'FCL' || currentDir === 'CustomsSuggestions';
   const isExecutiveMaritime = Boolean(
     user?.roleName === 'Executive Maritime Transportation' ||
     user?.roleName === 'Ocean Operations Specialist' ||
@@ -2785,6 +2845,50 @@ export default function DataEntryTab({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Rules typed in the active toolbar reach the server ~300 ms after the last change, from page 1.
+  const ruleRowsJson = fclRulesJson(ruleRows);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setFilters((prev) => (prev.rulesJson === ruleRowsJson ? prev : { ...prev, rulesJson: ruleRowsJson }));
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [ruleRowsJson]);
+
+  const handleSortChange = (sortBy, sortDirection) => {
+    setFilters((prev) => ({ ...prev, sortBy, sortDirection }));
+    setPage(1);
+  };
+  const handleClearRules = () => {
+    setRuleRows([newFclRule()]);
+    setFilters((prev) => ({ ...prev, rulesJson: '', sortBy: '', sortDirection: 'asc' }));
+    setPage(1);
+  };
+
+  // Excel / Email of the active tabs follow the toolbar; archives keep their own dropdown filters.
+  const isActiveDataEntry = currentDir === 'Import' || currentDir === 'Export';
+  const activeRuleParams = isActiveDataEntry
+    ? { rulesJson: filters.rulesJson || undefined, sortBy: filters.sortBy || undefined, sortDirection: filters.sortBy ? filters.sortDirection : undefined }
+    : {};
+  const exportArchiveFilter = (v) => (isActiveDataEntry ? undefined : (v || undefined));
+
+  // Dropdown values that exist in the current tab only (no cascading); refreshed when the tab's total changes.
+  const [fclOptions, setFclOptions] = useState(null);
+  useEffect(() => {
+    if (!isServerSide) return undefined;
+    const controller = new AbortController();
+    const params =
+      currentDir === 'Delivered'
+        ? { status: 'Delivered', operationType: filters.direction || undefined }
+        : currentDir === 'Deleted'
+          ? { isDeleted: true, operationType: filters.direction || undefined }
+          : { operationType: currentDir, onlyActive: true };
+    getFclFilterOptions(params, { signal: controller.signal })
+      .then((o) => setFclOptions(o || null))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [isServerSide, currentDir, filters.direction, serverTotalCount]);
+
   // New Operation Form State - all dropdowns default to empty/placeholder (-- Select --)
   const [newOp, setNewOp] = useState({
     cntrCount: 0,
@@ -2859,7 +2963,18 @@ export default function DataEntryTab({
   const activeExportCount = useMemo(() => countUniqueShipments(activeExportRows), [activeExportRows]);
   const deliveredCount = useMemo(() => countUniqueShipments(deliveredRows), [deliveredRows]);
 
-  const cols = isDeliveredTab ? (COLS.Delivered || COLS.Export || []) : (COLS[currentDir] || []);
+  // Table-only "Source" column for active Import / Export (kept out of COLS so Excel, email and upload are unchanged).
+  const baseCols = useMemo(
+    () => (isDeliveredTab ? (COLS.Delivered || COLS.Export || []) : (COLS[currentDir] || [])),
+    [isDeliveredTab, currentDir]
+  );
+  const cols = useMemo(() => {
+    if (isDeliveredTab || (currentDir !== 'Import' && currentDir !== 'Export')) return baseCols;
+    const at = baseCols.findIndex((c) => c.k === 'opEntered');
+    const next = [...baseCols];
+    next.splice(at < 0 ? next.length : at, 0, SOURCE_COL);
+    return next;
+  }, [baseCols, isDeliveredTab, currentDir]);
   const rows = isDeliveredTab
     ? (isServerSide ? serverPageRows : deliveredRows)
     : isServerSide
@@ -3077,6 +3192,10 @@ export default function DataEntryTab({
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
+    // Active tabs: only the rules count (the archive dropdowns are not used there).
+    if (currentDir === 'Import' || currentDir === 'Export') {
+      return filters.rulesJson ? JSON.parse(filters.rulesJson).length : 0;
+    }
     if (filters.client) count++;
     if (filters.line) count++;
     if (filters.port) count++;
@@ -3112,7 +3231,11 @@ export default function DataEntryTab({
       dateType: currentDir === 'Deleted' ? 'inactive' : 'created',
       dateFrom: '',
       dateTo: '',
+      rulesJson: '',
+      sortBy: '',
+      sortDirection: 'asc',
     });
+    setRuleRows([newFclRule()]);
     setPage(1);
   };
 
@@ -3535,19 +3658,20 @@ export default function DataEntryTab({
         onlyActive: !isDelivered && !isDeleted,
         isDeleted: isDeleted ? true : undefined,
         status: isDelivered ? 'Delivered' : undefined,
-        client: filters.client || undefined,
-        line: filters.line || undefined,
-        port: filters.port || undefined,
-        transporter: filters.transporter || undefined,
-        containerType: filters.containerType || undefined,
-        destination: filters.destination || undefined,
-        clearanceType: (effectiveOpType === 'Export' || currentDir === 'Export') ? (filters.clearanceType || undefined) : undefined,
-        missingDocs: filters.missingDocs || undefined,
-        createdBy: filters.createdBy || undefined,
-        customs: (effectiveOpType === 'Export' || currentDir === 'Export') ? (filters.customs || undefined) : undefined,
+        client: exportArchiveFilter(filters.client),
+        line: exportArchiveFilter(filters.line),
+        port: exportArchiveFilter(filters.port),
+        transporter: exportArchiveFilter(filters.transporter),
+        containerType: exportArchiveFilter(filters.containerType),
+        destination: exportArchiveFilter(filters.destination),
+        clearanceType: (effectiveOpType === 'Export' || currentDir === 'Export') ? (exportArchiveFilter(filters.clearanceType)) : undefined,
+        missingDocs: exportArchiveFilter(filters.missingDocs),
+        createdBy: exportArchiveFilter(filters.createdBy),
+        customs: (effectiveOpType === 'Export' || currentDir === 'Export') ? (exportArchiveFilter(filters.customs)) : undefined,
         dateType: filters.dateType || undefined,
-        dateFrom: filters.dateFrom || undefined,
-        dateTo: filters.dateTo || undefined,
+        dateFrom: exportArchiveFilter(filters.dateFrom),
+        dateTo: exportArchiveFilter(filters.dateTo),
+        ...activeRuleParams,
       };
 
       const res = await getPagedOperations({
@@ -3638,19 +3762,20 @@ export default function DataEntryTab({
         onlyActive: !isDelivered && !isDeleted,
         isDeleted: isDeleted ? true : undefined,
         status: isDelivered ? 'Delivered' : undefined,
-        client: filters.client || undefined,
-        line: filters.line || undefined,
-        port: filters.port || undefined,
-        transporter: filters.transporter || undefined,
-        containerType: filters.containerType || undefined,
-        destination: filters.destination || undefined,
-        clearanceType: (effectiveOpType === 'Export' || currentDir === 'Export') ? (filters.clearanceType || undefined) : undefined,
-        missingDocs: filters.missingDocs || undefined,
-        createdBy: filters.createdBy || undefined,
-        customs: (effectiveOpType === 'Export' || currentDir === 'Export') ? (filters.customs || undefined) : undefined,
+        client: exportArchiveFilter(filters.client),
+        line: exportArchiveFilter(filters.line),
+        port: exportArchiveFilter(filters.port),
+        transporter: exportArchiveFilter(filters.transporter),
+        containerType: exportArchiveFilter(filters.containerType),
+        destination: exportArchiveFilter(filters.destination),
+        clearanceType: (effectiveOpType === 'Export' || currentDir === 'Export') ? (exportArchiveFilter(filters.clearanceType)) : undefined,
+        missingDocs: exportArchiveFilter(filters.missingDocs),
+        createdBy: exportArchiveFilter(filters.createdBy),
+        customs: (effectiveOpType === 'Export' || currentDir === 'Export') ? (exportArchiveFilter(filters.customs)) : undefined,
         dateType: filters.dateType || undefined,
-        dateFrom: filters.dateFrom || undefined,
-        dateTo: filters.dateTo || undefined,
+        dateFrom: exportArchiveFilter(filters.dateFrom),
+        dateTo: exportArchiveFilter(filters.dateTo),
+        ...activeRuleParams,
       };
 
       const res = await getPagedOperations({
@@ -3805,7 +3930,7 @@ export default function DataEntryTab({
                     <label>{lang === 'ar' ? 'ميناء الشحن (POL)' : 'POL'} <i>{lang === 'ar' ? 'نص' : 'Text'}</i></label>
                     <SearchableSelect
                       value={newOp.portId || newOp.port}
-                      options={portOptions}
+                      options={egyptianPortOptions}
                       placeholder={lang === 'ar' ? '-- اختر الميناء --' : '-- Select Port (POL) --'}
                       onChange={(val, item) => {
                         const pObj = item || portOptions.find((p) => p.value === val)?.item;
@@ -3943,7 +4068,7 @@ export default function DataEntryTab({
                     <label>{lang === 'ar' ? 'ميناء الوصول (POD)' : 'POD'} <i>{lang === 'ar' ? 'نص' : 'Text'}</i></label>
                     <SearchableSelect
                       value={newOp.portId || newOp.port}
-                      options={portOptions}
+                      options={egyptianPortOptions}
                       placeholder={lang === 'ar' ? '-- اختر الميناء --' : '-- Select Port (POD) --'}
                       onChange={(val, item) => {
                         const pObj = item || portOptions.find((p) => p.value === val)?.item;
@@ -4146,6 +4271,20 @@ export default function DataEntryTab({
               {fclRecommendedCount}
             </span>
           </button>
+
+          {/* Customs Suggestions Button (Ocean Import shipments suggested by Customs Clearance) */}
+          <button
+            type="button"
+            onClick={() => handleTabClick('CustomsSuggestions')}
+            className={`etab ${currentDir === 'CustomsSuggestions' ? 'on bg-teal-600 text-white border-teal-600 shadow-sm' : 'border-teal-200 hover:border-teal-300 text-teal-700 bg-teal-50/70'}`}
+            title={lang === 'ar' ? 'اقتراحات التخليص' : 'Customs Suggestions'}
+          >
+            <ClipboardCheck size={13} className={currentDir === 'CustomsSuggestions' ? 'text-white' : 'text-teal-600'} />
+            <span>{lang === 'ar' ? 'اقتراحات التخليص' : 'Customs Suggestions'}</span>
+            <span className={`cnt ${currentDir === 'CustomsSuggestions' ? 'bg-teal-700 text-white border-teal-700' : 'bg-teal-100 text-teal-700 border-teal-200'}`}>
+              {customsSuggestionsCount}
+            </span>
+          </button>
         </div>
 
         <div className="espacer" />
@@ -4163,7 +4302,7 @@ export default function DataEntryTab({
             </button>
           )}
 
-          {currentDir !== 'Deleted' && currentDir !== 'FCL' && (
+          {currentDir !== 'Deleted' && !isFclSideTab && (
             <button
               type="button"
               onClick={handleEmailItClick}
@@ -4179,7 +4318,7 @@ export default function DataEntryTab({
             </button>
           )}
 
-          {canExportExcel && currentDir !== 'Deleted' && currentDir !== 'FCL' && (
+          {canExportExcel && currentDir !== 'Deleted' && !isFclSideTab && (
             <button
               type="button"
               onClick={handleExportExcelClick}
@@ -4222,12 +4361,12 @@ export default function DataEntryTab({
       </div>
 
       {/* 3. Search Bar & Unified Single-Row Filters Toolbar */}
-      {currentDir !== 'FCL' && (
+      {!isFclSideTab && (
         <>
           <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs space-y-3">
             {/* Row 1: Spacious Search Bar with Full Readable Placeholder */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="relative flex-1 max-w-2xl">
+              <div className={isActiveDataEntry ? 'relative w-[300px] shrink-0' : 'relative flex-1 max-w-2xl'}>
                 <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                   <Search size={16} />
                 </span>
@@ -4259,6 +4398,22 @@ export default function DataEntryTab({
                   </kbd>
                 </div>
               </div>
+
+              {/* Active tabs: rules, + Rule / Clear and Sort by share this row with the quick search (wrapping) */}
+              {isActiveDataEntry && (
+                <FclRulesToolbar
+                  inline
+                  lang={lang}
+                  cols={baseCols}
+                  rules={ruleRows}
+                  onRulesChange={setRuleRows}
+                  options={fclOptions}
+                  sortBy={filters.sortBy}
+                  sortDirection={filters.sortDirection}
+                  onSortChange={handleSortChange}
+                  onClear={handleClearRules}
+                />
+              )}
 
               {/* Quick Direction Toggle (All / Import / Export) for Delivered and Inactive tabs */}
               {(currentDir === 'Delivered' || currentDir === 'Deleted') && (
@@ -4342,7 +4497,8 @@ export default function DataEntryTab({
               </div>
             </div>
 
-            {/* Row 2: All Filters on a Single Unified Horizontal Row */}
+            {/* Row 2: Delivered / Inactive archive filters (active tabs keep everything on the row above) */}
+            {!isActiveDataEntry && (
             <div className="flex items-center gap-2 pt-2 border-t border-slate-100 overflow-x-auto no-scrollbar pb-1">
               {/* Client Filter */}
               <select
@@ -4351,11 +4507,17 @@ export default function DataEntryTab({
                 className="text-xs rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-slate-700 outline-none focus:border-sky-500 cursor-pointer shrink-0 min-w-[145px] max-w-[170px]"
               >
                 <option value="">{lang === 'ar' ? 'العميل: الكل' : 'Client: All'}</option>
-                {(lookups.customers || []).map((c) => (
-                  <option key={c.customerId || c.id} value={c.companyName || c.name}>
-                    {c.companyName || c.name}
-                  </option>
-                ))}
+                {fclOptions
+                  ? fclOptions.clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))
+                  : (lookups.customers || []).map((c) => (
+                      <option key={c.customerId || c.id} value={c.companyName || c.name}>
+                        {c.companyName || c.name}
+                      </option>
+                    ))}
               </select>
 
               {/* Shipping Line Filter (SearchableSelect) */}
@@ -4364,9 +4526,9 @@ export default function DataEntryTab({
                   variant="filter"
                   value={filters.line}
                   placeholder={lang === 'ar' ? 'الخط: الكل' : 'Line: All'}
-                  options={shippingLineFilterOptions}
+                  options={fclOptions ? fclOptions.lines.map((l) => ({ value: l.id, label: l.name, searchStr: l.name })) : shippingLineFilterOptions}
                   onChange={(val, opt) => {
-                    const name = opt?.item?.name || opt?.raw?.name || val || '';
+                    const name = fclOptions ? (val || '') : (opt?.item?.name || opt?.raw?.name || val || '');
                     setFilters({ ...filters, line: name });
                     setPage(1);
                   }}
@@ -4379,9 +4541,9 @@ export default function DataEntryTab({
                   variant="filter"
                   value={filters.port}
                   placeholder={lang === 'ar' ? 'الميناء: الكل' : 'Port: All'}
-                  options={portOptions}
+                  options={fclOptions ? fclOptions.ports.map((x) => ({ value: x.id, label: x.name, searchStr: x.name })) : portOptions}
                   onChange={(val, opt) => {
-                    const name = opt?.raw?.name || opt?.label?.replace(/\s*\(.*\)$/, '') || val;
+                    const name = fclOptions ? (val || '') : (opt?.raw?.name || opt?.label?.replace(/\s*\(.*\)$/, '') || val);
                     setFilters({ ...filters, port: name });
                     setPage(1);
                   }}
@@ -4395,8 +4557,8 @@ export default function DataEntryTab({
                 className="text-xs rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-slate-700 outline-none focus:border-sky-500 cursor-pointer shrink-0 min-w-[145px] max-w-[170px]"
               >
                 <option value="">{lang === 'ar' ? 'المقاول: الكل' : 'Transporter: All'}</option>
-                {(lookups.transporters || []).map((t) => (
-                  <option key={t.id} value={t.name}>
+                {(fclOptions ? fclOptions.transporters : lookups.transporters || []).map((t) => (
+                  <option key={t.id} value={fclOptions ? t.id : t.name}>
                     {t.name}
                   </option>
                 ))}
@@ -4409,7 +4571,7 @@ export default function DataEntryTab({
                 className="text-xs rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-slate-700 outline-none focus:border-sky-500 cursor-pointer shrink-0 min-w-[135px] max-w-[160px]"
               >
                 <option value="">{lang === 'ar' ? 'نوع الحاوية: الكل' : 'CNTR Type: All'}</option>
-                {CONTAINER_TYPES.map((t) => (
+                {(fclOptions ? CONTAINER_TYPES.filter((t) => fclOptions.containerTypes.includes(t.value)) : CONTAINER_TYPES).map((t) => (
                   <option key={t.value} value={t.value}>
                     {t.label}
                   </option>
@@ -4423,7 +4585,7 @@ export default function DataEntryTab({
                 className="text-xs rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-slate-700 outline-none focus:border-sky-500 cursor-pointer shrink-0 min-w-[135px] max-w-[160px]"
               >
                 <option value="">{lang === 'ar' ? 'الوجهة: الكل' : 'Destination: All'}</option>
-                {(lookups.destinations || []).map((d) => (typeof d === 'string' ? d : d.name || d.label || d.value)).map((d) => (
+                {(fclOptions ? fclOptions.destinations : (lookups.destinations || []).map((d) => (typeof d === 'string' ? d : d.name || d.label || d.value))).map((d) => (
                   <option key={d} value={d}>{d}</option>
                 ))}
               </select>
@@ -4502,7 +4664,7 @@ export default function DataEntryTab({
                     ? (lang === 'ar' ? 'تم الإيقاف بواسطة: الكل' : 'Inactive By: All')
                     : (lang === 'ar' ? 'المُدخل: الكل' : 'Created By: All')}
                 </option>
-                {(currentDir === 'Deleted' ? uniqueInactiveAuthors : uniqueCreators).map((name) => (
+                {(fclOptions ? fclOptions.users : currentDir === 'Deleted' ? uniqueInactiveAuthors : uniqueCreators).map((name) => (
                   <option key={name} value={name}>
                     {name}
                   </option>
@@ -4558,6 +4720,7 @@ export default function DataEntryTab({
                 )}
               </div>
             </div>
+            )}
           </div>
 
           {/* 4. Operations & Trips Counter + Pagination Info (Active / Delivered grid summary; Inactive has its own footer pagination) */}
@@ -4617,6 +4780,17 @@ export default function DataEntryTab({
               lang={lang}
             />
           )}
+        </div>
+      ) : currentDir === 'CustomsSuggestions' ? (
+        <div className="my-2">
+          <CustomsSuggestionsTab
+            lookups={lookups}
+            lang={lang}
+            canCreate={canCreate}
+            notify={notify}
+            onCountChange={setCustomsSuggestionsCount}
+            onOperationCreated={handleCustomsOperationCreated}
+          />
         </div>
       ) : currentDir === 'Deleted' ? (
         <div className="space-y-4 my-2">
@@ -5793,6 +5967,25 @@ export default function DataEntryTab({
                                       </div>
                                     )}
                                   </div>
+                                </td>
+                              );
+                            }
+
+                            // 0.9 Column: Source (read-only badge)
+                            if (c.k === 'source') {
+                              return (
+                                <td
+                                  key={c.k}
+                                  rowSpan={rowSpan}
+                                  style={{
+                                    width: `${c.w}px`,
+                                    minWidth: `${c.w}px`,
+                                    verticalAlign: 'middle',
+                                    padding: '4px',
+                                    textAlign: 'center',
+                                  }}
+                                >
+                                  <SourceBadge source={r.source} lang={lang} />
                                 </td>
                               );
                             }

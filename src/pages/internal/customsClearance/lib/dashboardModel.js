@@ -1,29 +1,98 @@
 import C from "./core.js";
 import A from "./analytics.js";
 
-export function dashboardRows(rows, d) {
-  return rows.filter(
-    (r) =>
-      (!d.clientId || r.clientId === d.clientId) &&
-      (!d.status || r._status === d.status) &&
-      (!d.clearanceType || r.clearanceType === d.clearanceType) &&
-      (!d.port || r.pod === d.port) &&
-      (!d.shippingLine || r.shippingLine === d.shippingLine) &&
-      (!(d.from || d.to) ||
-        (r[d.basis] && (!d.from || r[d.basis].slice(0, 10) >= d.from) && (!d.to || r[d.basis].slice(0, 10) <= d.to))),
-  );
+// API rows keep report-specific fields in their details object: always read them with C.value.
+// `skip` leaves one dashFilter key out (chart cross-filtering): a dashFilter key, or "dates" for from/to.
+export function dashboardRows(rows, d, skip = "") {
+  return rows.filter((r) => {
+    const useDates = skip !== "dates" && (d.from || d.to);
+    const day = useDates ? String(C.value(r, d.basis) ?? "").slice(0, 10) : "";
+    return (
+      (skip === "clientId" || !d.clientId || C.id(r.clientId) === C.id(d.clientId)) &&
+      (skip === "status" || !d.status || r.status === d.status) &&
+      (skip === "clearanceType" || !d.clearanceType || C.value(r, "clearanceType") === d.clearanceType) &&
+      (skip === "certificationType" || !d.certificationType || C.value(r, "certificationType") === d.certificationType) &&
+      (skip === "port" || !d.port || C.value(r, "pod") === d.port) &&
+      (skip === "shippingLine" || !d.shippingLine || C.value(r, "shippingLine") === d.shippingLine) &&
+      (!useDates || (day && (!d.from || day >= d.from) && (!d.to || day <= d.to)))
+    );
+  });
+}
+
+/* ---------- Chart cross-filtering (click a bar / slice to toggle the matching dashFilter) ---------- */
+
+// Date field of the "months" chart per report: a month click filters dashFilter.basis on this field.
+export const MONTH_DATE_KEY = { Domestic: "dateOfReceivingMissingDocs", OceanImport: "ataDate", OceanExport: "loadingDate" };
+
+// Chart id -> dashFilter key it toggles. Every other chart is display-only.
+const CROSS_FILTER_KEY = { clients: "clientId", status: "status", clearanceType: "clearanceType", certificationType: "certificationType", ports: "port", lines: "shippingLine", months: "dates" };
+
+/** "2025-02" -> { from: "2025-02-01", to: "2025-02-28" } */
+export function monthRange(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  const last = new Date(y, m, 0).getDate();
+  return { from: ym + "-01", to: ym + "-" + String(last).padStart(2, "0") };
+}
+
+/** The "YYYY-MM" month the date filter selects on the months chart's own field, or null. */
+export function selectedMonth(k, d) {
+  if (!d.from || !d.to || d.basis !== MONTH_DATE_KEY[k]) return null;
+  const ym = d.from.slice(0, 7);
+  const r = monthRange(ym);
+  return r.from === d.from && r.to === d.to ? ym : null;
+}
+
+/**
+ * Rows for one cross-filtering chart: all filters except the chart's own (FTL `viewExcept`), so the chart keeps
+ * its other items visible (dimmed) while it filters the rest of the dashboard. A manual date range that is not
+ * a month of the months chart still applies to it.
+ */
+export function dashboardViewExcept(k, allRows, d, chartId) {
+  const skip = CROSS_FILTER_KEY[chartId] || "";
+  if (skip === "dates" && !selectedMonth(k, d)) return dashboardRows(allRows, d);
+  return dashboardRows(allRows, d, skip);
+}
+
+/**
+ * The dashFilter after clicking item `index` of a cross-filtering chart spec, or null when the item is not
+ * filterable (not recorded / aggregated "Other" / display-only chart). Clicking the active item clears it.
+ */
+export function toggleDashFilter(k, d, spec, index) {
+  const f = spec?.filter;
+  const key = f?.keys?.[index];
+  if (key == null || key === "") return null;
+  const again = index === f.active;
+  if (spec.id === "months") return again ? { ...d, from: "", to: "" } : { ...d, basis: MONTH_DATE_KEY[k], ...monthRange(key) };
+  return { ...d, [f.key]: again ? "" : key };
 }
 
 /** Returns { metrics: [{label, value, sub, ico, color}], specs: [...], insights: [string] } */
-export function dashboardModel(k, rows, fmt) {
-  const { t, label, fmtN: num, optionLabel, clearanceName, statusName } = fmt;
+export function dashboardModel(k, rows, fmt, cross = null) {
+  const { t, label, fmtN: num, optionLabel, clearanceName, certificationName, statusName, clientName } = fmt;
   const m = A.metrics(k, rows);
   const s = C.schemas[k];
   const notRecorded = t("Not recorded", "غير مسجل");
   const labelKey = (key) => label(s.fields.find((f) => f.key === key));
-  const distribution = (key, pretty = optionLabel) =>
-    A.breakdown(rows, key).map(([v, n]) => [v === null ? notRecorded : pretty(v), n]);
   const card = (en, ar, value, subEn, subAr, ico = "▤", color = "") => ({ label: t(en, ar), value, sub: t(subEn, subAr), ico, color });
+
+  // Cross-filtering charts draw from their own view (all filters but theirs) and carry the raw dashFilter value
+  // of each item (`filter.keys`, null = not clickable) plus the active item index. Without `cross` they use `rows`.
+  const view = (chartId) => (cross ? dashboardViewExcept(k, cross.allRows, cross.filter, chartId) : rows);
+  const activeIndex = (keys, value) => (value ? keys.findIndex((x) => x != null && C.id(x) === C.id(value)) : -1);
+  const crossDistribution = (chartId, key, filterKey, pretty = optionLabel) => {
+    const vr = view(chartId);
+    const buckets = A.breakdown(vr, key);
+    // breakdown groups case-insensitively; the filter compares the raw value, so keep a raw value of each bucket.
+    const keys = buckets.map(([v]) => {
+      if (v === null) return null;
+      const hit = vr.find((r) => C.id(C.value(r, key)) === C.id(v));
+      return hit ? C.value(hit, key) : v;
+    });
+    return {
+      data: buckets.map(([v, n]) => [v === null ? notRecorded : pretty(v), n]),
+      filter: { key: filterKey, keys, active: activeIndex(keys, cross?.filter?.[filterKey]) },
+    };
+  };
 
   const quantitySub = m.quantity.missing
     ? t("Known quantity in ", "عدد مسجل في ") + num(m.quantity.known) + t(" of ", " من ") + num(rows.length) +
@@ -60,13 +129,19 @@ export function dashboardModel(k, rows, fmt) {
     metrics.push(card("Updates recorded", "تحديثات مسجلة", m.updates, "Rows with latest-update text", "شحنات بها نص آخر تحديث", "≡", ""));
   }
 
+  // Status view: same Open / Closed split as A.metrics (anything not Closed is Open).
+  const statusRows = view("status");
+  const statusOpen = statusRows.filter((r) => r.status !== "Closed").length;
+  const statusKeys = ["Open", "Closed"];
+
   const specs = [
     {
       id: "status",
       title: t("Shipment status", "حالة الشحنات"),
       sub: t("Administrative Open / Closed; independent of customs text", "مفتوحة ومغلقة إداريًا؛ مستقلة عن نص التحديث الجمركي"),
       type: "doughnut",
-      data: [[statusName("Open"), m.open], [statusName("Closed"), m.closed]],
+      data: [[statusName("Open"), statusOpen], [statusName("Closed"), statusRows.length - statusOpen]],
+      filter: { key: "status", keys: statusKeys, active: statusKeys.indexOf(cross?.filter?.status) },
       span: 4,
     },
     {
@@ -74,7 +149,7 @@ export function dashboardModel(k, rows, fmt) {
       title: t("Shipments by client", "الشحنات حسب العميل"),
       sub: t("Shipment count; top 10 plus others", "عدد الشحنات؛ أكبر 10 والباقي"),
       type: "bar",
-      data: distribution("clientId", (v) => v),
+      ...crossDistribution("clients", "clientId", "clientId", (v) => clientName(v) || v),
       span: 8,
     },
   ];
@@ -84,15 +159,24 @@ export function dashboardModel(k, rows, fmt) {
       title: t("Recorded clearance type", "نوع البيان المسجل"),
       sub: t("Shipment count for the recorded type", "عدد الشحنات حسب نوع البيان المسجل"),
       type: "doughnut",
-      data: distribution("clearanceType", clearanceName),
+      ...crossDistribution("clearanceType", "clearanceType", "clearanceType", clearanceName),
       span: 4,
     });
+    if (k === "OceanExport")
+      specs.push({
+        id: "certificationType",
+        title: t("Recorded certification type", "نوع الشهادة المسجل"),
+        sub: t("Shipment count for Certificate / Bosla", "عدد الشحنات حسب شهادة / بوصلة"),
+        type: "doughnut",
+        ...crossDistribution("certificationType", "certificationType", "certificationType", certificationName),
+        span: 4,
+      });
     specs.push({
       id: "ports",
       title: t("Shipments by POD", "الشحنات حسب POD"),
       sub: t("Recorded port; unknown values shown separately", "الميناء المسجل؛ القيم غير المسجلة منفصلة"),
       type: "bar",
-      data: distribution("pod"),
+      ...crossDistribution("ports", "pod", "port"),
       span: 8,
     });
   }
@@ -103,7 +187,7 @@ export function dashboardModel(k, rows, fmt) {
       title: t("Recorded current stage", "المرحلة الحالية المسجلة"),
       sub: t("Entered stage only; no inferred customs progression", "المرحلة المُدخلة فقط؛ بدون استنتاج مراحل التخليص"),
       type: "bar",
-      data: A.breakdown(rows.map((r) => ({ ...r, currentStage: placeholder.includes(C.norm(r.currentStage)) ? "" : r.currentStage })), "currentStage")
+      data: A.breakdown(rows.map((r) => ({ ...r, currentStage: placeholder.includes(C.norm(C.value(r, "currentStage"))) ? "" : C.value(r, "currentStage") })), "currentStage")
         .map(([v, n]) => [v === null ? notRecorded : v, n]),
       span: 6,
     });
@@ -112,7 +196,7 @@ export function dashboardModel(k, rows, fmt) {
       title: t("Shipments by shipping line", "الشحنات حسب التوكيل الملاحي"),
       sub: t("Shipment count, not container count", "عدد الشحنات، وليس عدد الحاويات"),
       type: "bar",
-      data: distribution("shippingLine", (v) => v),
+      ...crossDistribution("lines", "shippingLine", "shippingLine", (v) => v),
       span: 6,
     });
   }
@@ -141,7 +225,9 @@ export function dashboardModel(k, rows, fmt) {
     });
 
   const dateKey = k === "Domestic" ? "dateOfReceivingMissingDocs" : k === "OceanImport" ? "ataDate" : "loadingDate";
-  const dated = rows.filter((r) => C.validISO(String(r[dateKey])) && (k !== "Domestic" || r[dateKey].slice(0, 10) <= C.today()));
+  const dated = view("months").filter((r) => C.validISO(String(C.value(r, dateKey))) && (k !== "Domestic" || String(C.value(r, dateKey)).slice(0, 10) <= C.today()));
+  const monthData = A.breakdown(dated.map((r) => ({ ...r, month: String(C.value(r, dateKey)).slice(0, 7) })), "month").sort((a, b) => a[0].localeCompare(b[0]));
+  const monthKeys = monthData.map(([ym]) => ym);
   specs.push({
     id: "months",
     title:
@@ -157,7 +243,8 @@ export function dashboardModel(k, rows, fmt) {
         ? t(" · future receipt dates excluded", " · تُستبعد تواريخ الاستلام المستقبلية")
         : t(" · includes entered future dates", " · يشمل التواريخ المستقبلية المُدخلة")),
     type: "bar",
-    data: A.breakdown(dated.map((r) => ({ ...r, month: r[dateKey].slice(0, 7) })), "month").sort((a, b) => a[0].localeCompare(b[0])),
+    data: monthData,
+    filter: { key: "dates", keys: monthKeys, active: monthKeys.indexOf(selectedMonth(k, cross?.filter || {})) },
     span: 6,
   });
 
@@ -191,7 +278,7 @@ export function dashboardModel(k, rows, fmt) {
     const top = A.breakdown(rows, "clientId").filter(([v]) => v !== null)[0];
     if (top)
       insights.push(
-        t("Largest client by shipment count: ", "أكبر عميل حسب عدد الشحنات: ") + top[0] + " — " + num(top[1]) + " / " + num(rows.length) +
+        t("Largest client by shipment count: ", "أكبر عميل حسب عدد الشحنات: ") + (clientName(top[0]) || top[0]) + " — " + num(top[1]) + " / " + num(rows.length) +
           " (" + num(Math.round((top[1] / rows.length) * 100)) + t("% of filtered shipments).", "٪ من الشحنات المطابقة للفلاتر)."),
       );
     insights.push(t("Open / closed: ", "مفتوحة / مغلقة: ") + num(m.open) + " / " + num(m.closed) + t(". Status is chosen explicitly.", ". الحالة تُحدد باختيار صريح."));

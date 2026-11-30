@@ -1,37 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import LoadingScreen from '../components/common/LoadingScreen';
-
-function getPortalHome(tokenType, user) {
-    switch (tokenType) {
-        case 'internal':
-            if (
-                user?.permissions?.includes('operations.ftl.view') &&
-                !user?.permissions?.includes('reports.view') &&
-                !user?.permissions?.includes('operations.view')
-            ) {
-                return '/ftl/dashboard';
-            }
-            if (
-                user?.permissions?.includes('operations.view') &&
-                !user?.permissions?.includes('reports.view')
-            ) {
-                return '/transport/entry';
-            }
-            return '/dashboard';
-
-        case 'customer':
-        case 'impersonation':
-            return '/customer';
-
-        case 'subaccount':
-        case 'sub_account':
-            return '/subaccount';
-
-        default:
-            return '/login';
-    }
-}
+import { getPortalHome } from './portalHome';
 
 export default function ProtectedRoute({ requiredPermission, customCheck }) {
     const {

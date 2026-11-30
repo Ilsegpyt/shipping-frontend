@@ -1,6 +1,6 @@
 import { useState } from "react";
 import C from "../../lib/core.js";
-import { useApp } from "../../AppState.jsx";
+import { useApp } from "../../appContext.js";
 import { Dialog } from "../Modal.jsx";
 
 /** Each section: { title, blocks: [ string | { list: [[bold, text]] } ] } */
@@ -47,8 +47,8 @@ function helpSections(fmt) {
       title: t("Clearance and container types", "أنواع البيان ومقاسات الحاويات"),
       blocks: [
         t(
-          "Ocean export: Certificate keeps Customs area blank and disabled. Bosla enables Customs area. Ocean import uses Import / Transit.",
-          "الصادر البحري: شهادة تخلي مكان التخليص فاضي ومقفول. بوصلة تفتح مكان التخليص. الوارد البحري يستخدم وارد أو ترانزيت.",
+          "Ocean export: Certification type Certificate keeps Customs area blank and disabled; Bosla enables Customs area. Ocean import and Ocean export both use Clearance type: Final, Transit, Drawback, Temporary, Personal, Exemptions, Customs Suspense, Repair & Return or Display & Return. Certification type and Clearance type are required on create and locked afterwards.",
+          "الصادر البحري: نوع الشهادة شهادة يخلي مكان التخليص فاضي ومقفول، وبوصلة تفتح مكان التخليص. الوارد البحري والصادر البحري الاتنين بيستخدموا نوع البيان: نهائي، ترانزيت، دروباك، سماح مؤقت، شخصي، إعفاءات، موقوفات، إصلاح وإعادة، أو عرض وإعادة. نوع الشهادة ونوع البيان مطلوبين عند الإنشاء وبيتقفلوا بعدها.",
         ),
         t(
           "Container types follow the 14 FCL standard types: Dry (20' / 40' Standard, 40' / 45' High), Reefer (20' Standard, 40' High), Open Top (20', 40', 40' High), Flat (20', 40' Standard, 40' High) and Tank (20', 40'). Older shipments may still show 20, 40, 40 HC or 45 HC. In Edit mode, Unmerge shows one numbered dropdown per container; Merge uses one shared type, with a confirmation when types differ. Merge before changing the number of containers of a split shipment. Large split lists are paginated in groups of 20.",

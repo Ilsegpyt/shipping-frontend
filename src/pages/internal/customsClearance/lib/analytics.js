@@ -45,15 +45,17 @@ import C from "./core.js";
   );
   function docState(k, row, today = C.today()) {
     if (k === "OceanExport") return null;
-    if (!present(row.missingDocs)) return "unknown";
-    if (noDocs.has(C.norm(row.missingDocs))) return "noneNoted";
-    if (k === "Domestic" && C.validISO(String(row.dateOfReceivingMissingDocs)) && row.dateOfReceivingMissingDocs.slice(0, 10) <= today) return "receiptRecorded";
+    const notes = C.value(row, "missingDocs");
+    const received = C.value(row, "dateOfReceivingMissingDocs");
+    if (!present(notes)) return "unknown";
+    if (noDocs.has(C.norm(notes))) return "noneNoted";
+    if (k === "Domestic" && C.validISO(String(received)) && String(received).slice(0, 10) <= today) return "receiptRecorded";
     return "followup";
   }
   function breakdown(rows, key) {
     const map = new Map();
     for (const r of rows) {
-      const v = C.clean(r[key]);
+      const v = C.clean(C.value(r, key));
       const bucket = v || null;
       const normalized = bucket === null ? "__missing__" : C.id(bucket);
       const old = map.get(normalized);
@@ -67,23 +69,24 @@ import C from "./core.js";
       known = 0;
     const key = k === "Domestic" ? "numberOfPieces" : "numberOfContainers";
     for (const r of rows) {
-      if (present(r[key]) && Number.isSafeInteger(Number(r[key])) && Number(r[key]) >= 0) {
+      const v = C.value(r, key);
+      if (present(v) && Number.isSafeInteger(Number(v)) && Number(v) >= 0) {
         known++;
-        total += Number(r[key]);
+        total += Number(v);
       }
     }
     return { total, known, missing: rows.length - known };
   }
   function metrics(k, rows, now = cairoNow()) {
     const today = now.slice(0, 10),
-      openRows = rows.filter((r) => r._status !== "Closed"),
+      openRows = rows.filter((r) => r.status !== "Closed"),
       deadline = C.schemas[k].deadline;
     const due = { past: 0, soon: 0, later: 0, unknown: 0 },
       docs = { followup: 0, receiptRecorded: 0, noneNoted: 0, unknown: 0 };
-    if (deadline) for (const r of openRows) due[dueBucket(r[deadline], now)]++;
+    if (deadline) for (const r of openRows) due[dueBucket(C.value(r, deadline), now)]++;
     if (k !== "OceanExport") for (const r of openRows) docs[docState(k, r, today)]++;
-    const dated = (key) => rows.filter((r) => C.validISO(String(r[key]))),
-      recorded = (key) => dated(key).filter((r) => r[key].slice(0, 10) <= today).length;
+    const dated = (key) => rows.filter((r) => C.validISO(String(C.value(r, key)))),
+      recorded = (key) => dated(key).filter((r) => String(C.value(r, key)).slice(0, 10) <= today).length;
     return {
       total: rows.length,
       open: openRows.length,
@@ -96,15 +99,16 @@ import C from "./core.js";
       certificates: rows.filter((r) => present(r.certificateNumber)).length,
       updates: rows.filter((r) => present(r.latestUpdate)).length,
       receiptDates: k === "Domestic" ? recorded("dateOfReceivingMissingDocs") : null,
-      futureReceiptDates: k === "Domestic" ? dated("dateOfReceivingMissingDocs").filter((r) => r.dateOfReceivingMissingDocs.slice(0, 10) > today).length : null,
+      futureReceiptDates: k === "Domestic" ? dated("dateOfReceivingMissingDocs").filter((r) => String(C.value(r, "dateOfReceivingMissingDocs")).slice(0, 10) > today).length : null,
       milestones: k === "OceanExport" ? { certificateDate: recorded("certificateDate"), dateOfCoo: recorded("dateOfCoo"), dateOfReceivingForm13: recorded("dateOfReceivingForm13") } : null,
     };
   }
   function containerTotals(k, rows) {
     const out = new Map();
     for (const r of rows) {
-      const n = Number(r.numberOfContainers);
-      if (!present(r.numberOfContainers) || !Number.isSafeInteger(n) || n < 0) continue;
+      const count = C.value(r, "numberOfContainers");
+      const n = Number(count);
+      if (!present(count) || !Number.isSafeInteger(n) || n < 0) continue;
       const types = C.containerParts(r);
       if (types.length === n && types.length > 1) {
         for (const type of types) out.set(type || null, (out.get(type || null) || 0) + 1);

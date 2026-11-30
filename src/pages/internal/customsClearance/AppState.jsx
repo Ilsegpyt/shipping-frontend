@@ -1,26 +1,32 @@
-import { cloneElement, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import customsClearanceService from "../../../services/customsClearanceService";
-import { emptyDashFilter, makeFilter, makeFmt } from "./lib/format.js";
+import { cloneElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Ctx, apiError } from "./appContext.js";
+import customsClearanceService, { getAllowedCustomsReportTypes } from "../../../services/customsClearanceService";
+import { useAuth } from "../../../auth/AuthContext";
+import { emptyDashFilter, makeFilter, makeFmt, rulesJsonOf } from "./lib/format.js";
+import C from "./lib/core.js";
 
-const Ctx = createContext(null);
-export const useApp = () => useContext(Ctx);
 
 const STATUS = { open: "Open", closed: "Closed" };
 // Open Ocean Import pages come from the API ordered by ETA; the page sort follows that by default.
 const openFilter = (k) => (k === "OceanImport" ? { ...makeFilter(), sort: "etaDate", dir: "asc" } : makeFilter());
+const NO_ROWS = [];
 const emptyTable = () => ({ items: [], totalCount: 0, loading: false, error: "" });
-const emptyLookups = () => ({ clients: [], ports: [], shippingLines: [], terminals: [], containerTypes: [], clearanceTypes: [], loaded: false, error: "" });
-
-/** Turns an API error (Result error string, validation errors or network failure) into one readable message. */
-export function apiError(err, fallback = "Request failed.") {
-  const data = err?.response?.data;
-  if (typeof data === "string" && data.trim()) return data;
-  if (data?.errors && typeof data.errors === "object")
-    return Object.values(data.errors).flat().filter(Boolean).join("\n") || data.title || fallback;
-  if (data?.title) return data.title;
-  if (data?.detail) return data.detail;
-  return err?.message || fallback;
+const ENTRY_DRAFT_KINDS = ["OceanImport", "OceanExport", "Domestic"];
+const ENTRY_DRAFT_KEY = (k) => `customs_entry_draft_${k}`;
+function loadEntryDrafts() {
+  const out = {};
+  for (const k of ENTRY_DRAFT_KINDS) {
+    try {
+      const d = JSON.parse(localStorage.getItem(ENTRY_DRAFT_KEY(k)) || "null");
+      if (d && typeof d === "object") out[k] = d;
+    } catch {
+      // ignore a broken draft
+    }
+  }
+  return out;
 }
+const emptyLookups = () => ({ clients: [], ports: [], shippingLines: [], terminals: [], containerTypes: [], clearanceTypes: [], certificationTypes: [], loaded: false, error: "" });
+
 
 /**
  * Single store for the Customs Clearance page.
@@ -34,12 +40,37 @@ export function AppProvider({ children, initialView = "entry" }) {
   useEffect(() => {
     setView(initialView);
   }, [initialView]);
-  const [kind, setKind] = useState("OceanImport");
-  const [closedKind, setClosedKind] = useState("OceanImport");
+  // Reports this user may open (report-scope permissions; Super Admin = all). Every tab, request and default
+  // follows this list so a scoped executive never asks the API for a report it would refuse (403).
+  const { user } = useAuth();
+  const allowedReportTypes = useMemo(() => getAllowedCustomsReportTypes(user), [user]);
+  const firstAllowedKind = allowedReportTypes[0] || "";
+  const canOceanImport = allowedReportTypes.includes("OceanImport");
+  const [kind, setKind] = useState(firstAllowedKind);
+  const [closedKind, setClosedKind] = useState(firstAllowedKind);
+  // The user (and so the allowed reports) can change after a /me refresh: fall back to the first allowed report.
+  const kindAllowed = allowedReportTypes.includes(kind);
+  const closedKindAllowed = allowedReportTypes.includes(closedKind);
+  useEffect(() => {
+    if (!kindAllowed) setKind(firstAllowedKind);
+    if (!closedKindAllowed) setClosedKind(firstAllowedKind);
+  }, [kindAllowed, closedKindAllowed, firstAllowedKind]);
   const [tables, setTables] = useState({ open: emptyTable(), closed: emptyTable() });
   const [reloadKey, setReloadKey] = useState({ open: 0, closed: 0 });
-  const [drafts, setDrafts] = useState({});
-  const [filters, setFilters] = useState({ open: openFilter("OceanImport"), closed: makeFilter() });
+  // Create-form inputs per report, kept in localStorage ("customs_entry_draft_<kind>") so a refresh does not lose them.
+  const [drafts, setDrafts] = useState(loadEntryDrafts);
+  useEffect(() => {
+    for (const k of ENTRY_DRAFT_KINDS) {
+      const d = drafts[k];
+      try {
+        if (d && Object.values(d).some((v) => String(v ?? "").trim() !== "")) localStorage.setItem(ENTRY_DRAFT_KEY(k), JSON.stringify(d));
+        else localStorage.removeItem(ENTRY_DRAFT_KEY(k));
+      } catch {
+        // storage unavailable: the form still works, it just does not survive a refresh
+      }
+    }
+  }, [drafts]);
+  const [filters, setFilters] = useState(() => ({ open: openFilter(firstAllowedKind), closed: makeFilter() }));
   const [selections, setSelections] = useState({ open: new Set(), closed: new Set() });
   const [dashFilter, setDashFilter] = useState(emptyDashFilter);
   const [closedOpen, setClosedOpen] = useState(false);
@@ -52,14 +83,31 @@ export function AppProvider({ children, initialView = "entry" }) {
   const [alertFilter, setAlertFilterState] = useState(""); // "" | EtaSoon | EtaOverdue | FreeTimeSoon | FreeTimeExpired | Any
   const [alertsSummary, setAlertsSummary] = useState(null);
 
-  const data = useMemo(
-    () => ({
-      OceanImport: [...(tables.open.items || []), ...(tables.closed.items || [])].filter((x) => x.reportType === "OceanImport"),
-      OceanExport: [...(tables.open.items || []), ...(tables.closed.items || [])].filter((x) => x.reportType === "OceanExport"),
-      Domestic: [...(tables.open.items || []), ...(tables.closed.items || [])].filter((x) => x.reportType === "Domestic"),
-    }),
-    [tables],
-  );
+  // Dashboard: all active shipments (Open + Closed) of the current report, unpaged, loaded only while the
+  // dashboard is shown (Data Entry and the archives stay server-side paged). The answer is tagged with the
+  // request it belongs to; loading = no answer yet for the current request.
+  const [dashKey, setDashKey] = useState(0);
+  const [dashAnswer, setDashAnswer] = useState({ key: "", kind: "", items: [], error: "", loadedAt: null });
+  const dashRequest = kind + "|" + dashKey;
+  useEffect(() => {
+    if (view !== "dashboard" || !kindAllowed) return undefined;
+    const controller = new AbortController();
+    const reportType = kind;
+    customsClearanceService
+      .getDashboardShipments({ reportType, signal: controller.signal })
+      .then((items) => setDashAnswer({ key: dashRequest, kind: reportType, items, error: "", loadedAt: new Date() }))
+      .catch((err) => {
+        if (err?.code === "ERR_CANCELED" || err?.name === "CanceledError") return;
+        setDashAnswer((a) => ({ ...a, key: dashRequest, error: apiError(err, "Could not load the dashboard data.") }));
+      });
+    return () => controller.abort();
+  }, [view, kind, kindAllowed, dashRequest]);
+  const refreshDash = useCallback(() => setDashKey((n) => n + 1), []);
+  const dashLoading = view === "dashboard" && dashAnswer.key !== dashRequest;
+  const dashError = dashAnswer.key === dashRequest ? dashAnswer.error : "";
+  // Rows of the current report only (a previous report's rows are never shown under another tab).
+  const dashData = dashAnswer.kind === kind ? dashAnswer.items : NO_ROWS;
+  const data = useMemo(() => ({ OceanImport: [], OceanExport: [], Domestic: [], [kind]: dashData }), [kind, dashData]);
 
   // Dropdown sources (clients, ports, shipping lines, terminals), loaded once when the page opens.
   useEffect(() => {
@@ -97,6 +145,9 @@ export function AppProvider({ children, initialView = "entry" }) {
         pageSize: f.size,
         search: f.q,
         alert: f.alert,
+        rulesJson: f.rulesJson,
+        sortBy: f.sort,
+        sortDirection: f.dir,
       });
       if (seq !== requestSeq.current[scope]) return; // a newer request already answered
       setTables((t) => ({ ...t, [scope]: { items: page.items || [], totalCount: page.totalCount || 0, loading: false, error: "" } }));
@@ -106,24 +157,33 @@ export function AppProvider({ children, initialView = "entry" }) {
     }
   }, []);
 
-  // Only search, page and page size go to the server; sort / column / fields stay on the client.
-  const { q: openQ, page: openPage, size: openSize } = filters.open;
+  // Quick search, rules, sort, page and page size all go to the server (only the visible fields stay on the client).
+  const { q: openQ, page: openPage, size: openSize, sort: openSort, dir: openDir } = filters.open;
+  const openRulesJson = rulesJsonOf(filters.open.rules);
   useEffect(() => {
-    // Short delay so typing in the search box sends one request, not one per key.
+    // The dashboard has its own dataset; the paged open table loads when Data Entry is shown.
+    if (view === "dashboard" || !kindAllowed) return undefined;
+    // Short delay so typing in the search box or a rule sends one request, not one per key.
     const alert = kind === "OceanImport" ? alertFilter : "";
-    const timer = setTimeout(() => loadTable("open", kind, { q: openQ, page: openPage, size: openSize, alert }), openQ ? 300 : 0);
+    const f = { q: openQ, page: openPage, size: openSize, alert, rulesJson: openRulesJson, sort: openSort, dir: openDir };
+    const timer = setTimeout(() => loadTable("open", kind, f), openQ || openRulesJson ? 300 : 0);
     return () => clearTimeout(timer);
-  }, [loadTable, kind, openQ, openPage, openSize, alertFilter, reloadKey.open]);
+  }, [view, loadTable, kind, kindAllowed, openQ, openPage, openSize, openRulesJson, openSort, openDir, alertFilter, reloadKey.open]);
 
   // Alert counts: on load, after every open-table change, when the tab regains focus, and every 5 minutes
-  // (so "today" in Cairo moves on if the page stays open past midnight).
+  // (so "today" in Cairo moves on if the page stays open past midnight). Ocean Import only: users without
+  // that report never request them.
   const loadAlertsSummary = useCallback(async () => {
+    if (!canOceanImport) {
+      setAlertsSummary(null);
+      return;
+    }
     try {
       setAlertsSummary(await customsClearanceService.getAlertsSummary());
     } catch {
       setAlertsSummary(null);
     }
-  }, []);
+  }, [canOceanImport]);
   useEffect(() => {
     loadAlertsSummary();
   }, [loadAlertsSummary, reloadKey.open]);
@@ -140,12 +200,36 @@ export function AppProvider({ children, initialView = "entry" }) {
     };
   }, [loadAlertsSummary]);
 
-  const { q: closedQ, page: closedPage, size: closedSize } = filters.closed;
+  const { q: closedQ, page: closedPage, size: closedSize, sort: closedSort, dir: closedDir } = filters.closed;
+  const closedRulesJson = rulesJsonOf(filters.closed.rules);
   useEffect(() => {
-    if (!closedOpen) return;
-    const timer = setTimeout(() => loadTable("closed", closedKind, { q: closedQ, page: closedPage, size: closedSize }), closedQ ? 300 : 0);
+    if (!closedOpen || !closedKindAllowed) return;
+    const f = { q: closedQ, page: closedPage, size: closedSize, rulesJson: closedRulesJson, sort: closedSort, dir: closedDir };
+    const timer = setTimeout(() => loadTable("closed", closedKind, f), closedQ || closedRulesJson ? 300 : 0);
     return () => clearTimeout(timer);
-  }, [loadTable, closedOpen, closedKind, closedQ, closedPage, closedSize, reloadKey.closed]);
+  }, [loadTable, closedOpen, closedKind, closedKindAllowed, closedQ, closedPage, closedSize, closedRulesJson, closedSort, closedDir, reloadKey.closed]);
+
+  // Rule dropdown values: only what exists in the current tab (report + status), reloaded after every change
+  // to that table (create, edit, close, deactivate). No cascading between rules.
+  const [filterOptions, setFilterOptions] = useState({ open: null, closed: null });
+  useEffect(() => {
+    if (!kindAllowed) return undefined;
+    const controller = new AbortController();
+    customsClearanceService
+      .getFilterOptions({ reportType: kind, status: "Open", signal: controller.signal })
+      .then((o) => setFilterOptions((s) => ({ ...s, open: o || null })))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [kind, kindAllowed, reloadKey.open]);
+  useEffect(() => {
+    if (!closedOpen || !closedKindAllowed) return;
+    const controller = new AbortController();
+    customsClearanceService
+      .getFilterOptions({ reportType: closedKind, status: "Closed", signal: controller.signal })
+      .then((o) => setFilterOptions((s) => ({ ...s, closed: o || null })))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [closedOpen, closedKind, closedKindAllowed, reloadKey.closed]);
 
   // Tab badges: one grouped count query (no rows), refreshed whenever the open or closed table reloads.
   // Inactive rows themselves are only fetched by the Inactive archive view, page by page.
@@ -172,9 +256,21 @@ export function AppProvider({ children, initialView = "entry" }) {
       const value = await call();
       return { ok: true, value };
     } catch (err) {
-      return { ok: false, error: apiError(err, fallback) };
+      // status / data let callers tell a soft-lock conflict (409 { error, lockedByName }) from other errors.
+      return { ok: false, error: apiError(err, fallback), status: err?.response?.status, data: err?.response?.data };
     }
   }, []);
+
+  // Puts a freshly read shipment (GET /shipments/{id}) into a table page; alerts come from the list endpoint only.
+  const replaceRow = useCallback(
+    (scope, row) =>
+      row?.id &&
+      setTables((t) => ({
+        ...t,
+        [scope]: { ...t[scope], items: t[scope].items.map((x) => (x.id === row.id ? { ...x, ...row, alerts: x.alerts } : x)) },
+      })),
+    [],
+  );
 
   const createShipment = useCallback(
     async (payload) => {
@@ -188,10 +284,19 @@ export function AppProvider({ children, initialView = "entry" }) {
   const updateShipment = useCallback(
     async (id, payload) => {
       const result = await run(() => customsClearanceService.update(id, payload), "Could not save the shipment.");
-      if (result.ok) reload("open");
+      if (result.ok) {
+        reload("open");
+        // Ocean Import closes automatically on the server when the stage reaches port release.
+        const stage = payload?.oceanImportDetails?.currentStage ?? payload?.oceanImportDetails?.CurrentStage;
+        if (C.isAutoCloseStage(stage)) {
+          reload("closed");
+          result.autoClosed = true;
+          toast(fmt.t("Shipment saved and closed automatically (pending port release).", "تم حفظ الشحنة وإغلاقها تلقائيًا (في انتظار الإفراج من الميناء)."));
+        }
+      }
       return result;
     },
-    [run, reload],
+    [run, reload, toast, fmt],
   );
 
   const closeShipment = useCallback(
@@ -262,6 +367,7 @@ export function AppProvider({ children, initialView = "entry" }) {
   const clearSelection = (scope) => setSelections((s) => ({ ...s, [scope]: new Set() }));
 
   const switchKind = (k, scope = "open") => {
+    if (!allowedReportTypes.includes(k)) return;
     if (scope === "closed") {
       setClosedKind(k);
       resetFilter("closed");
@@ -290,12 +396,12 @@ export function AppProvider({ children, initialView = "entry" }) {
   const closeDialog = useCallback(() => setDialog(null), []);
 
   const value = {
-    lang, setLang, theme, setTheme, rootEl, setRootEl, view, setView, kind, closedKind, scopeKind, switchKind,
+    lang, setLang, theme, setTheme, rootEl, setRootEl, view, setView, kind, closedKind, scopeKind, switchKind, allowedReportTypes,
     alertFilter, setAlertFilter, alertsSummary,
     counts, refreshCounts, inactiveVersion, deactivateShipment,
-    lookups, data, tables, reload, createShipment, updateShipment, closeShipment, getUpdates, addUpdate,
+    lookups, data, dashData, dashLoading, dashError, dashLoadedAt: dashAnswer.loadedAt, refreshDash, tables, reload, replaceRow, createShipment, updateShipment, closeShipment, getUpdates, addUpdate,
     drafts, setDrafts,
-    filters, setFilter, resetFilter, selections, setSelection, clearSelection,
+    filters, setFilter, resetFilter, selections, setSelection, clearSelection, filterOptions,
     dashFilter, setDashFilter, closedOpen, setClosedOpen, openClosed,
     updatesCtx, setUpdatesCtx, dialog, openDialog, closeDialog,
     toast, toastState, fmt, charts, dashSnapshot,

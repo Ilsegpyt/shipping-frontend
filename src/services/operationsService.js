@@ -176,9 +176,28 @@ export const getPagedOperations = async (params = {}) => {
   if (params.dateType) query.append('dateType', params.dateType);
   if (params.dateFrom) query.append('dateFrom', params.dateFrom);
   if (params.dateTo) query.append('dateTo', params.dateTo);
+  // Unified Data Entry toolbar: rules (AND / OR / NOT) and sorting run in SQL over all pages.
+  if (params.rulesJson) query.append('rulesJson', params.rulesJson);
+  if (params.sortBy) {
+    query.append('sortBy', params.sortBy);
+    query.append('sortDirection', params.sortDirection || 'asc');
+  }
 
   const qStr = query.toString();
   const response = await api.get(`/api/operations${qStr ? `?${qStr}` : ''}`);
+  return response.data;
+};
+
+// Dropdown values that exist on FCL operations of one tab (not the master lookups):
+// { clients, lines, ports, terminals, transporters: [{ id, name }], destinations, containerTypes, clearanceTypes, customs, users }
+export const getFclFilterOptions = async (params = {}, config = {}) => {
+  const query = new URLSearchParams();
+  if (params.operationType) query.append('operationType', params.operationType);
+  if (params.status) query.append('status', params.status);
+  if (params.onlyActive != null) query.append('onlyActive', params.onlyActive);
+  if (params.isDeleted != null) query.append('isDeleted', params.isDeleted);
+
+  const response = await api.get(`/api/operations/fcl/filter-options?${query.toString()}`, config);
   return response.data;
 };
 
@@ -305,6 +324,29 @@ export const getAllFclApprovals = async () => {
 
 export const approveFclSuggestion = async (importContainerId) => {
   const response = await api.post(`/api/fcl-suggestions/${importContainerId}/approve`);
+  return response.data;
+};
+
+/**
+ * FCL Customs Suggestions (Ocean Import shipments suggested by Customs Clearance)
+ */
+export const getCustomsSuggestions = async () => {
+  const response = await api.get('/api/operations/fcl/customs-suggestions');
+  return response.data; // { items, totalCount }
+};
+
+export const getCustomsSuggestionsCount = async () => {
+  const response = await api.get('/api/operations/fcl/customs-suggestions/count');
+  return response.data?.totalCount ?? 0;
+};
+
+export const approveCustomsSuggestion = async (shipmentId, payload) => {
+  const response = await api.post(`/api/operations/fcl/customs-suggestions/${shipmentId}/approve`, payload);
+  return response.data; // { operationId }
+};
+
+export const dismissCustomsSuggestion = async (shipmentId) => {
+  const response = await api.post(`/api/operations/fcl/customs-suggestions/${shipmentId}/dismiss`);
   return response.data;
 };
 

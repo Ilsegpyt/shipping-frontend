@@ -6,7 +6,7 @@ import C from "../lib/core.js";
 import { TYPE_BADGE, cairoStamp, containerInfo, docNumber } from "../lib/drawerHelpers.js";
 import { alertBadge, alertTone } from "../lib/alertText.js";
 import { copyText } from "../lib/exporters.js";
-import { useApp } from "../AppState.jsx";
+import { useApp } from "../appContext.js";
 import { rowsClipboardText } from "./actions.jsx";
 import { ExcelExportDialog } from "./dialogs/ExportDialog.jsx";
 import MailDialog from "./dialogs/MailDialog.jsx";

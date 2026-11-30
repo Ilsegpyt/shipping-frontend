@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../../../../auth/AuthContext";
 import { CUSTOMS_PERMISSIONS, hasPermission } from "../../../../services/customsClearanceService";
-import { useApp } from "../AppState.jsx";
+import { useApp } from "../appContext.js";
 import { Modal } from "./Modal.jsx";
 import KindTabs from "./KindTabs.jsx";
 import ShipmentTable from "./ShipmentTable.jsx";

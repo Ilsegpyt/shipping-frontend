@@ -11531,3 +11531,141 @@ body.ftl-modal-open {
 
 
 
+
+/* Data Entry toolbar on one wrapping row: quick search (Ctrl+K) + rules + Sort by + count + Copy (extra rules wrap) */
+.ftl-root .triptools.trip-one-row {
+  align-items: center
+}
+
+.ftl-root .triptools.trip-one-row .trip-quick-search-wrap {
+  flex: 0 1 300px;
+  min-width: 240px;
+  max-width: 320px
+}
+
+.ftl-root .triptools.trip-one-row #sysOps {
+  white-space: nowrap
+}
+
+/* Top horizontal scrollbar above #eTable header, synced with .egrid */
+.ftl-root .egrid-top-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  width: 100%;
+  height: 15px;
+  margin-bottom: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.ftl-root .egrid-top-scroll::-webkit-scrollbar {
+  height: 9px;
+}
+
+.ftl-root .egrid-top-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ftl-root .egrid-top-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.ftl-root .egrid-top-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.ftl-root .egrid-top-scroll-inner {
+  height: 1px;
+  pointer-events: none;
+}
+
+/* Full-shipment active highlight (all rows/containers of the shipment) */
+.ftl-root #eTable tr.ship-active > td {
+  background: rgba(14, 165, 233, 0.11);
+  box-shadow: var(--ship-frame-top, 0 0 0 transparent), var(--ship-frame-bot, 0 0 0 transparent);
+}
+
+.ftl-root #eTable tr.ship-active.ship-start > td,
+.ftl-root #eTable tr.ship-active.ship-single > td {
+  --ship-frame-top: inset 0 2px 0 #0284c7;
+}
+
+.ftl-root #eTable tr.ship-active > td.ship-bottom-edge {
+  --ship-frame-bot: inset 0 -2px 0 #0284c7;
+}
+
+.ftl-root #eTable tr.ship-active > td.ship-start-edge {
+  box-shadow: inset 4px 0 0 #0284c7, var(--ship-frame-top, 0 0 0 transparent), var(--ship-frame-bot, 0 0 0 transparent);
+}
+
+.ftl-root[dir="rtl"] #eTable tr.ship-active > td.ship-start-edge {
+  box-shadow: inset -4px 0 0 #0284c7, var(--ship-frame-top, 0 0 0 transparent), var(--ship-frame-bot, 0 0 0 transparent);
+}
+
+.ftl-root #eTable tr.ship-active > td.c .cbox {
+  border-color: rgba(2, 132, 199, 0.55);
+  box-shadow: inset 0 0 0 999px rgba(14, 165, 233, 0.08), 0 1px 3px rgba(2, 132, 199, 0.12);
+}
+
+.ftl-root #eTable tr.ship-active > td.c.cur .cbox {
+  border-color: var(--brand-2);
+  box-shadow: inset 0 0 0 999px rgba(14, 165, 233, 0.08), 0 0 0 3px color-mix(in srgb, var(--aqua) 26%, transparent);
+}
+
+.ftl-root[data-theme="dark"] #eTable tr.ship-active > td {
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.ftl-root[data-theme="dark"] #eTable tr.ship-active.ship-start > td,
+.ftl-root[data-theme="dark"] #eTable tr.ship-active.ship-single > td {
+  --ship-frame-top: inset 0 2px 0 #38bdf8;
+}
+
+.ftl-root[data-theme="dark"] #eTable tr.ship-active > td.ship-bottom-edge {
+  --ship-frame-bot: inset 0 -2px 0 #38bdf8;
+}
+
+.ftl-root[data-theme="dark"] #eTable tr.ship-active > td.ship-start-edge {
+  box-shadow: inset 4px 0 0 #38bdf8, var(--ship-frame-top, 0 0 0 transparent), var(--ship-frame-bot, 0 0 0 transparent);
+}
+
+.ftl-root[data-theme="dark"][dir="rtl"] #eTable tr.ship-active > td.ship-start-edge {
+  box-shadow: inset -4px 0 0 #38bdf8, var(--ship-frame-top, 0 0 0 transparent), var(--ship-frame-bot, 0 0 0 transparent);
+}
+
+.ftl-root[data-theme="dark"] #eTable tr.ship-active > td.c .cbox {
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: inset 0 0 0 999px rgba(56, 189, 248, 0.09), 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+
+/* Email Dashboard modal (PDF attached) */
+.ftl-root #dashMailModal .dm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px
+}
+
+.ftl-root #dashMailModal .dm-field label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted, #66788c)
+}
+
+.ftl-root #dashMailModal .dm-field input,
+.ftl-root #dashMailModal .dm-field textarea {
+  width: 100%;
+  margin: 0;
+  font: inherit;
+  font-size: 13px;
+  resize: vertical
+}
+
+.ftl-root #dashMailModal .dm-err {
+  min-height: 1.2em;
+  margin: 4px 0 0;
+  color: var(--bad, #c0392b);
+  font-size: 12px;
+  font-weight: 600
+}

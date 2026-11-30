@@ -1,5 +1,8 @@
 import { useEffect } from "react";
-import { AppProvider, useApp } from "./AppState.jsx";
+import { useAuth } from "../../../auth/AuthContext";
+import { canViewCustomsDashboard, canViewCustomsFinance } from "../../../services/customsClearanceService";
+import { AppProvider } from "./AppState.jsx";
+import { useApp } from "./appContext.js";
 import EntryView from "./components/EntryView.jsx";
 import Dashboard from "./components/Dashboard.jsx";
 import FinanceView from "./components/FinanceView.jsx";
@@ -8,8 +11,11 @@ import { copySelected } from "./components/actions.jsx";
 import "./customs-clearance.css";
 
 function Shell() {
+  const { user } = useAuth();
   const app = useApp();
   const { lang, theme, setRootEl, view, closedOpen, setClosedOpen, updatesCtx, setUpdatesCtx, dialog, closeDialog, selections, clearSelection, toastState } = app;
+  const allowDashboard = canViewCustomsDashboard(user);
+  const allowFinance = canViewCustomsFinance(user);
 
   // Keyboard: Esc closes the top popup (or clears selection); Ctrl/⌘+C copies selected rows.
   useEffect(() => {
@@ -40,7 +46,22 @@ function Shell() {
   return (
     <div ref={setRootEl} className="ccl-root" lang={lang} dir={lang === "ar" ? "rtl" : "ltr"} data-theme={theme}>
       <div className="wrap">
-        <main>{view === "dashboard" ? <Dashboard /> : view === "finance" ? <FinanceView /> : <EntryView />}</main>
+        <main>
+          {view === "finance" && allowFinance ? (
+            <FinanceView />
+          ) : app.allowedReportTypes.length === 0 ? (
+            // Customs view without any report scope (customsclearance.oceanimport|oceanexport|domestic.view).
+            <div role="alert" style={{ padding: "48px 24px", textAlign: "center" }}>
+              {lang === "ar"
+                ? "ليس لديك صلاحية على أي تقرير تخليص جمركي. تواصل مع مسؤول النظام."
+                : "You do not have access to any Customs Clearance report. Please contact your administrator."}
+            </div>
+          ) : view === "dashboard" && allowDashboard ? (
+            <Dashboard />
+          ) : (
+            <EntryView />
+          )}
+        </main>
       </div>
       {closedOpen && <ClosedModal />}
       {dialog}

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { login, getMe } from '../../auth/authService';
 import { useAuth } from '../../auth/AuthContext';
 import { setAccessToken } from '../../services/api';
+import { getPortalHome } from '../../auth/portalHome';
 
 export default function Login() {
     const [email, setEmail] = useState('');
@@ -32,13 +33,9 @@ export default function Login() {
                 navigate('/subaccount');
             } else if (currentUser.tokenType === 'customer') {
                 navigate('/customer');
-            } else if (
-                currentUser.permissions?.includes('operations.view') &&
-                !currentUser.permissions?.includes('reports.view')
-            ) {
-                navigate('/transport/entry');
             } else {
-                navigate('/dashboard');
+                // Same landing rule as ProtectedRoute (e.g. customs roles go straight to Customs Data Entry).
+                navigate(getPortalHome('internal', currentUser));
             }
 
         } catch (err) {

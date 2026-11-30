@@ -18,6 +18,12 @@ import {
     Handshake,
     Banknote,
 } from "lucide-react";
+import {
+    CUSTOMS_PERMISSIONS,
+    canViewCustomsDashboard,
+    canViewCustomsFinance,
+    hasPermission,
+} from "../../services/customsClearanceService";
 
 export const getInternalNavigation = (user) => [
     {
@@ -93,19 +99,22 @@ export const getInternalNavigation = (user) => [
                     {
                         label: "Customs Dashboard",
                         path: "/customs-clearance/dashboard",
-                        permission: "customsclearance.shipments.view",
+                        permission: CUSTOMS_PERMISSIONS.view,
+                        isVisible: (user) => canViewCustomsDashboard(user),
                         icon: LayoutDashboard,
                     },
                     {
                         label: "Customs Data Entry",
                         path: "/customs-clearance/entry",
-                        permission: "customsclearance.shipments.view",
+                        permission: CUSTOMS_PERMISSIONS.view,
+                        isVisible: (user) => hasPermission(user, CUSTOMS_PERMISSIONS.view),
                         icon: FileSpreadsheet,
                     },
                     {
                         label: "Customs Finance",
                         path: "/customs-clearance/finance",
-                        permission: "customsclearance.shipments.view",
+                        permission: CUSTOMS_PERMISSIONS.financeView,
+                        isVisible: (user) => canViewCustomsFinance(user),
                         icon: Banknote,
                     },
                 ],
@@ -184,6 +193,19 @@ export const getInternalNavigation = (user) => [
                         label: "Contact Us",
                         path: "/contact-inquiries",
                         icon: Phone,
+                    },
+                ]
+                : []),
+
+            // Scoped Destinations-only access to Operations Lookups (non-Super-Admin).
+            ...(user?.roleName !== "Super Admin" &&
+            user?.permissions?.includes("operations.destinations.manage")
+                ? [
+                    {
+                        label: "Destinations",
+                        path: "/operations-lookups",
+                        permission: "operations.destinations.manage",
+                        icon: MapPin,
                     },
                 ]
                 : []),

@@ -1,5 +1,6 @@
 import Chart from 'chart.js/auto';
 import { getDashboardMarkup } from './dashboardMarkup.js';
+import { buildDashboardPdf, emailDashboard, parseRecipients, saveBlob } from '../../../../../utils/dashboardExport.js';
 
 export const DASHBOARD_NAMESPACE = '__FTL_DASH__';
 let ACTIVE_DASHBOARD_ENGINE = null;
@@ -7,7 +8,7 @@ let ACTIVE_DASHBOARD_ENGINE = null;
 export function createFtlDashboardEngine(root, options = {}) {
   if (!root) throw new Error('createFtlDashboardEngine: root element is required');
   if (ACTIVE_DASHBOARD_ENGINE) {
-    try { ACTIVE_DASHBOARD_ENGINE.destroy?.(); } catch (e) { /* ignore */ }
+    try { ACTIVE_DASHBOARD_ENGINE.destroy?.(); } catch { /* ignore */ }
     ACTIVE_DASHBOARD_ENGINE = null;
   }
 
@@ -48,6 +49,18 @@ export function createFtlDashboardEngine(root, options = {}) {
       overview: 'Overview',
       refresh: '↻ Refresh',
       exportBtn: 'Export Dashboard',
+      emailBtn: 'Email Dashboard',
+      mail: {
+        title: 'Email Dashboard',
+        hint: 'The current dashboard (filters, KPIs, observations and charts) is attached as ILS_FTL_Dashboard.pdf.',
+        to: 'To', subject: 'Subject', message: 'Message',
+        subjectDefault: m => `ILS FTL Airport · ${m}`,
+        body: 'Dear team,\n\nPlease find the FTL Airport dashboard report attached.\n\nBest regards,\nILS Egypt',
+        send: 'Create email', sending: 'Preparing…',
+        noteCompose: 'Opens a draft in your connected mailbox.', noteEml: 'Downloads an email draft (.eml) with the PDF attached.',
+        invalidTo: 'Enter complete, valid email addresses.', invalidSubject: 'Enter a valid subject.',
+        doneCompose: 'Email draft opened.', doneEml: 'Email draft downloaded (ILS_FTL_Dashboard.eml).', failed: 'Could not create the email.'
+      },
       help: 'Help',
       langBtn: 'عربي',
       days: 'd', hrs: 'h',
@@ -130,6 +143,18 @@ export function createFtlDashboardEngine(root, options = {}) {
       overview: 'نظرة عامة',
       refresh: '↻ تحديث البيانات',
       exportBtn: 'تصدير اللوحة',
+      emailBtn: 'إرسال اللوحة بالإيميل',
+      mail: {
+        title: 'إرسال لوحة التحليلات بالإيميل',
+        hint: 'اللوحة الحالية (الفلاتر والمؤشرات والملاحظات والرسوم) هتتبعت مرفقة كملف ILS_FTL_Dashboard.pdf.',
+        to: 'إلى', subject: 'الموضوع', message: 'الرسالة',
+        subjectDefault: m => `ILS FTL المطار · ${m}`,
+        body: 'السادة الزملاء،\n\nمرفق تقرير لوحة تحليلات FTL المطار.\n\nمع التحية،\nILS مصر',
+        send: 'إنشاء الإيميل', sending: 'جاري التجهيز…',
+        noteCompose: 'هيفتح مسودة في بريدك المربوط.', noteEml: 'هينزّل مسودة إيميل (.eml) ومعاها ملف PDF.',
+        invalidTo: 'أدخل عناوين بريد كاملة وصحيحة.', invalidSubject: 'أدخل موضوعًا صحيحًا.',
+        doneCompose: 'تم فتح مسودة الإيميل.', doneEml: 'تم تنزيل مسودة الإيميل (ILS_FTL_Dashboard.eml).', failed: 'تعذر إنشاء الإيميل.'
+      },
       help: 'مساعدة',
       langBtn: 'EN',
       days: 'يوم', hrs: 'ساعة',
@@ -592,7 +617,6 @@ export function createFtlDashboardEngine(root, options = {}) {
   }
 
   function filterParts() {
-    const basis = $('dateBasis')?.value || 'load';
     const from = $('dFrom')?.value, to = $('dTo')?.value, parts = [];
     const N = t('fNames');
     if (from || to) parts.push(`${dateBasisLabel()} ${fmtDay(from) || '…'} ← ${fmtDay(to) || '…'}`);
@@ -1656,6 +1680,66 @@ export function createFtlDashboardEngine(root, options = {}) {
     document.body.classList.remove('ftl-printing');
   });
 
+  /* ============================ 9b. Email Dashboard (PDF attachment) ============================ */
+  // The same filtered view as Export Dashboard: header, active filters, visible KPIs, observations and charts.
+  function dashboardSnapshot() {
+    const X = t('x'), parts = filterParts();
+    const now = fmtDay(new Date().toISOString().slice(0, 10));
+    return {
+      brand: AR() ? 'ILS مصر · FTL المطار' : 'ILS Egypt · FTL Airport',
+      title: $('hTitle')?.textContent || t('title'),
+      meta: `${fmtN(VIEW.length)} ${X.ops} · ${X.basis}: ${dateBasisLabel()} · ${X.generated} ${now}`,
+      filters: `${X.filters}: ${parts.length ? parts.join(' · ') : X.allData}`,
+      kpis: visibleKpis().map(([id, l, s]) => ({ label: $(l)?.textContent || id, value: $(id)?.textContent || '', sub: $(s)?.textContent || '' })),
+      insightsTitle: t('insH'),
+      insights: [...($('insightList')?.children || [])].map(li => li.textContent.trim()).filter(Boolean),
+      charts: visibleCharts()
+        .map(id => ({ title: root.querySelector(`h3[data-c="${id}"]`)?.textContent || id, image: charts[id]?.toBase64Image('image/png', 1) }))
+        .filter(c => c.image)
+    };
+  }
+
+  function openEmail() {
+    const M = t('mail');
+    if ($('dmTitle')) $('dmTitle').textContent = M.title;
+    if ($('dmHint')) $('dmHint').textContent = M.hint;
+    if ($('dmToL')) $('dmToL').textContent = M.to;
+    if ($('dmSubjectL')) $('dmSubjectL').textContent = M.subject;
+    if ($('dmBodyL')) $('dmBodyL').textContent = M.message;
+    if ($('dmSend')) { $('dmSend').textContent = M.send; $('dmSend').disabled = false; }
+    if ($('dmNote')) $('dmNote').textContent = typeof window.ILS_MAIL?.compose === 'function' ? M.noteCompose : M.noteEml;
+    if ($('dmErr')) $('dmErr').textContent = '';
+    if ($('dmSubject')) $('dmSubject').value = M.subjectDefault($('hTitle')?.textContent || t('title'));
+    if ($('dmBody')) { $('dmBody').value = M.body; $('dmBody').dir = AR() ? 'rtl' : 'ltr'; }
+    $('dashMailModal')?.classList.add('open');
+    setTimeout(() => $('dmTo')?.focus(), 50);
+  }
+
+  async function sendEmail() {
+    const M = t('mail'), btn = $('dmSend'), err = $('dmErr');
+    if (err) err.textContent = '';
+    const to = parseRecipients($('dmTo')?.value);
+    const subject = ($('dmSubject')?.value || '').trim();
+    if (!to) { if (err) err.textContent = M.invalidTo; $('dmTo')?.focus(); return; }
+    if (!subject || /[\r\n]/.test(subject)) { if (err) err.textContent = M.invalidSubject; $('dmSubject')?.focus(); return; }
+    if (btn) { btn.disabled = true; btn.textContent = M.sending; }
+    try {
+      const how = await emailDashboard({
+        snapshot: dashboardSnapshot(), rtl: AR(), to, subject,
+        body: $('dmBody')?.value || '', fileBase: 'ILS_FTL_Dashboard'
+      });
+      closeM('dashMailModal');
+      toast(how === 'compose' ? M.doneCompose : M.doneEml);
+    } catch (e) {
+      if (err) err.textContent = e?.message || M.failed;
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = M.send; }
+    }
+  }
+
+  // Available to callers that want the PDF itself (same content as the email attachment).
+  const dashboardPdfBlob = () => buildDashboardPdf(dashboardSnapshot(), { rtl: AR() });
+
   /* ============================ 10. Help modal ============================ */
   function openHelp() {
     const el = $('hBody');
@@ -1750,6 +1834,9 @@ export function createFtlDashboardEngine(root, options = {}) {
   /* ============================ 12. Public Namespace ============================ */
   window[DASHBOARD_NAMESPACE] = {
     openExport,
+    openEmail,
+    sendEmail,
+    dashboardPdfBlob,
     runExport,
     xToggleAll,
     xCount,
@@ -1785,6 +1872,7 @@ export function createFtlDashboardEngine(root, options = {}) {
       if ($('hSub')) $('hSub').textContent = t('sub');
       if ($('refreshBtn')) $('refreshBtn').textContent = t('refresh');
       if ($('exportBtn')) $('exportBtn').textContent = t('exportBtn');
+      if ($('emailDashBtn')) $('emailDashBtn').textContent = t('emailBtn');
       if ($('helpBtn')) $('helpBtn').textContent = t('help');
       if ($('resetBtn')) $('resetBtn').textContent = t('reset');
       if ($('lBasis')) $('lBasis').textContent = t('lBasis');
@@ -1807,6 +1895,10 @@ export function createFtlDashboardEngine(root, options = {}) {
       Chart.defaults.color = getComputedStyle(root).getPropertyValue('--steel').trim() || '#555';
       if (DATA.length) render();
     },
+    async savePdf() {
+      saveBlob(await dashboardPdfBlob(), 'ILS_FTL_Dashboard.pdf');
+    },
+    openEmail,
     destroy() {
       destroyed = true;
       clearTimeout(_packT);

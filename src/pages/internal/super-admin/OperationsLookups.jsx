@@ -23,6 +23,7 @@ import {
   Building2
 } from 'lucide-react';
 import * as opsService from '../../../services/operationsService';
+import { useAuth } from '../../../auth/AuthContext';
 import { extractApiErrorMessage } from '../../../utils/errorUtils';
 
 const TABS = [
@@ -44,7 +45,20 @@ const FTL_TRUCK_TYPES = [
 ];
 
 export default function OperationsLookups() {
-  const [activeTab, setActiveTab] = useState('lines');
+  const { user } = useAuth();
+  const isFullLookupsAdmin = Boolean(
+    user?.isSuperAdmin ||
+    user?.role === 'SuperAdmin' ||
+    user?.roleName === 'Super Admin'
+  );
+  // Scoped access (e.g. Supervisor FTL Operation): Destinations tab only, Add + Edit, no Deactivate.
+  const isDestinationsOnly =
+    !isFullLookupsAdmin && Boolean(user?.permissions?.includes('operations.destinations.manage'));
+  const visibleTabs = isDestinationsOnly
+    ? TABS.filter((t) => t.key === 'destinations')
+    : TABS;
+
+  const [activeTab, setActiveTab] = useState(isDestinationsOnly ? 'destinations' : 'lines');
   const [subType, setSubType] = useState('fcl'); // 'fcl' | 'ftl'
   const [data, setData] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -110,6 +124,7 @@ export default function OperationsLookups() {
     targetSearch = debouncedSearch,
     targetStatus = statusFilter
   ) => {
+    if (isDestinationsOnly && tab !== 'destinations') return;
     try {
       setLoading(true);
       setError('');
@@ -179,6 +194,7 @@ export default function OperationsLookups() {
   }, [activeTab, subType, page, pageSize, debouncedSearch, statusFilter]);
 
   const handleTabChange = (newTab) => {
+    if (isDestinationsOnly && newTab !== 'destinations') return;
     setActiveTab(newTab);
     setSearchTerm('');
     setDebouncedSearch('');
@@ -279,6 +295,7 @@ export default function OperationsLookups() {
 
   // Open Delete / Deactivate
   const handleOpenDelete = (item) => {
+    if (isDestinationsOnly) return;
     setSelectedItem(item);
     setError('');
     setDeleteModalOpen(true);
@@ -460,7 +477,7 @@ export default function OperationsLookups() {
 
   // Submit Deactivate
   const handleDelete = async () => {
-    if (!selectedItem) return;
+    if (!selectedItem || isDestinationsOnly) return;
     try {
       setSubmitting(true);
       setError('');
@@ -581,10 +598,12 @@ export default function OperationsLookups() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Operations Master Data & Lookups
+            {isDestinationsOnly ? 'Destinations' : 'Operations Master Data & Lookups'}
           </h1>
           <p className="text-sm text-slate-500">
-            Manage Ports & Airports, Air Terminals, Destinations, Drivers, Shipping Lines, Transporters, and Vehicles.
+            {isDestinationsOnly
+              ? 'Add and edit destinations used in FTL Data Entry.'
+              : 'Manage Ports & Airports, Air Terminals, Destinations, Drivers, Shipping Lines, Transporters, and Vehicles.'}
           </p>
         </div>
 
@@ -600,7 +619,7 @@ export default function OperationsLookups() {
 
       {/* Tabs */}
       <div className="flex border-b border-slate-200 overflow-x-auto">
-        {TABS.map((tab) => {
+        {visibleTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key;
           return (
@@ -965,6 +984,7 @@ export default function OperationsLookups() {
                             </button>
 
                             {isItemActive ? (
+                              !isDestinationsOnly && (
                               <button
                                 type="button"
                                 onClick={() => handleOpenDelete(item)}
@@ -974,6 +994,7 @@ export default function OperationsLookups() {
                                 <Trash2 size={13} />
                                 <span>Deactivate</span>
                               </button>
+                              )
                             ) : (
                               <button
                                 type="button"

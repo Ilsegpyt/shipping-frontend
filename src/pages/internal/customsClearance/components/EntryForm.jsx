@@ -1,7 +1,7 @@
 import { useState } from "react";
 import C from "../lib/core.js";
 import { fieldColor } from "../lib/format.js";
-import { useApp } from "../AppState.jsx";
+import { useApp } from "../appContext.js";
 import OptionSelect from "./OptionSelect.jsx";
 import { ValidationErrorsDialog } from "./dialogs/TableDialogs.jsx";
 
@@ -16,7 +16,7 @@ function createPayload(kind, row) {
 
 /** Essential red-header fields. They lock once the shipment is created. */
 export default function EntryForm({ collapsed, setCollapsed }) {
-  const { fmt, kind, drafts, setDrafts, createShipment, toast, openDialog } = useApp();
+  const { fmt, kind, allowedReportTypes, drafts, setDrafts, createShipment, toast, openDialog } = useApp();
   const { t, label, typeLabel, message } = fmt;
   const [errors, setErrors] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -38,7 +38,8 @@ export default function EntryForm({ collapsed, setCollapsed }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (busy) return;
+    // New shipments only go to the active report, and only when the user may open it (the API checks too).
+    if (busy || !allowedReportTypes.includes(kind)) return;
     const row = {};
     for (const key of C.entryKeys[kind]) {
       const f = schema.fields.find((x) => x.key === key);
@@ -64,6 +65,8 @@ export default function EntryForm({ collapsed, setCollapsed }) {
   };
 
   const errorKeys = new Set(errors.map((e) => e.key));
+
+  if (!schema || !allowedReportTypes.includes(kind)) return null;
 
   return (
     <div className="opwrap">

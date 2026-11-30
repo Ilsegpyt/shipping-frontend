@@ -6,6 +6,7 @@
     clientId: f("clientId", "Client", "اسم العميل", "text", 0),
     certificateNumber: f("certificateNumber", "Certificate #", "رقم الشهادة", "text", 0),
     clearanceType: f("clearanceType", "Clearance type", "نوع البيان", "text", 0),
+    certificationType: f("certificationType", "Certification type", "نوع الشهادة", "text", 0),
     numberOfContainers: f("numberOfContainers", "Number of containers", "عدد الحاويات", "number", 1),
     latestUpdate: f("latestUpdate", "Latest update", "الحالة الجمركية / آخر تحديث", "note", 3),
     missingDocs: f("missingDocs", "Missing docs", "المستندات الناقصة", "note", 3),
@@ -68,6 +69,7 @@
       fields: [
         common.shipmentNumber,
         common.clientId,
+        common.certificationType,
         common.clearanceType,
         f("customsArea", "Customs area", "مكان التخليص", "text", 0),
         common.certificateNumber,
@@ -126,6 +128,7 @@
     OceanExport: [
       { key: "shipmentNumber", en: "Shipment#", ar: "رقم العمليه" },
       { key: "clientId", en: "Cleint", ar: "اسم  العميل" },
+      { key: "certificationType", en: "Certification Type", ar: "نوع الشهادة" },
       { key: "clearanceType", en: "clearance Type", ar: "نوع البيان" },
       { key: "customsArea", en: "Customs Area", ar: "مكان التخليص" },
       { key: "certificateNumber", en: "Certificate#", ar: "رقــــم الشهادة" },
@@ -164,14 +167,14 @@
   const entryKeys = {
     OceanImport: ["clientId", "acidNumber", "clearanceType", "mbl", "etaDate"],
     Domestic: ["clientId", "commercialInvoiceNumber", "numberOfPieces"],
-    OceanExport: ["clientId", "clearanceType", "pol", "pod", "bookingNumber", "commercialInvoiceNumber", "numberOfContainers"],
+    OceanExport: ["clientId", "certificationType", "clearanceType", "pol", "pod", "bookingNumber", "commercialInvoiceNumber", "numberOfContainers"],
   };
   const uniqueKeys = {
     OceanImport: ["shipmentNumber", "certificateNumber", "acidNumber", "mbl", "hbl"],
     Domestic: ["shipmentNumber", "commercialInvoiceNumber", "certificateNumber"],
     OceanExport: ["shipmentNumber", "certificateNumber", "bookingNumber", "commercialInvoiceNumber"],
   };
-  const dropdownKeys = ["clientId", "clearanceType", "containerType", "pod", "pol", "shippingLine", "terminal", "currentStage", "track"];
+  const dropdownKeys = ["clientId", "certificationType", "clearanceType", "containerType", "pod", "pol", "shippingLine", "terminal", "currentStage", "track"];
   // Ocean Import customs track (API values). Inspection date exists only for Red and GreenImports.
   const trackOptions = ["Blue", "Yellow", "Green", "Red", "GreenImports"];
   const inspectionTracks = ["Red", "GreenImports"];
@@ -211,17 +214,40 @@
     "The Duties have been Paid & Waiting for Release the Cargo",
     "Storage charges have been paid, and the shipment is currently pending port release",
   ];
+  // Ocean Import: saving this stage closes the shipment automatically on the server (no manual close).
+  const AUTO_CLOSE_STAGE = "Storage charges have been paid, and the shipment is currently pending port release";
+  const isAutoCloseStage = (stage) => clean(stage).toLowerCase() === AUTO_CLOSE_STAGE.toLowerCase();
+  // Customs clearance regime (API values), shared by Ocean Import and Ocean Export.
+  const clearanceOptions = [
+    "Final", "Transit", "Drawback", "Temporary", "Personal", "Exemptions", "CustomsSuspense", "RepairAndReturn", "DisplayAndReturn",
+  ];
+  // Ocean Export certification route; Customs area applies only to Bosla.
+  const certificationOptions = ["Certificate", "Bosla"];
+  const CLEARANCE_ALIASES = {
+    Final: ["final", "نهائي", "نهائى", "import", "وارد"], // legacy "Import" became "Final"
+    Transit: ["transit", "ترانزيت"],
+    Drawback: ["drawback", "draw back", "دروباك"],
+    Temporary: ["temporary", "temporaryadmission", "temporary admission", "سماح مؤقت"],
+    Personal: ["personal", "شخصي", "شخصى"],
+    Exemptions: ["exemptions", "exemption", "إعفاءات", "اعفاءات"],
+    CustomsSuspense: ["customssuspense", "customs suspense", "موقوفات"],
+    RepairAndReturn: ["repairandreturn", "repair & return", "repair and return", "إصلاح وإعادة", "اصلاح واعادة"],
+    DisplayAndReturn: ["displayandreturn", "display & return", "display and return", "عرض وإعادة", "عرض واعادة"],
+  };
   function clearanceType(v) {
+    const n = norm(v);
+    for (const [option, aliases] of Object.entries(CLEARANCE_ALIASES)) if (aliases.map(norm).includes(n)) return option;
+    return clean(v);
+  }
+  function certificationType(v) {
     const n = norm(v);
     if (["certificate", "شهادة", "شهاده"].map(norm).includes(n)) return "Certificate";
     if (["bosla", "bosala", "بوصلة", "بوصله", "بصلة"].map(norm).includes(n)) return "Bosla";
-    if (["import", "وارد"].map(norm).includes(n)) return "Import";
-    if (["transit", "ترانزيت"].map(norm).includes(n)) return "Transit";
     return clean(v);
   }
   function inactive(kind, key, row) {
     if (kind === "OceanImport" && key === "inspectionDate") return !allowsInspection(value(row, "track"));
-    return kind === "OceanExport" && key === "customsArea" && clearanceType(row.clearanceType) !== "Bosla";
+    return kind === "OceanExport" && key === "customsArea" && certificationType(value(row, "certificationType")) !== "Bosla";
   }
   function activeKeys(kind, row) {
     return entryKeys[kind].filter((k) => !inactive(kind, k, row));
@@ -266,11 +292,13 @@
       if (!clean(row[key]) && !errors.some((e) => e.key === key)) errors.push({ key, code: "required", message: key + " is required" });
     }
     if (kind === "OceanExport") {
-      const v = clearanceType(row.clearanceType);
-      if (!["Certificate", "Bosla"].includes(v)) errors.push({ key: "clearanceType", code: "choice", message: "Select Certificate or Bosla" });
+      if (!certificationOptions.includes(certificationType(row.certificationType)))
+        errors.push({ key: "certificationType", code: "choice", message: "Select Certificate or Bosla" });
       if (inactive(kind, "customsArea", row) && clean(row.customsArea))
         errors.push({ key: "customsArea", code: "inactive", message: "Customs area must be blank for Certificate" });
     }
+    if ((kind === "OceanImport" || kind === "OceanExport") && clean(row.clearanceType) && !clearanceOptions.includes(clearanceType(row.clearanceType)))
+      errors.push({ key: "clearanceType", code: "clearanceChoice", message: "Select a valid clearance type" });
     if (clean(row.acidNumber) && !/^\d{19}$/.test(row.acidNumber)) errors.push({ key: "acidNumber", code: "acidNumber", message: "ACID must contain exactly 19 digits" });
     for (const key of uniqueKeys[kind])
       if (
@@ -289,6 +317,13 @@
   }
   // Same rules as UpdateCustomsShipmentCommandValidator (Alerts 2 and 3). Dates are "YYYY-MM-DD".
   const addDays = (date, n) => new Date(Date.parse(date + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  function freeTimeEndDate(ataDate, freeTime) {
+    const ata = clean(ataDate);
+    const free = clean(freeTime) === "" ? null : Number(freeTime);
+    if (!ata || !validISO(ata) || String(ata).includes("T")) return "";
+    if (free == null || !Number.isSafeInteger(free) || free < 1) return "";
+    return addDays(ata, free - 1);
+  }
   function arrivalIssues(row, prior = []) {
     const bad = (key) => prior.some((e) => e.key === key);
     if (["ataDate", "freeTime", "dateOfFreeTimeEnd", "doDate"].some(bad)) return [];
@@ -315,9 +350,9 @@
   // Alerts 1 and 4: a row's alert levels as sent by the API (null when the row has none).
   function alertsOf(row) {
     const a = row?.alerts;
-    return { eta: a?.eta || null, freeTime: a?.freeTime || null };
+    return { eta: a?.eta || null, freeTime: a?.freeTime || null, do: a?.do || null };
   }
-  const alertFilters = ["EtaSoon", "EtaOverdue", "FreeTimeSoon", "FreeTimeExpired"];
+  const alertFilters = ["EtaSoon", "EtaOverdue", "FreeTimeSoon", "FreeTimeExpired", "DoOverdue"];
 
   const blank = () => ({ OceanImport: [], Domestic: [], OceanExport: [] });
   const clean = (v) => (v == null ? "" : String(v).trim());
@@ -384,7 +419,11 @@
     uniqueKeys,
     dropdownKeys,
     containerOptions,
+    clearanceOptions,
+    certificationOptions,
     stageOptions,
+    AUTO_CLOSE_STAGE,
+    isAutoCloseStage,
     trackOptions,
     allowsInspection,
     inactive,
@@ -397,8 +436,10 @@
     isGuid,
     activeKeys,
     clearanceType,
+    certificationType,
     issues,
     arrivalIssues,
+    freeTimeEndDate,
     alertsOf,
     alertFilters,
     blank,

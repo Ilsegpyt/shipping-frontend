@@ -1,15 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Anchor,
   Banknote,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  FileSpreadsheet,
+  History as HistoryIcon,
+  PackageCheck,
   PauseCircle,
+  Pencil,
+  Plus,
   RefreshCw,
   RotateCcw,
   Search,
+  Trash2,
   TrendingUp,
   X,
   XCircle,
@@ -18,46 +26,75 @@ import { useAuth } from "../../../../auth/AuthContext";
 import customsClearanceService, { CUSTOMS_PERMISSIONS, hasPermission } from "../../../../services/customsClearanceService";
 import C from "../lib/core.js";
 import { cairoStamp } from "../lib/drawerHelpers.js";
-import { apiError, useApp } from "../AppState.jsx";
+import { exportFinanceHistoryExcel, fetchAllFinanceHistory } from "../lib/financeExportHelper.js";
+import { apiError, useApp } from "../appContext.js";
 
-// Customs Finance: Open Ocean Import shipments, Cairo dates. Rules live in the API (GET /finance?tab=…):
-//   Forecast  Today <= ETA <= Today + 15
-//   Request   ETA = tomorrow (no decision yet), restored, or deferred until today or earlier
-//   Approved  approved from the request list
-//   Excluded  on hold, or deferred to a later date (shown inside the Finance Request tab)
+// Customs Finance: Open Ocean Import shipments, Cairo dates. Two independent finance requests per shipment:
+//   Arrival (DTHC, by ETA) and Release (customs release, by ATA + current stage). Rules live in the API
+//   (GET /finance?kind=…&tab=…):
+//   Forecast   Arrival: Today <= ETA <= Today + 15 · Release: ATA <= Today <= ATA + 15 and a release stage
+//   Request    Arrival: ETA = tomorrow · Release: stage "Customs Pricing has been completed…"; plus restored / due deferred
+//   Approved   approved from the request list (Screen 3); batch-approve moves them to History (Screen 4)
+//   Excluded   on hold, or deferred to a later date (shown inside the Finance Request tab)
 const PAGE_SIZES = [10, 20, 50, 100];
-const CURRENCIES = ["egp", "eur", "usd"];
+const BASE_CURRENCIES = ["egp", "eur", "usd"];
 const CANCELED = (err) => err?.code === "ERR_CANCELED" || err?.name === "CanceledError";
 
+const KINDS = [
+  { key: "Arrival", icon: Anchor, en: "Arrival", ar: "الوصول", hintEn: "DTHC · by ETA", hintAr: "DTHC · حسب ميعاد الوصول" },
+  { key: "Release", icon: PackageCheck, en: "Release", ar: "الإفراج", hintEn: "Customs release · by ATA & stage", hintAr: "الإفراج الجمركي · حسب الوصول الفعلي والمرحلة" },
+];
+
 const TABS = [
-  { key: "Forecast", icon: TrendingUp, en: "Forecast", ar: "التوقعات" },
-  { key: "Request", icon: ClipboardList, en: "Finance Request", ar: "طلب التمويل" },
-  { key: "Approved", icon: CheckCircle2, en: "Approved Requests", ar: "الطلبات المعتمدة" },
+  { key: "Forecast", icon: TrendingUp, en: "Forecast", ar: "التوقعات", count: "forecast" },
+  { key: "Request", icon: ClipboardList, en: "Finance Request", ar: "طلب التمويل", count: "request" },
+  { key: "Approved", icon: CheckCircle2, en: "Approved Requests", ar: "الطلبات المعتمدة", count: "approved" },
+  { key: "History", icon: HistoryIcon, en: "History", ar: "السجل", count: "history" },
+];
+
+// Release expense types (stored in English as ItemName).
+const ITEM_OTHER = "Other";
+const ITEM_OPTIONS = [
+  { value: "Port / terminal charges", ar: "رسوم الميناء / المحطة" },
+  { value: "Shipping line charges", ar: "رسوم الخط الملاحي" },
+  { value: "Customs / government fees", ar: "رسوم جمركية / حكومية" },
+  { value: "Inspection / other shipment costs", ar: "المعاينة / مصاريف أخرى للشحنة" },
+  { value: "Inland transport", ar: "النقل الداخلي" },
+  { value: "Storage / demurrage", ar: "الأرضيات / الغرامات" },
+  { value: ITEM_OTHER, ar: "أخرى" },
 ];
 
 const addDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const isBase = (code) => BASE_CURRENCIES.includes(code);
+const amountOf = (row, code) => (isBase(code) ? row?.[code] : row?.extraAmounts?.[code]);
+const label = (code) => code.toUpperCase();
 
 export default function FinanceView() {
   const { fmt, lang, toast } = useApp();
   const { t, fmtN, clientName, display } = fmt;
   const ar = lang === "ar";
   const { user } = useAuth();
-  const canAct = hasPermission(user, CUSTOMS_PERMISSIONS.edit);
+  const canAct = hasPermission(user, CUSTOMS_PERMISSIONS.financeEdit);
 
-  const [tab, setTab] = useState("Forecast");
-  const [excludedView, setExcludedView] = useState(false); // Finance Request: pending list or excluded / on hold
+  const [kind, setKind] = useState("Arrival");
+  // Each kind keeps its own tab (and Finance Request sub-view).
+  const [views, setViews] = useState({ Arrival: { tab: "Forecast", excluded: false }, Release: { tab: "Forecast", excluded: false } });
+  const { tab, excluded: excludedView } = views[kind];
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [version, setVersion] = useState(0); // bumped after every action and on Refresh
-  const [answer, setAnswer] = useState({ key: "", items: [], totalCount: 0, today: "", totals: null, error: "" });
-  const [counts, setCounts] = useState(null);
-  const [modal, setModal] = useState(null); // { type: "approve" | "exclude", row }
+  const [answer, setAnswer] = useState({ key: "", items: [], totalCount: 0, today: "", totals: null, extras: [], error: "" });
+  const [counts, setCounts] = useState({ Arrival: null, Release: null });
+  const [selected, setSelected] = useState({}); // Approved Requests: id -> row
+  const [modal, setModal] = useState(null); // { type: "approve" | "exclude" | "amounts" | "batch", row? }
+  const [exporting, setExporting] = useState(false);
   const seq = useRef(0);
 
+  const isHistory = tab === "History";
   const apiTab = tab === "Request" && excludedView ? "Excluded" : tab;
-  const requestKey = [apiTab, page, pageSize, query, version].join("|");
+  const requestKey = [kind, apiTab, page, pageSize, query, version].join("|");
   const loading = answer.key !== requestKey;
 
   // Debounced search (300 ms), back to page 1.
@@ -69,30 +106,47 @@ export default function FinanceView() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  // One page per request; stale requests are aborted and their answers ignored.
+  // One page per request (list tab or History); stale requests are aborted and their answers ignored.
   useEffect(() => {
     const mine = ++seq.current;
     const controller = new AbortController();
-    customsClearanceService
-      .getFinance({ tab: apiTab, pageNumber: page, pageSize, search: query, signal: controller.signal })
+    const load = isHistory
+      ? customsClearanceService.getFinanceHistory({ kind, pageNumber: page, pageSize, search: query, signal: controller.signal })
+      : customsClearanceService.getFinance({ kind, tab: apiTab, pageNumber: page, pageSize, search: query, signal: controller.signal });
+    load
       .then((res) => {
         if (mine !== seq.current) return;
-        setAnswer({ key: requestKey, items: res?.items || [], totalCount: res?.totalCount || 0, today: res?.today || "", totals: res?.totals || null, error: "" });
+        setAnswer({
+          key: requestKey,
+          history: isHistory,
+          items: res?.items || [],
+          totalCount: res?.totalCount || 0,
+          today: res?.today || "",
+          totals: res?.totals || null,
+          extras: res?.activeExtraCurrencies || [],
+          error: "",
+        });
       })
       .catch((err) => {
         if (CANCELED(err) || mine !== seq.current) return;
-        setAnswer((a) => ({ ...a, key: requestKey, items: [], totalCount: 0, error: apiError(err, "Could not load the finance list.") }));
+        setAnswer((a) => ({ ...a, key: requestKey, history: isHistory, items: [], totalCount: 0, extras: [], error: apiError(err, "Could not load the finance list.") }));
       });
     return () => controller.abort();
-  }, [apiTab, page, pageSize, query, requestKey]);
+  }, [kind, apiTab, isHistory, page, pageSize, query, requestKey]);
 
-  // Tab badges.
+  // Tab badges for both kinds (the kind switcher shows its own counts).
   useEffect(() => {
     const controller = new AbortController();
-    customsClearanceService
-      .getFinanceCounts({ signal: controller.signal })
-      .then((c) => setCounts(c || null))
-      .catch(() => {});
+    Promise.all(
+      KINDS.map(({ key }) =>
+        customsClearanceService
+          .getFinanceCounts({ kind: key, signal: controller.signal })
+          .then((c) => [key, c || null])
+          .catch(() => [key, null]),
+      ),
+    ).then((pairs) => {
+      if (!controller.signal.aborted) setCounts(Object.fromEntries(pairs));
+    });
     return () => controller.abort();
   }, [version]);
 
@@ -108,17 +162,26 @@ export default function FinanceView() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [modal]);
 
-  const today = answer.today || counts?.today || C.today();
-  const switchTab = (k) => {
-    setTab(k);
-    setExcludedView(false);
+  const kindCounts = counts[kind];
+  const today = answer.today || kindCounts?.today || C.today();
+  const switchKind = (k) => {
+    setKind(k);
     setPage(1);
+    setSelected({});
+  };
+  const switchTab = (k) => {
+    setViews((v) => ({ ...v, [kind]: { tab: k, excluded: false } }));
+    setPage(1);
+    setSelected({});
   };
   const switchExcluded = (on) => {
-    setExcludedView(on);
+    setViews((v) => ({ ...v, [kind]: { ...v[kind], excluded: on } }));
     setPage(1);
   };
-  const refresh = () => setVersion((v) => v + 1);
+  const refresh = () => {
+    setSelected({});
+    setVersion((v) => v + 1);
+  };
 
   const done = (message) => {
     setModal(null);
@@ -127,7 +190,7 @@ export default function FinanceView() {
   };
   const restore = async (row) => {
     try {
-      await customsClearanceService.restoreFinance(row.id);
+      await customsClearanceService.restoreFinance(row.id, kind);
       toast(t("Restored to the finance request list.", "رجعت لقائمة طلب التمويل."));
       refresh();
     } catch (err) {
@@ -135,8 +198,25 @@ export default function FinanceView() {
     }
   };
 
+  const exportAll = async () => {
+    setExporting(true);
+    try {
+      const batches = await fetchAllFinanceHistory({ kind, search: query });
+      if (!batches.length) {
+        toast(t("Nothing to export.", "مفيش حاجة للتصدير."), true);
+        return;
+      }
+      exportFinanceHistoryExcel({ batches, kind, clientName });
+    } catch (err) {
+      toast(apiError(err, "Could not export the history."), true);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const totalPages = Math.max(1, Math.ceil(answer.totalCount / pageSize));
-  const rows = answer.items;
+  const rows = answer.history === isHistory ? answer.items : []; // batches vs shipments: never render the other shape
+  const currencies = [...BASE_CURRENCIES, ...answer.extras];
   const date = (v) => (v ? display(v, { key: "etaDate", type: "date" }) : "—");
   const amount = (v) => (v == null ? <span className="text-slate-300">—</span> : Number(v).toLocaleString(ar ? "ar-EG" : "en-US", { minimumFractionDigits: 2 }));
   const daysTo = (eta) => {
@@ -146,21 +226,70 @@ export default function FinanceView() {
     if (d === 1) return t("tomorrow", "بكرة");
     return t(`in ${d} days`, `بعد ${fmtN(d)} يوم`);
   };
-  const countOf = (k) => (counts ? (k === "Forecast" ? counts.forecast : k === "Request" ? counts.request : counts.approved) : null);
+  const daysSince = (ata) => {
+    const d = -C.days(String(ata).slice(0, 10), today);
+    if (!Number.isFinite(d)) return "";
+    if (d === 0) return t("arrived today", "وصلت النهارده");
+    return t(`day ${d} of 15`, `يوم ${fmtN(d)} من 15`);
+  };
+  const itemLabel = (name) => {
+    if (kind === "Arrival") return "DTHC";
+    if (!name) return null;
+    const o = ITEM_OPTIONS.find((x) => x.value === name);
+    return o ? t(o.value, o.ar) : name;
+  };
 
+  const showSelect = tab === "Approved" && canAct;
+  const selectedRows = Object.values(selected);
+  const pageAllOn = rows.length > 0 && rows.every((r) => selected[r.id]);
+  const toggleRow = (r) =>
+    setSelected((s) => {
+      const next = { ...s };
+      if (next[r.id]) delete next[r.id];
+      else next[r.id] = r;
+      return next;
+    });
+  const togglePage = () =>
+    setSelected((s) => {
+      const next = { ...s };
+      if (pageAllOn) rows.forEach((r) => delete next[r.id]);
+      else rows.forEach((r) => (next[r.id] = r));
+      return next;
+    });
+
+  const release = kind === "Release";
   const tabNote = {
-    Forecast: t(
-      `Open Ocean Import shipments with ETA from today to ${date(addDays(today, 15))} (15 days ahead).`,
-      `شحنات الوارد البحري المفتوحة اللي ETA بتاعها من النهارده لحد ${date(addDays(today, 15))} (15 يوم).`,
-    ),
+    Forecast: release
+      ? t(
+          "Open Ocean Import shipments within 15 days of their ATA whose current stage is in the customs release steps (inspection report → port release).",
+          "شحنات الوارد البحري المفتوحة خلال 15 يوم من الوصول الفعلي ومرحلتها الحالية ضمن خطوات الإفراج الجمركي (تقرير المعاينة ← الإفراج من الميناء).",
+        )
+      : t(
+          `Open Ocean Import shipments with ETA from today to ${date(addDays(today, 15))} (15 days ahead).`,
+          `شحنات الوارد البحري المفتوحة اللي ETA بتاعها من النهارده لحد ${date(addDays(today, 15))} (15 يوم).`,
+        ),
     Request: excludedView
       ? t("Excluded requests: on hold, or deferred to a later date. Restore one to send it back to the request list.", "الطلبات المستبعدة: موقوفة أو مؤجلة لتاريخ لاحق. استرجع أي طلب علشان يرجع لقائمة الطلبات.")
-      : t(
-          `Shipments arriving tomorrow (${date(addDays(today, 1))}), plus deferred requests that are due and restored ones.`,
-          `الشحنات الواصلة بكرة (${date(addDays(today, 1))})، ومعاها الطلبات المؤجلة اللي ميعادها جه والمسترجعة.`,
-        ),
-    Approved: t("Requests approved from the Finance Request list, while the shipment is still open.", "الطلبات اللي اتعتمدت من قائمة طلب التمويل، طول ما الشحنة لسه مفتوحة."),
+      : release
+        ? t(
+            "Shipments whose customs pricing is completed (duties pending approval), plus deferred requests that are due and restored ones.",
+            "الشحنات اللي التثمين الجمركي بتاعها خلص (الرسوم في انتظار الموافقة)، ومعاها الطلبات المؤجلة اللي ميعادها جه والمسترجعة.",
+          )
+        : t(
+            `Shipments arriving tomorrow (${date(addDays(today, 1))}), plus deferred requests that are due and restored ones.`,
+            `الشحنات الواصلة بكرة (${date(addDays(today, 1))})، ومعاها الطلبات المؤجلة اللي ميعادها جه والمسترجعة.`,
+          ),
+    Approved: t(
+      "Requests approved from the Finance Request list. Select shipments and Approve to confirm them as one batch into History.",
+      "الطلبات اللي اتعتمدت من قائمة طلب التمويل. اختار الشحنات واضغط اعتماد علشان تتأكد كدفعة واحدة وتتنقل للسجل.",
+    ),
+    History: t(
+      "Confirmed approval batches with their reference number and the exact shipments and amounts in each.",
+      "دفعات الاعتماد المؤكدة برقمها المرجعي والشحنات والمبالغ اللي فيها بالظبط.",
+    ),
   }[tab];
+
+  const colCount = (showSelect ? 1 : 0) + 4 + (tab === "Request" || tab === "Approved" ? 1 : 0) + 1 + currencies.length + (canAct ? 1 : 0);
 
   return (
     <div className="ccl-tw">
@@ -189,11 +318,51 @@ export default function FinanceView() {
           </button>
         </div>
 
+        {/* Kind switcher: Arrival | Release */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-100 border border-slate-200" role="tablist" aria-label={t("Finance kind", "نوع التمويل")}>
+          {KINDS.map(({ key, icon: Icon, en, ar: arText, hintEn, hintAr }) => {
+            const on = kind === key;
+            const c = counts[key];
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => switchKind(key)}
+                className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-start transition cursor-pointer ${
+                  on ? "bg-white shadow-sm ring-1 ring-sky-200" : "hover:bg-white/60"
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <span className={`w-9 h-9 rounded-xl flex items-center justify-center ${on ? "bg-[#0f4c81] text-white" : "bg-white text-slate-500 border border-slate-200"}`}>
+                    <Icon size={18} />
+                  </span>
+                  <span>
+                    <span className={`block text-sm font-bold ${on ? "text-slate-900" : "text-slate-600"}`}>{t(en, arText)}</span>
+                    <span className="block text-[11px] text-slate-400 font-medium">{t(hintEn, hintAr)}</span>
+                  </span>
+                </span>
+                {c && (
+                  <span className="flex items-center gap-1.5 text-[10.5px] font-semibold">
+                    <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200" title={t("Finance Request", "طلب التمويل")}>
+                      {t("Req", "طلب")} {fmtN(c.request)}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200" title={t("Approved Requests", "الطلبات المعتمدة")}>
+                      {t("Appr", "معتمد")} {fmtN(c.approved)}
+                    </span>
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Tabs */}
         <div className="flex flex-wrap items-center gap-2" role="tablist">
-          {TABS.map(({ key, icon: Icon, en, ar: arText }) => {
+          {TABS.map(({ key, icon: Icon, en, ar: arText, count }) => {
             const on = tab === key;
-            const n = countOf(key);
+            const n = kindCounts ? kindCounts[count] : null;
             return (
               <button
                 key={key}
@@ -228,7 +397,7 @@ export default function FinanceView() {
                     className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${!excludedView ? "bg-white text-sky-800 shadow-2xs" : "text-slate-500 hover:text-slate-700"}`}
                   >
                     {t("Pending", "قيد الطلب")}
-                    {counts && <span className="ms-1.5 text-slate-400">{fmtN(counts.request)}</span>}
+                    {kindCounts && <span className="ms-1.5 text-slate-400">{fmtN(kindCounts.request)}</span>}
                   </button>
                   <button
                     type="button"
@@ -236,9 +405,32 @@ export default function FinanceView() {
                     className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${excludedView ? "bg-white text-amber-800 shadow-2xs" : "text-slate-500 hover:text-slate-700"}`}
                   >
                     {t("Excluded / On Hold", "مستبعدة / موقوفة")}
-                    {counts && <span className="ms-1.5 text-slate-400">{fmtN(counts.excluded)}</span>}
+                    {kindCounts && <span className="ms-1.5 text-slate-400">{fmtN(kindCounts.excluded)}</span>}
                   </button>
                 </div>
+              )}
+              {showSelect && (
+                <button
+                  type="button"
+                  disabled={!selectedRows.length}
+                  onClick={() => setModal({ type: "batch" })}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
+                >
+                  <CheckCircle2 size={14} />
+                  {t("Approve", "اعتماد")}
+                  {selectedRows.length > 0 && <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-[10.5px]">{fmtN(selectedRows.length)}</span>}
+                </button>
+              )}
+              {isHistory && (
+                <button
+                  type="button"
+                  disabled={exporting || !answer.totalCount}
+                  onClick={exportAll}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-xs font-semibold shadow-2xs disabled:opacity-40 cursor-pointer transition"
+                >
+                  {exporting ? <RefreshCw size={13} className="animate-spin" /> : <FileSpreadsheet size={14} />}
+                  {t("Export Excel", "تصدير Excel")}
+                </button>
               )}
               <label className="relative">
                 <Search size={14} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-400 pointer-events-none" />
@@ -246,135 +438,209 @@ export default function FinanceView() {
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t("Shipment #, MB/L or certificate…", "رقم العملية أو البوليصة أو الشهادة…")}
-                  className="w-64 rounded-xl border border-slate-300 bg-white ps-9 pe-3 py-2 text-xs outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-200/70"
+                  placeholder={
+                    isHistory
+                      ? t("Reference #, shipment #, MB/L or approver…", "الرقم المرجعي أو رقم العملية أو البوليصة أو المعتمد…")
+                      : t("Shipment #, MB/L, certificate or line…", "رقم العملية أو البوليصة أو الشهادة أو الخط…")
+                  }
+                  className="w-64 rounded-xl border border-slate-200 bg-white ps-9 pe-3 py-2 text-xs outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-200/70"
                 />
               </label>
             </div>
           </div>
 
-          {/* Approved: currency totals */}
-          {tab === "Approved" && (
-            <div className="p-4 border-b border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {CURRENCIES.map((c) => (
-                <div key={c} className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-100">
-                  <div className="text-[11px] font-bold text-emerald-800 uppercase">{t("Total", "الإجمالي")} {c.toUpperCase()}</div>
-                  <div className="text-lg font-bold text-slate-800 mt-0.5">{amount(answer.totals?.[c])}</div>
-                  {answer.totals?.[c] == null && <div className="text-[10.5px] text-slate-400">{t("Amounts not available yet", "المبالغ لسه مش متاحة")}</div>}
-                </div>
-              ))}
+          {/* Currency totals: every list tab */}
+          {!isHistory && (
+            <div className="p-4 border-b border-slate-100 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+              {currencies.map((c) => {
+                const v = isBase(c) ? answer.totals?.[c] : answer.totals?.extraTotals?.[c];
+                return (
+                  <div key={c} className={`p-3 rounded-xl border ${isBase(c) ? "bg-emerald-50/60 border-emerald-100" : "bg-violet-50/60 border-violet-100"}`}>
+                    <div className={`text-[11px] font-bold uppercase ${isBase(c) ? "text-emerald-800" : "text-violet-800"}`}>
+                      {t("Total", "الإجمالي")} {label(c)}
+                    </div>
+                    <div className="text-lg font-bold text-slate-800 mt-0.5 tabular-nums">{amount(v)}</div>
+                    {v == null && <div className="text-[10.5px] text-slate-400">{t("No amounts yet", "مفيش مبالغ لسه")}</div>}
+                  </div>
+                );
+              })}
             </div>
           )}
 
-          {/* Table */}
+          {/* Table / History */}
           <div className="overflow-x-auto">
-            <table className="w-full text-xs border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold text-[11px]">
-                  <th className="py-2.5 px-3 text-start">{t("Shipment #", "رقم العملية")}</th>
-                  <th className="py-2.5 px-3 text-start">{t("Client", "العميل")}</th>
-                  <th className="py-2.5 px-3 text-start">{t("ETA", "الوصول المتوقع")}</th>
-                  {tab === "Request" && <th className="py-2.5 px-3 text-start">{excludedView ? t("Excluded as", "الاستبعاد") : t("Request", "الطلب")}</th>}
-                  {tab === "Approved" && <th className="py-2.5 px-3 text-start">{t("Approved", "الاعتماد")}</th>}
-                  {!(tab === "Request" && excludedView) &&
-                    CURRENCIES.map((c) => (
-                      <th key={c} className="py-2.5 px-3 text-end">
-                        {c.toUpperCase()}
+            {isHistory ? (
+              <HistoryList batches={rows} kind={kind} loading={loading} extras={answer.extras} amount={amount} date={date} />
+            ) : (
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold text-[11px]">
+                    {showSelect && (
+                      <th className="py-2.5 px-3 w-8">
+                        <input
+                          type="checkbox"
+                          checked={pageAllOn}
+                          onChange={togglePage}
+                          disabled={!rows.length}
+                          aria-label={t("Select all on this page", "اختيار كل الصفحة")}
+                          className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                        />
                       </th>
-                    ))}
-                  {(tab === "Request" || tab === "Approved") && canAct && <th className="py-2.5 px-3 text-end">{t("Actions", "الإجراءات")}</th>}
-                </tr>
-              </thead>
-              <tbody className={`divide-y divide-slate-100 ${loading && rows.length ? "opacity-60" : ""}`}>
-                {loading && !rows.length
-                  ? [0, 1, 2, 3].map((i) => (
-                      <tr key={i}>
-                        <td colSpan={9} className="py-2 px-3">
-                          <div className="h-6 bg-slate-100 rounded-lg animate-pulse" />
-                        </td>
-                      </tr>
-                    ))
-                  : rows.map((r) => (
-                      <tr key={r.id} className="hover:bg-sky-50/40 transition">
-                        <td className="py-2.5 px-3 font-bold text-slate-800" dir="auto">
-                          {r.shipmentNumber || <span className="text-slate-400 font-normal">—</span>}
-                          <div className="text-[10.5px] font-mono font-normal text-slate-400">{r.mbl}</div>
-                        </td>
-                        <td className="py-2.5 px-3 font-semibold text-slate-700" dir="auto">{clientName(r.clientId) || "—"}</td>
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          <span className="font-semibold text-slate-800">{date(r.etaDate)}</span>
-                          <span className="ms-1.5 text-[10.5px] text-slate-400">{daysTo(r.etaDate)}</span>
-                        </td>
-                        {tab === "Request" && (
-                          <td className="py-2.5 px-3">
-                            <RequestState row={r} t={t} date={date} excludedView={excludedView} ar={ar} />
+                    )}
+                    <th className="py-2.5 px-3 text-start">{t("Shipment #", "رقم العملية")}</th>
+                    <th className="py-2.5 px-3 text-start">{t("Client", "العميل")}</th>
+                    <th className="py-2.5 px-3 text-start">{t("Shipping Line", "الخط الملاحي")}</th>
+                    <th className="py-2.5 px-3 text-start">{release ? t("ATA", "الوصول الفعلي") : t("ETA", "الوصول المتوقع")}</th>
+                    {tab === "Request" && <th className="py-2.5 px-3 text-start">{excludedView ? t("Excluded as", "الاستبعاد") : t("Request", "الطلب")}</th>}
+                    {tab === "Approved" && <th className="py-2.5 px-3 text-start">{t("Approved", "الاعتماد")}</th>}
+                    <th className="py-2.5 px-3 text-start">{t("Item", "البند")}</th>
+                    {
+                      currencies.map((c) => (
+                        <th key={c} className={`py-2.5 px-3 text-end ${isBase(c) ? "" : "text-violet-700"}`}>
+                          {label(c)}
+                        </th>
+                      ))}
+                    {canAct && <th className="py-2.5 px-3 text-end">{t("Actions", "الإجراءات")}</th>}
+                  </tr>
+                </thead>
+                <tbody className={`divide-y divide-slate-100 ${loading && rows.length ? "opacity-60" : ""}`}>
+                  {loading && !rows.length
+                    ? [0, 1, 2, 3].map((i) => (
+                        <tr key={i}>
+                          <td colSpan={colCount} className="py-2 px-3">
+                            <div className="h-6 bg-slate-100 rounded-lg animate-pulse" />
                           </td>
-                        )}
-                        {tab === "Approved" && (
-                          <td className="py-2.5 px-3 whitespace-nowrap">
-                            <div className="font-semibold text-emerald-800">{r.approvedByName || "—"}</div>
-                            <div className="text-[10.5px] text-slate-400">{cairoStamp(r.approvedAtUtc, ar)}</div>
-                            {r.note && (
-                              <div className="text-[10.5px] text-slate-500 max-w-[220px] truncate" dir="auto" title={r.note}>
-                                {r.note}
-                              </div>
+                        </tr>
+                      ))
+                    : rows.map((r) => {
+                        const approvedBadge = r.financeStatus === "Approved" || r.financeStatus === "Disbursed";
+                        const item = itemLabel(r.itemName);
+                        return (
+                          <tr key={r.id} className={`hover:bg-sky-50/40 transition ${selected[r.id] ? "bg-emerald-50/50" : ""}`}>
+                            {showSelect && (
+                              <td className="py-2.5 px-3">
+                                <input
+                                  type="checkbox"
+                                  checked={!!selected[r.id]}
+                                  onChange={() => toggleRow(r)}
+                                  aria-label={t("Select shipment", "اختيار الشحنة")}
+                                  className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                                />
+                              </td>
                             )}
-                          </td>
-                        )}
-                        {!(tab === "Request" && excludedView) &&
-                          CURRENCIES.map((c) => (
-                            <td key={c} className="py-2.5 px-3 text-end font-semibold tabular-nums">
-                              {amount(r[c])}
+                            <td className="py-2.5 px-3 font-bold text-slate-800" dir="auto">
+                              {r.shipmentNumber || <span className="text-slate-400 font-normal">—</span>}
+                              <div className="text-[10.5px] font-mono font-normal text-slate-400">{r.mbl}</div>
                             </td>
-                          ))}
-                        {(tab === "Request" || tab === "Approved") && canAct && (
-                          <td className="py-2.5 px-3">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {tab === "Approved" ? (
-                                <button
-                                  type="button"
-                                  onClick={() => setModal({ type: "exclude", row: r })}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-200 bg-white text-amber-800 hover:bg-amber-50 font-semibold cursor-pointer transition"
-                                >
-                                  <XCircle size={12} />
-                                  {t("Exclude", "استبعاد")}
-                                </button>
-                              ) : excludedView ? (
-                                <button
-                                  type="button"
-                                  onClick={() => restore(r)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 bg-white text-sky-700 hover:bg-sky-50 font-semibold cursor-pointer transition"
-                                >
-                                  <RotateCcw size={12} />
-                                  {t("Restore", "استرجاع")}
-                                </button>
+                            <td className="py-2.5 px-3 font-semibold text-slate-700" dir="auto">{clientName(r.clientId) || "—"}</td>
+                            <td className="py-2.5 px-3 text-slate-700" dir="auto">{r.shippingLine || <span className="text-slate-300">—</span>}</td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              {release ? (
+                                <>
+                                  <span className="font-semibold text-slate-800">{date(r.ataDate)}</span>
+                                  {r.ataDate && <span className="ms-1.5 text-[10.5px] text-slate-400">{daysSince(r.ataDate)}</span>}
+                                  {r.currentStage && (
+                                    <div className="text-[10.5px] text-slate-400 max-w-[220px] truncate" dir="auto" title={r.currentStage}>
+                                      {r.currentStage}
+                                    </div>
+                                  )}
+                                </>
                               ) : (
                                 <>
-                                  <button
-                                    type="button"
-                                    onClick={() => setModal({ type: "approve", row: r })}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold cursor-pointer transition"
-                                  >
-                                    <CheckCircle2 size={12} />
-                                    {t("Approve", "اعتماد")}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setModal({ type: "exclude", row: r })}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-200 bg-white text-amber-800 hover:bg-amber-50 font-semibold cursor-pointer transition"
-                                  >
-                                    <XCircle size={12} />
-                                    {t("Exclude", "استبعاد")}
-                                  </button>
+                                  <span className="font-semibold text-slate-800">{date(r.etaDate)}</span>
+                                  <span className="ms-1.5 text-[10.5px] text-slate-400">{daysTo(r.etaDate)}</span>
                                 </>
                               )}
-                            </div>
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-              </tbody>
-            </table>
+                            </td>
+                            {tab === "Request" && (
+                              <td className="py-2.5 px-3">
+                                <RequestState row={r} t={t} date={date} excludedView={excludedView} ar={ar} release={release} />
+                              </td>
+                            )}
+                            {tab === "Approved" && (
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <div className="font-semibold text-emerald-800">{r.approvedByName || "—"}</div>
+                                <div className="text-[10.5px] text-slate-400">{cairoStamp(r.approvedAtUtc, ar)}</div>
+                                {r.note && (
+                                  <div className="text-[10.5px] text-slate-500 max-w-[220px] truncate" dir="auto" title={r.note}>
+                                    {r.note}
+                                  </div>
+                                )}
+                              </td>
+                            )}
+                            <td className="py-2.5 px-3" dir="auto">
+                              {item ? (
+                                <span className={`px-2 py-0.5 rounded-md font-semibold ${release ? "bg-indigo-50 text-indigo-800" : "bg-sky-50 text-sky-800"}`}>{item}</span>
+                              ) : (
+                                <span className="text-slate-300">—</span>
+                              )}
+                            </td>
+                            {
+                              currencies.map((c) => (
+                                <td key={c} className="py-2.5 px-3 text-end font-semibold tabular-nums">
+                                  {amount(amountOf(r, c))}
+                                </td>
+                              ))}
+                            {canAct && (
+                              <td className="py-2.5 px-3">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  {tab === "Forecast" ? (
+                                    approvedBadge ? (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                                        <CheckCircle2 size={12} />
+                                        {t("Approved", "معتمد")}
+                                      </span>
+                                    ) : (
+                                      <AmountsButton t={t} onClick={() => setModal({ type: "amounts", row: r })} />
+                                    )
+                                  ) : tab === "Approved" ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setModal({ type: "exclude", row: r })}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-200 bg-white text-amber-800 hover:bg-amber-50 font-semibold cursor-pointer transition"
+                                    >
+                                      <XCircle size={12} />
+                                      {t("Exclude", "استبعاد")}
+                                    </button>
+                                  ) : excludedView ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => restore(r)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 bg-white text-sky-700 hover:bg-sky-50 font-semibold cursor-pointer transition"
+                                    >
+                                      <RotateCcw size={12} />
+                                      {t("Restore", "استرجاع")}
+                                    </button>
+                                  ) : (
+                                    <>
+                                      <AmountsButton t={t} onClick={() => setModal({ type: "amounts", row: r })} />
+                                      <button
+                                        type="button"
+                                        onClick={() => setModal({ type: "approve", row: r })}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold cursor-pointer transition"
+                                      >
+                                        <CheckCircle2 size={12} />
+                                        {t("Approve", "اعتماد")}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setModal({ type: "exclude", row: r })}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-200 bg-white text-amber-800 hover:bg-amber-50 font-semibold cursor-pointer transition"
+                                      >
+                                        <XCircle size={12} />
+                                        {t("Exclude", "استبعاد")}
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                </tbody>
+              </table>
+            )}
             {!loading && answer.error && (
               <p role="alert" className="m-4 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
                 {answer.error}
@@ -382,7 +648,11 @@ export default function FinanceView() {
             )}
             {!loading && !answer.error && !rows.length && (
               <div className="m-4 py-8 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-400 italic font-medium">
-                {query ? t("No shipments match this search.", "مفيش شحنات مطابقة للبحث.") : t("No shipments in this list right now.", "مفيش شحنات في القائمة دي دلوقتي.")}
+                {query
+                  ? t("Nothing matches this search.", "مفيش نتائج مطابقة للبحث.")
+                  : isHistory
+                    ? t("No approval batches yet.", "مفيش دفعات اعتماد لسه.")
+                    : t("No shipments in this list right now.", "مفيش شحنات في القائمة دي دلوقتي.")}
               </div>
             )}
           </div>
@@ -390,7 +660,12 @@ export default function FinanceView() {
           {/* Pager */}
           <div className="p-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <span>
-              {fmtN(answer.totalCount)} {t("shipments", "شحنة")}
+              {fmtN(answer.totalCount)} {isHistory ? t("batches", "دفعة") : t("shipments", "شحنة")}
+              {showSelect && selectedRows.length > 0 && (
+                <span className="ms-2 font-semibold text-emerald-700">
+                  · {fmtN(selectedRows.length)} {t("selected", "مختارة")}
+                </span>
+              )}
             </span>
             <div className="flex items-center gap-2">
               <select
@@ -435,17 +710,37 @@ export default function FinanceView() {
       </div>
 
       {modal?.type === "approve" && (
-        <ApproveModal row={modal.row} onClose={() => setModal(null)} onDone={() => done(t("Approved: moved to Approved Requests.", "اتعتمد واتنقل للطلبات المعتمدة."))} />
+        <ApproveModal row={modal.row} kind={kind} onClose={() => setModal(null)} onDone={() => done(t("Approved: moved to Approved Requests.", "اتعتمد واتنقل للطلبات المعتمدة."))} />
+      )}
+      {modal?.type === "amounts" && (
+        <AmountsModal row={modal.row} kind={kind} onClose={() => setModal(null)} onDone={() => done(t("Amounts saved.", "المبالغ اتحفظت."))} />
       )}
       {modal?.type === "exclude" && (
-        <ExcludeModal row={modal.row} today={today} onClose={() => setModal(null)} onDone={(msg) => done(msg)} />
+        <ExcludeModal row={modal.row} kind={kind} today={today} onClose={() => setModal(null)} onDone={(msg) => done(msg)} />
+      )}
+      {modal?.type === "batch" && (
+        <BatchApproveModal
+          rows={selectedRows}
+          kind={kind}
+          itemLabel={itemLabel}
+          amount={amount}
+          onClose={() => setModal(null)}
+          onDone={(batch) =>
+            done(
+              t(
+                `Batch ${batch?.referenceNumber || ""} approved: ${selectedRows.length} shipment(s) moved to History.`,
+                `الدفعة ${batch?.referenceNumber || ""} اتعتمدت: ${fmtN(selectedRows.length)} شحنة اتنقلت للسجل.`,
+              ),
+            )
+          }
+        />
       )}
     </div>
   );
 }
 
 /* ---------- request list state column ---------- */
-function RequestState({ row: r, t, date, excludedView, ar }) {
+function RequestState({ row: r, t, date, excludedView, ar, release }) {
   if (excludedView) {
     return (
       <div className="space-y-0.5">
@@ -480,18 +775,157 @@ function RequestState({ row: r, t, date, excludedView, ar }) {
         {date(r.deferredUntilDate)}
       </span>
     );
+  // null (no decision) and Draft (amounts saved from Forecast) both read as a new request.
   if (r.financeStatus === "Pending")
     return <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 font-semibold">{t("Restored", "مسترجعة")}</span>;
-  return <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">{t("New · arrives tomorrow", "جديد · واصلة بكرة")}</span>;
+  return (
+    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+      {release ? t("New · pricing completed", "جديد · التثمين خلص") : t("New · arrives tomorrow", "جديد · واصلة بكرة")}
+    </span>
+  );
 }
 
+/* ---------- History (approval batches) ---------- */
+function HistoryList({ batches, kind, loading, extras, amount, date }) {
+  const { fmt, lang } = useApp();
+  const { t, fmtN, clientName } = fmt;
+  const ar = lang === "ar";
+  const [open, setOpen] = useState({});
+  const currencies = [...BASE_CURRENCIES, ...extras];
+  const totalOf = (b, c) => (isBase(c) ? b[`total${c[0].toUpperCase()}${c.slice(1)}`] : b.extraTotals?.[c]);
+  const release = kind === "Release";
+
+  if (loading && !batches.length)
+    return (
+      <div className="p-4 space-y-2">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="h-16 bg-slate-100 rounded-xl animate-pulse" />
+        ))}
+      </div>
+    );
+
+  return (
+    <div className={`p-4 space-y-3 ${loading ? "opacity-60" : ""}`}>
+      {batches.map((b) => {
+        const expanded = !!open[b.id];
+        const shown = currencies.filter((c) => totalOf(b, c) != null);
+        return (
+          <div key={b.id} className="rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+            <div className="p-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0f4c81] text-white font-mono font-bold tracking-wide">{b.referenceNumber}</span>
+              <div>
+                <div className="text-[10px] text-slate-400">{t("Approved (Cairo)", "الاعتماد (القاهرة)")}</div>
+                <div className="font-semibold text-slate-700">{cairoStamp(b.approvedAtUtc, ar)}</div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400">{t("Approved By", "اعتمدها")}</div>
+                <div className="font-semibold text-slate-700" dir="auto">{b.approvedByName}</div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400">{t("Shipments", "الشحنات")}</div>
+                <div className="font-bold text-slate-800">{fmtN(b.shipmentCount)}</div>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {shown.length ? (
+                  shown.map((c) => (
+                    <span key={c} className={`px-2 py-1 rounded-lg border font-semibold tabular-nums ${isBase(c) ? "bg-emerald-50 border-emerald-100 text-emerald-900" : "bg-violet-50 border-violet-100 text-violet-900"}`}>
+                      {label(c)} {amount(totalOf(b, c))}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-slate-400 italic">{t("No amounts", "مفيش مبالغ")}</span>
+                )}
+              </div>
+              <div className="ms-auto flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => exportFinanceHistoryExcel({ batches: [b], kind, clientName, fileTag: b.referenceNumber })}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50 font-semibold cursor-pointer transition"
+                  title={t("Export this batch to Excel", "تصدير الدفعة دي Excel")}
+                >
+                  <FileSpreadsheet size={12} />
+                  Excel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpen((o) => ({ ...o, [b.id]: !o[b.id] }))}
+                  aria-expanded={expanded}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-semibold cursor-pointer transition"
+                >
+                  <ChevronDown size={12} className={`transition ${expanded ? "rotate-180" : ""}`} />
+                  {expanded ? t("Hide details", "إخفاء التفاصيل") : t("Details", "التفاصيل")}
+                </button>
+              </div>
+              {b.note && (
+                <div className="basis-full text-[11px] text-slate-500" dir="auto">
+                  <span className="font-semibold text-slate-600">{t("Note:", "ملاحظة:")}</span> {b.note}
+                </div>
+              )}
+            </div>
+            {expanded && (
+              <div className="border-t border-slate-100 overflow-x-auto bg-slate-50/50">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="text-slate-500 font-bold text-[11px] border-b border-slate-200">
+                      <th className="py-2 px-3 text-start">{t("Shipment #", "رقم العملية")}</th>
+                      <th className="py-2 px-3 text-start">{t("Client", "العميل")}</th>
+                      <th className="py-2 px-3 text-start">{t("Shipping Line", "الخط الملاحي")}</th>
+                      <th className="py-2 px-3 text-start">{release ? t("ATA", "الوصول الفعلي") : t("ETA", "الوصول المتوقع")}</th>
+                      <th className="py-2 px-3 text-start">{t("Item", "البند")}</th>
+                      {currencies.map((c) => (
+                        <th key={c} className="py-2 px-3 text-end">
+                          {label(c)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(b.items || []).map((i) => (
+                      <tr key={i.id}>
+                        <td className="py-2 px-3 font-bold text-slate-800" dir="auto">
+                          {i.shipmentNumber || "—"}
+                          <div className="text-[10.5px] font-mono font-normal text-slate-400">{i.mbl}</div>
+                        </td>
+                        <td className="py-2 px-3 font-semibold text-slate-700" dir="auto">{clientName(i.clientId) || "—"}</td>
+                        <td className="py-2 px-3 text-slate-700" dir="auto">{i.shippingLine || "—"}</td>
+                        <td className="py-2 px-3 whitespace-nowrap">{date(i.referenceDate)}</td>
+                        <td className="py-2 px-3" dir="auto">{itemText(i.itemName, t) || "—"}</td>
+                        {currencies.map((c) => (
+                          <td key={c} className="py-2 px-3 text-end font-semibold tabular-nums">
+                            {amount(amountOf(i, c))}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const itemText = (name, t) => {
+  if (!name) return null;
+  const o = ITEM_OPTIONS.find((x) => x.value === name);
+  return o ? t(o.value, o.ar) : name;
+};
+
 /* ---------- popups ---------- */
-function ModalShell({ title, icon, tone, row, onClose, children, footer }) {
+function ModalShell({ title, icon, tone, row, wide = false, onClose, children, footer }) {
   const { fmt } = useApp();
   const { t, clientName } = fmt;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden" role="dialog" aria-modal="true" aria-label={title}>
+      <div
+        className={`w-full ${wide ? "max-w-3xl" : "max-w-md"} max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
         <div className={`px-5 py-4 border-b flex items-center justify-between ${tone}`}>
           <div className="flex items-center gap-2.5">
             {icon}
@@ -501,17 +935,19 @@ function ModalShell({ title, icon, tone, row, onClose, children, footer }) {
             <X size={16} />
           </button>
         </div>
-        <div className="p-5 space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-              <div className="text-[10px] text-slate-400">{t("Shipment #", "رقم العملية")}</div>
-              <div className="font-bold text-slate-800" dir="auto">{row.shipmentNumber || "—"}</div>
+        <div className="p-5 space-y-4 text-xs overflow-y-auto">
+          {row && (
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <div className="text-[10px] text-slate-400">{t("Shipment #", "رقم العملية")}</div>
+                <div className="font-bold text-slate-800" dir="auto">{row.shipmentNumber || "—"}</div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <div className="text-[10px] text-slate-400">{t("Client", "العميل")}</div>
+                <div className="font-bold text-slate-800" dir="auto">{clientName(row.clientId) || "—"}</div>
+              </div>
             </div>
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-              <div className="text-[10px] text-slate-400">{t("Client", "العميل")}</div>
-              <div className="font-bold text-slate-800" dir="auto">{clientName(row.clientId) || "—"}</div>
-            </div>
-          </div>
+          )}
           {children}
         </div>
         <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">{footer}</div>
@@ -523,7 +959,15 @@ function ModalShell({ title, icon, tone, row, onClose, children, footer }) {
 const NOTE_CLASS =
   "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-200/70";
 
-function ApproveModal({ row, onClose, onDone }) {
+function CancelButton({ onClick, t }) {
+  return (
+    <button type="button" onClick={onClick} className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-semibold cursor-pointer">
+      {t("Cancel", "إلغاء")}
+    </button>
+  );
+}
+
+function ApproveModal({ row, kind, onClose, onDone }) {
   const { fmt } = useApp();
   const { t } = fmt;
   const [note, setNote] = useState("");
@@ -534,7 +978,7 @@ function ApproveModal({ row, onClose, onDone }) {
     setBusy(true);
     setError("");
     try {
-      await customsClearanceService.approveFinance(row.id, note);
+      await customsClearanceService.approveFinance(row.id, note, kind);
       onDone();
     } catch (err) {
       setError(apiError(err, "Could not approve the request."));
@@ -551,9 +995,7 @@ function ApproveModal({ row, onClose, onDone }) {
       onClose={onClose}
       footer={
         <>
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-semibold cursor-pointer">
-            {t("Cancel", "إلغاء")}
-          </button>
+          <CancelButton onClick={onClose} t={t} />
           <button
             type="button"
             disabled={busy}
@@ -580,7 +1022,7 @@ function ApproveModal({ row, onClose, onDone }) {
   );
 }
 
-function ExcludeModal({ row, today, onClose, onDone }) {
+function ExcludeModal({ row, kind, today, onClose, onDone }) {
   const { fmt } = useApp();
   const { t } = fmt;
   const tomorrow = addDays(today, 1);
@@ -598,7 +1040,7 @@ function ExcludeModal({ row, today, onClose, onDone }) {
     setBusy(true);
     setError("");
     try {
-      await customsClearanceService.excludeFinance(row.id, { mode, deferredUntilDate: until, note });
+      await customsClearanceService.excludeFinance(row.id, { kind, mode, deferredUntilDate: until, note });
       onDone(mode === "Defer" ? t("Deferred: it returns to the request list on that date.", "اتأجل: هيرجع لقائمة الطلبات في التاريخ ده.") : t("Put on hold.", "اتوقف."));
     } catch (err) {
       setError(apiError(err, "Could not exclude the request."));
@@ -630,9 +1072,7 @@ function ExcludeModal({ row, today, onClose, onDone }) {
       onClose={onClose}
       footer={
         <>
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-semibold cursor-pointer">
-            {t("Cancel", "إلغاء")}
-          </button>
+          <CancelButton onClick={onClose} t={t} />
           <button
             type="button"
             disabled={busy}
@@ -664,6 +1104,347 @@ function ExcludeModal({ row, today, onClose, onDone }) {
         <span className="font-semibold text-slate-600">{t("Reason (optional)", "السبب (اختياري)")}</span>
         <textarea rows={2} maxLength={500} dir="auto" value={note} onChange={(e) => setNote(e.target.value)} className={NOTE_CLASS} />
       </label>
+      {error && (
+        <p role="alert" className="text-rose-700 font-semibold">
+          {error}
+        </p>
+      )}
+    </ModalShell>
+  );
+}
+
+/* ---------- batch approval (Approved Requests -> History) ---------- */
+function BatchApproveModal({ rows, kind, itemLabel, amount, onClose, onDone }) {
+  const { fmt } = useApp();
+  const { t, fmtN, clientName } = fmt;
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const extras = [...new Set(rows.flatMap((r) => Object.keys(r.extraAmounts || {})))].sort();
+  const currencies = [...BASE_CURRENCIES, ...extras];
+  const totals = Object.fromEntries(
+    currencies.map((c) => {
+      const known = rows.map((r) => amountOf(r, c)).filter((v) => v != null);
+      return [c, known.length ? known.reduce((a, v) => a + Number(v), 0) : null];
+    }),
+  );
+
+  const submit = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const batch = await customsClearanceService.approveFinanceBatch({ kind, shipmentIds: rows.map((r) => r.id), note });
+      onDone(batch);
+    } catch (err) {
+      setError(apiError(err, "Could not approve the batch."));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ModalShell
+      title={t(`Approve ${kind === "Release" ? "Release" : "Arrival"} batch`, `اعتماد دفعة ${kind === "Release" ? "الإفراج" : "الوصول"}`)}
+      icon={<CheckCircle2 size={18} className="text-emerald-600" />}
+      tone="bg-emerald-50/70 border-emerald-100 text-emerald-900"
+      wide
+      onClose={onClose}
+      footer={
+        <>
+          <CancelButton onClick={onClose} t={t} />
+          <button
+            type="button"
+            disabled={busy || !rows.length}
+            onClick={submit}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5"
+          >
+            {busy && <RefreshCw size={12} className="animate-spin" />}
+            {t(`Confirm & approve ${rows.length}`, `تأكيد واعتماد ${fmtN(rows.length)}`)}
+          </button>
+        </>
+      }
+    >
+      <p className="text-slate-600">
+        {t(
+          `${rows.length} shipment(s) will be confirmed under one reference number and move from Approved Requests to History.`,
+          `${fmtN(rows.length)} شحنة هتتأكد تحت رقم مرجعي واحد وتتنقل من الطلبات المعتمدة للسجل.`,
+        )}
+      </p>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+        {currencies.map((c) => (
+          <div key={c} className={`p-2.5 rounded-xl border ${isBase(c) ? "bg-emerald-50/60 border-emerald-100" : "bg-violet-50/60 border-violet-100"}`}>
+            <div className={`text-[10.5px] font-bold uppercase ${isBase(c) ? "text-emerald-800" : "text-violet-800"}`}>
+              {t("Total", "الإجمالي")} {label(c)}
+            </div>
+            <div className="text-base font-bold text-slate-800 tabular-nums">{amount(totals[c])}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="rounded-xl border border-slate-200 overflow-auto max-h-64">
+        <table className="w-full text-xs border-collapse">
+          <thead className="sticky top-0 bg-slate-50">
+            <tr className="text-slate-500 font-bold text-[11px] border-b border-slate-200">
+              <th className="py-2 px-3 text-start">{t("Shipment #", "رقم العملية")}</th>
+              <th className="py-2 px-3 text-start">{t("Client", "العميل")}</th>
+              <th className="py-2 px-3 text-start">{t("Item", "البند")}</th>
+              {currencies.map((c) => (
+                <th key={c} className="py-2 px-3 text-end">
+                  {label(c)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td className="py-2 px-3 font-bold text-slate-800" dir="auto">
+                  {r.shipmentNumber || "—"}
+                  <div className="text-[10.5px] font-mono font-normal text-slate-400">{r.mbl}</div>
+                </td>
+                <td className="py-2 px-3 font-semibold text-slate-700" dir="auto">{clientName(r.clientId) || "—"}</td>
+                <td className="py-2 px-3" dir="auto">{itemLabel(r.itemName) || "—"}</td>
+                {currencies.map((c) => (
+                  <td key={c} className="py-2 px-3 text-end font-semibold tabular-nums">
+                    {amount(amountOf(r, c))}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <label className="block space-y-1">
+        <span className="font-semibold text-slate-600">{t("Note (optional)", "ملاحظة (اختياري)")}</span>
+        <textarea rows={2} maxLength={500} dir="auto" value={note} onChange={(e) => setNote(e.target.value)} className={NOTE_CLASS} />
+      </label>
+      {error && (
+        <p role="alert" className="text-rose-700 font-semibold">
+          {error}
+        </p>
+      )}
+    </ModalShell>
+  );
+}
+
+/* ---------- amounts (Forecast and pending Finance Request rows) ---------- */
+function AmountsButton({ t, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 bg-white text-sky-700 hover:bg-sky-50 font-semibold cursor-pointer transition"
+    >
+      <Pencil size={12} />
+      {t("Amounts", "المبالغ")}
+    </button>
+  );
+}
+
+// Blank = null (no amount). Only 0 or more with up to 2 decimals, like the API validator.
+const toAmount = (text) => {
+  const v = String(text ?? "").trim();
+  return v === "" ? null : Number(v);
+};
+const validAmount = (text) => String(text ?? "").trim() === "" || /^\d+(\.\d{1,2})?$/.test(String(text).trim());
+const CURRENCY_CODE = /^[A-Z0-9]{2,6}$/;
+
+let extraKey = 0;
+const newExtra = (code = "", value = "") => ({ key: ++extraKey, code, value });
+
+function AmountsModal({ row, kind, onClose, onDone }) {
+  const { fmt } = useApp();
+  const { t } = fmt;
+  const release = kind === "Release";
+  const [values, setValues] = useState(() => Object.fromEntries(BASE_CURRENCIES.map((c) => [c, row[c] == null ? "" : String(row[c])])));
+  const [extras, setExtras] = useState(() => Object.entries(row.extraAmounts || {}).map(([code, v]) => newExtra(code, String(v))));
+  // Release item: a known option, or "Other" with a free-text description.
+  const [item, setItem] = useState(() => {
+    const name = row.itemName || "";
+    if (!release || !name) return "";
+    return ITEM_OPTIONS.some((o) => o.value === name) ? name : ITEM_OTHER;
+  });
+  const [customItem, setCustomItem] = useState(() => {
+    const name = row.itemName || "";
+    return release && name && !ITEM_OPTIONS.some((o) => o.value === name) ? name : "";
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const setExtra = (key, patch) => setExtras((list) => list.map((e) => (e.key === key ? { ...e, ...patch } : e)));
+  const removeExtra = (key) => setExtras((list) => list.filter((e) => e.key !== key));
+
+  const submit = async () => {
+    const bad = BASE_CURRENCIES.filter((c) => !validAmount(values[c]));
+    if (bad.length) {
+      setError(t(`Enter 0 or more with up to 2 decimals: ${bad.map(label).join(", ")}.`, `اكتب رقم 0 أو أكبر وبحد أقصى رقمين عشريين: ${bad.map(label).join("، ")}.`));
+      return;
+    }
+
+    // Extra currencies: skip fully empty rows; otherwise both code and amount are required.
+    const filled = extras.map((e) => ({ code: e.code.trim().toUpperCase(), value: e.value.trim() })).filter((e) => e.code || e.value);
+    const seen = new Set();
+    for (const e of filled) {
+      if (!CURRENCY_CODE.test(e.code)) {
+        setError(t("Currency codes must be 2 to 6 letters or digits (e.g. GBP).", "كود العملة لازم يكون من 2 لـ 6 حروف أو أرقام (مثلاً GBP)."));
+        return;
+      }
+      if (isBase(e.code.toLowerCase())) {
+        setError(t(`${e.code} has its own field above.`, `${e.code} ليها خانة خاصة فوق.`));
+        return;
+      }
+      if (seen.has(e.code)) {
+        setError(t(`${e.code} is added twice.`, `${e.code} متضافة مرتين.`));
+        return;
+      }
+      seen.add(e.code);
+      if (e.value === "" || !validAmount(e.value)) {
+        setError(t(`Enter an amount (0 or more, up to 2 decimals) for ${e.code}.`, `اكتب مبلغ (0 أو أكبر وبحد أقصى رقمين عشريين) لـ ${e.code}.`));
+        return;
+      }
+    }
+
+    const itemName = release ? (item === ITEM_OTHER ? customItem.trim() || ITEM_OTHER : item || null) : null;
+
+    setBusy(true);
+    setError("");
+    try {
+      await customsClearanceService.updateFinanceAmounts(row.id, {
+        kind,
+        ...Object.fromEntries(BASE_CURRENCIES.map((c) => [c, toAmount(values[c])])),
+        itemName,
+        extraAmounts: filled.map((e) => ({ currencyCode: e.code, amount: Number(e.value) })),
+      });
+      onDone();
+    } catch (err) {
+      setError(apiError(err, "Could not save the amounts."));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ModalShell
+      title={t("Finance amounts", "مبالغ التمويل")}
+      icon={<Banknote size={18} className="text-sky-600" />}
+      tone="bg-sky-50/70 border-sky-100 text-sky-900"
+      row={row}
+      onClose={onClose}
+      footer={
+        <>
+          <CancelButton onClick={onClose} t={t} />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={submit}
+            className="px-4 py-2 rounded-xl bg-[#0f4c81] hover:bg-[#0c3c66] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5"
+          >
+            {busy && <RefreshCw size={12} className="animate-spin" />}
+            {t("Save", "حفظ")}
+          </button>
+        </>
+      }
+    >
+      {release ? (
+        <div className="space-y-1.5">
+          <label className="block space-y-1">
+            <span className="font-semibold text-slate-600">{t("Item / Expense Type", "البند / نوع المصروف")}</span>
+            <select value={item} onChange={(e) => setItem(e.target.value)} className={NOTE_CLASS}>
+              <option value="">{t("Select expense type", "اختار نوع المصروف")}</option>
+              {ITEM_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {t(o.value, o.ar)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {item === ITEM_OTHER && (
+            <input
+              type="text"
+              maxLength={150}
+              dir="auto"
+              value={customItem}
+              onChange={(e) => setCustomItem(e.target.value)}
+              placeholder={t("Describe the item (optional)", "اكتب وصف البند (اختياري)")}
+              className={NOTE_CLASS}
+            />
+          )}
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 text-slate-600">
+          <span className="font-semibold">{t("Item", "البند")}:</span>
+          <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 font-semibold">DTHC</span>
+        </div>
+      )}
+
+      <p className="text-slate-600">{t("Leave a field blank for no amount.", "سيب الخانة فاضية لو مفيش مبلغ.")}</p>
+      <div className="grid grid-cols-3 gap-2.5">
+        {BASE_CURRENCIES.map((c) => (
+          <label key={c} className="block space-y-1">
+            <span className="font-semibold text-slate-600">{label(c)}</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              dir="ltr"
+              value={values[c]}
+              onChange={(e) => setValues((v) => ({ ...v, [c]: e.target.value }))}
+              onKeyDown={(e) => e.key === "Enter" && submit()}
+              className={NOTE_CLASS + " tabular-nums"}
+            />
+          </label>
+        ))}
+      </div>
+
+      {extras.length > 0 && (
+        <div className="space-y-2">
+          {extras.map((e) => (
+            <div key={e.key} className="flex items-center gap-2">
+              <input
+                type="text"
+                maxLength={6}
+                dir="ltr"
+                value={e.code}
+                onChange={(ev) => setExtra(e.key, { code: ev.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })}
+                placeholder={t("Code (GBP)", "الكود (GBP)")}
+                aria-label={t("Currency code", "كود العملة")}
+                className={NOTE_CLASS + " max-w-[110px] font-mono uppercase"}
+              />
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                dir="ltr"
+                value={e.value}
+                onChange={(ev) => setExtra(e.key, { value: ev.target.value })}
+                placeholder="0.00"
+                aria-label={t("Amount", "المبلغ")}
+                className={NOTE_CLASS + " tabular-nums"}
+              />
+              <button
+                type="button"
+                onClick={() => removeExtra(e.key)}
+                className="w-8 h-8 shrink-0 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
+                aria-label={t("Remove currency", "حذف العملة")}
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() => setExtras((list) => [...list, newExtra()])}
+        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-dashed border-violet-300 bg-violet-50/50 text-violet-700 hover:bg-violet-50 font-semibold cursor-pointer transition"
+      >
+        <Plus size={12} />
+        {t("Add Currency", "إضافة عملة")}
+      </button>
+
       {error && (
         <p role="alert" className="text-rose-700 font-semibold">
           {error}

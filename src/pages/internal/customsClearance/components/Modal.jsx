@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useApp } from "../AppState.jsx";
+import { useApp } from "../appContext.js";
 
 const FOCUSABLE = 'button,input,select,textarea,a[href],[tabindex="0"]';
 

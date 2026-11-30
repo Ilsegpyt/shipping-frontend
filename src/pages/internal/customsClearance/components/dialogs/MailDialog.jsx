@@ -5,7 +5,7 @@ import {
   encodeEmlSubject,
 } from "../../lib/fclExportHelper.js";
 import { blobB64, dashboardPDF, emailSnapshot, emlBlob, esc, saveBlob } from "../../lib/exporters.js";
-import { useApp } from "../../AppState.jsx";
+import { useApp } from "../../appContext.js";
 import { useCustomsPickerState } from "../../hooks/useCustomsPickerState.js";
 import { Dialog } from "../Modal.jsx";
 import { CustomsColumnsPicker, CustomsShipmentsPicker } from "./CustomsExportPickers.jsx";
@@ -107,6 +107,9 @@ function ShipmentsMailDialog({
   preSelectedIds,
   search = "",
   alert = "",
+  rulesJson = "",
+  sortBy = "",
+  sortDirection = "",
   onClose: propOnClose,
 }) {
   const app = useApp();
@@ -126,6 +129,9 @@ function ShipmentsMailDialog({
     preSelectedIds: selectedList,
     search,
     alert,
+    rulesJson,
+    sortBy,
+    sortDirection,
     fmt,
   });
 

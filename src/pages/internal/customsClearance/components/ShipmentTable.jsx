@@ -1,10 +1,12 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Lock, RotateCcw, Trash2, Unlock, X } from "lucide-react";
 import { useAuth } from "../../../../auth/AuthContext";
-import { CUSTOMS_PERMISSIONS, hasPermission } from "../../../../services/customsClearanceService";
+import customsClearanceService, { CUSTOMS_PERMISSIONS, hasPermission } from "../../../../services/customsClearanceService";
 import C from "../lib/core.js";
-import { fieldColor, fieldWidth } from "../lib/format.js";
-import { useApp } from "../AppState.jsx";
+import { fieldColor, fieldWidth, rulesJsonOf } from "../lib/format.js";
+import { HEARTBEAT_MS, hasCustomsEdits, lockedByOther, readDraft, removeDraft, storeDraft, unlockOnUnload, userIdOf } from "../lib/softLock.js";
+import LockConflictDialog from "./dialogs/LockConflictDialog.jsx";
+import { useApp } from "../appContext.js";
 import OptionSelect from "./OptionSelect.jsx";
 import ContainerCell from "./ContainerCell.jsx";
 import ActiveDetailsDrawer from "./ActiveDetailsDrawer.jsx";
@@ -13,6 +15,15 @@ import { FOCUS_ROW_EVENT, alertBadge, alertTone, alertTooltip } from "../lib/ale
 
 // Alert 2 (free time end) and Alert 3 (D/O date): errors on these fields stay on the row until fixed or cancelled.
 const ARRIVAL_KEYS = ["dateOfFreeTimeEnd", "doDate"];
+
+// Ocean Import row highlight classes keyed by lowercase API track value.
+const TRACK_CLASS = {
+  blue: "ccl-track track-blue",
+  yellow: "ccl-track track-yellow",
+  green: "ccl-track track-green",
+  red: "ccl-track track-red",
+  greenimports: "ccl-track track-green-imports",
+};
 
 /* ---------- one editable field while its row is in Edit mode (keys never save or cancel: only the Save / Cancel buttons do) ---------- */
 function FieldInput({ k, f, value, pod, onChange }) {
@@ -40,6 +51,7 @@ function draftOf(k, r) {
     const v = C.value(r, f.key);
     draft[f.key] = v == null ? "" : f.type === "datetime" ? String(v).slice(0, 16) : String(v);
   }
+  if (k === "OceanImport") draft.dateOfFreeTimeEnd = C.freeTimeEndDate(draft.ataDate, draft.freeTime);
   return draft;
 }
 
@@ -64,25 +76,19 @@ function updatePayload(k, draft) {
 /* ---------- table ---------- */
 export default function ShipmentTable({ scope }) {
   const app = useApp();
-  const { fmt, tables, scopeKind, filters, selections, setSelection, setUpdatesCtx, updateShipment, toast, alertsSummary } = app;
+  const { fmt, tables, scopeKind, filters, selections, setSelection, setUpdatesCtx, updateShipment, toast, alertsSummary, reload, replaceRow, alertFilter } = app;
   const { t, label, display, typeLabel, statusName } = fmt;
   const { user } = useAuth();
   const canEdit = hasPermission(user, CUSTOMS_PERMISSIONS.edit);
   const canClose = hasPermission(user, CUSTOMS_PERMISSIONS.close);
   const canDelete = hasPermission(user, CUSTOMS_PERMISSIONS.delete);
+  const canTakeOver = hasPermission(user, CUSTOMS_PERMISSIONS.takeOver);
+  const myId = userIdOf(user);
   const k = scopeKind(scope);
   const s = filters[scope];
   const table = tables[scope];
-  // Sort by / direction from the toolbar: orders the rows of the current page (empty values last, as in the original tool).
-  const sortType = C.reportFields(k).find((f) => f.key === s.sort)?.type;
-  const sortValue = (r) => (s.sort === "clientId" ? fmt.clientName(r.clientId) : C.value(r, s.sort));
-  const rows = [...table.items].sort((a, b) => {
-    const x = C.clean(sortValue(a));
-    const y = C.clean(sortValue(b));
-    if (!x || !y) return !x - !y;
-    const n = sortType === "number" ? Number(x) - Number(y) : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: "base" });
-    return s.dir === "desc" ? -n : n;
-  });
+  // Rows keep the server order: Sort by / direction are applied in SQL over all pages.
+  const rows = table.items;
   const closed = scope === "closed";
   // FCL pattern: rows are read-only; one row at a time opens with Edit and closes with Save / Cancel.
   const [editing, setEditing] = useState(null); // { id, draft, original }
@@ -98,8 +104,46 @@ export default function ShipmentTable({ scope }) {
     if ([...sel].some((id) => !allowed.has(id))) setSelection(scope, new Set([...sel].filter((id) => allowed.has(id))));
   });
 
-  // Switching report, table or page drops an unsaved edit.
-  useEffect(() => setEditing(null), [k, scope, s.page, s.size, s.q]);
+  // Soft lock (FCL pattern): the row being edited is locked on the server; editingLockIdRef is the lock this tab holds.
+  const editingLockIdRef = useRef(null);
+  const [openingEditId, setOpeningEditId] = useState(null); // lock / fresh read in flight
+  const [availableDrafts, setAvailableDrafts] = useState({}); // id -> a local draft can be restored
+  const [conflict, setConflict] = useState(null); // { type, id, fresh, lockerName, errMsg, stored }
+  const [retrying, setRetrying] = useState(false);
+  const releaseLock = useCallback((id) => {
+    if (!id) return;
+    if (editingLockIdRef.current === id) editingLockIdRef.current = null;
+    customsClearanceService.unlock(id).catch(() => {}); // an unreleased lock expires after 10 minutes
+  }, []);
+
+  // Switching report, table, page, search, rules, sort or alert chip drops an unsaved edit and releases its lock.
+  const viewKey = [k, scope, s.page, s.size, s.q, rulesJsonOf(s.rules), s.sort, s.dir, scope === "open" ? alertFilter : ""].join("|");
+  useEffect(() => {
+    setEditing(null);
+    setConflict(null);
+    if (editingLockIdRef.current) releaseLock(editingLockIdRef.current);
+  }, [viewKey, releaseLock]);
+
+  // Tab close / refresh: a keepalive unlock; leaving the table (unmount) unlocks normally.
+  useEffect(() => {
+    const onUnload = () => unlockOnUnload(editingLockIdRef.current);
+    window.addEventListener("pagehide", onUnload);
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      window.removeEventListener("pagehide", onUnload);
+      window.removeEventListener("beforeunload", onUnload);
+      const held = editingLockIdRef.current;
+      if (held) releaseLock(held);
+    };
+  }, [releaseLock]);
+
+  // Heartbeat: renew the lock every 3.5 minutes while the row is open for editing.
+  const editingId = editing?.id;
+  useEffect(() => {
+    if (!editingId) return undefined;
+    const timer = setInterval(() => customsClearanceService.lock(editingId).catch(() => {}), HEARTBEAT_MS);
+    return () => clearInterval(timer);
+  }, [editingId]);
 
   // FCL-style details drawer (Open shipments). It follows the live row, so a refresh after "Add update" shows at once.
   const [details, setDetails] = useState(null); // the row it was opened with
@@ -129,6 +173,35 @@ export default function ShipmentTable({ scope }) {
   // The alerts briefing asks for one shipment: highlight its row and scroll to it once it is on the page.
   const [focusId, setFocusId] = useState(null);
   const tableRef = useRef(null);
+
+  // Top horizontal scrollbar, kept in sync with the grid both ways. Its spacer follows the grid's real scroll width,
+  // measured by a ResizeObserver (columns, rows, Edit mode). Same idea as the FCL data entry grid.
+  const gridRef = useRef(null);
+  const topScrollRef = useRef(null);
+  const isSyncingScroll = useRef(false);
+  const [scrollSize, setScrollSize] = useState({ scroll: 0, client: 0 });
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid || typeof ResizeObserver === "undefined") return undefined;
+    const measure = () =>
+      setScrollSize((cur) =>
+        cur.scroll === grid.scrollWidth && cur.client === grid.clientWidth ? cur : { scroll: grid.scrollWidth, client: grid.clientWidth },
+      );
+    const observer = new ResizeObserver(measure); // fires once on observe, then on every size change
+    observer.observe(grid);
+    if (tableRef.current) observer.observe(tableRef.current);
+    return () => observer.disconnect();
+  }, [fs.length, rows.length, scope, editing]);
+  // Both strips share the page direction (ltr / rtl), so copying scrollLeft keeps them aligned either way.
+  const syncScroll = (from, to) => {
+    if (isSyncingScroll.current || !from || !to) return;
+    isSyncingScroll.current = true;
+    to.scrollLeft = from.scrollLeft;
+    requestAnimationFrame(() => {
+      isSyncingScroll.current = false;
+    });
+  };
+  const hasHorizontalScroll = scrollSize.scroll > scrollSize.client + 1;
   useEffect(() => {
     if (closed) return;
     const onFocusRow = (e) => setFocusId(e.detail?.id || null);
@@ -140,16 +213,108 @@ export default function ShipmentTable({ scope }) {
     tableRef.current?.querySelector(`tr[data-row-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [focusId, table.items]);
 
-  const startEdit = (r) => {
-    setFocusId(null);
-    setEditing({ id: r.id, draft: draftOf(k, r), original: r, errors: {} });
+  const lockerOf = (err, r) => err?.response?.data?.lockedByName || r?.lockedByName || t("another user", "مستخدم آخر");
+
+  // Edit always starts from the latest server row; a stored local draft is offered only if it really differs.
+  const beginEdit = (fresh) => {
+    replaceRow("open", fresh);
+    const draft = draftOf(k, fresh);
+    const stored = readDraft(fresh.id);
+    if (stored && hasCustomsEdits(k, stored.draft, draft)) setAvailableDrafts((a) => ({ ...a, [fresh.id]: true }));
+    else if (stored) removeDraft(fresh.id);
+    setEditing({ id: fresh.id, draft, original: fresh, errors: {} });
   };
-  const cancelEdit = () => !saving && setEditing(null);
+
+  const inactiveMessage = () =>
+    t(
+      "This shipment was moved to Inactive by another user and can no longer be saved.",
+      "الشحنة دي اتنقلت لأرشيف غير النشطة من مستخدم آخر ومش هينفع تتحفظ.",
+    );
+  const leaveDeactivated = (id, draft) => {
+    if (draft) storeDraft(id, k, draft); // the typed values stay recoverable (and copyable) from this browser
+    if (editingLockIdRef.current === id) editingLockIdRef.current = null;
+    setEditing(null);
+    setConflict(null);
+    toast(inactiveMessage(), true);
+    reload("open");
+  };
+
+  // acquire = lock (Edit / Check & Edit) or takeOver (managers).
+  const openForEdit = async (r, acquire = customsClearanceService.lock) => {
+    setFocusId(null);
+    setOpeningEditId(r.id);
+    try {
+      const current = await customsClearanceService.getById(r.id).catch(() => null);
+      if (current?.isDeleted) return leaveDeactivated(r.id, null);
+      await acquire(r.id);
+      editingLockIdRef.current = r.id;
+      const fresh = await customsClearanceService.getById(r.id).catch(() => r);
+      beginEdit(fresh);
+    } catch (err) {
+      if (err?.response?.status === 409) {
+        replaceRow("open", { ...r, lockedByName: lockerOf(err, r) });
+        toast(t(`Cannot edit: shipment is currently being edited by (${lockerOf(err, r)}).`, `مش هينفع التعديل: الشحنة بيعدّلها دلوقتي (${lockerOf(err, r)}).`), true);
+      } else {
+        toast(err?.response?.data?.error || err?.message || t("Could not open the shipment for editing.", "تعذر فتح الشحنة للتعديل."), true);
+      }
+      reload("open");
+    } finally {
+      setOpeningEditId(null);
+    }
+  };
+
+  const startEdit = (r) => {
+    if (lockedByOther(r, myId)) {
+      toast(t(`Cannot edit: shipment is currently being edited by (${lockerOf(null, r)}).`, `مش هينفع التعديل: الشحنة بيعدّلها دلوقتي (${lockerOf(null, r)}).`), true);
+      return;
+    }
+    openForEdit(r);
+  };
+  const checkAndEdit = (r) => openForEdit(r); // the lock may have been released or expired meanwhile
+  const takeOverEdit = (r) => openForEdit(r, customsClearanceService.takeOver);
+
+  const cancelEdit = () => {
+    if (saving || !editing) return;
+    const id = editing.id;
+    setEditing(null);
+    releaseLock(id);
+    customsClearanceService.getById(id).then((fresh) => replaceRow("open", fresh)).catch(() => {});
+  };
+
+  // Local draft actions (Actions column while editing).
+  const restoreDraft = (id) => {
+    const stored = readDraft(id);
+    if (stored) setEditing((e) => (e && e.id === id ? { ...e, draft: { ...e.draft, ...stored.draft } } : e));
+    setAvailableDrafts((a) => ({ ...a, [id]: false }));
+  };
+  const discardDraft = (id) => {
+    removeDraft(id);
+    setAvailableDrafts((a) => ({ ...a, [id]: false }));
+  };
+
+  // Conflict: back the edits up locally and open the recovery dialog (the row stays in Edit mode underneath).
+  const openConflict = (type, id, draft, extra = {}) => {
+    const stored = storeDraft(id, k, draft);
+    if (stored) setAvailableDrafts((a) => ({ ...a, [id]: true }));
+    setConflict({ type, id, stored, ...extra });
+  };
+  const discardConflict = () => {
+    const c = conflict;
+    setConflict(null);
+    setEditing(null);
+    if (c.type !== "LOCKED_BY_OTHER") releaseLock(c.id);
+    else if (editingLockIdRef.current === c.id) editingLockIdRef.current = null; // someone else holds it now
+    if (c.fresh) replaceRow("open", c.fresh);
+    else customsClearanceService.getById(c.id).then((fresh) => replaceRow("open", fresh)).catch(() => {});
+  };
   // Sticky Alert 2 / 3 errors stay on their field until the field is valid again (checked on every change).
   const patchDraft = (patch) =>
     setEditing((e) => {
       if (!e) return e;
       const draft = { ...e.draft, ...patch };
+      if (k === "OceanImport" && ("ataDate" in patch || "freeTime" in patch)) {
+        draft.dateOfFreeTimeEnd = C.freeTimeEndDate(draft.ataDate, draft.freeTime);
+      }
       const keys = Object.keys(e.errors || {});
       if (!keys.length) return { ...e, draft };
       const still = C.arrivalIssues(draft);
@@ -183,8 +348,40 @@ export default function ShipmentTable({ scope }) {
       return toast(t("Merge container types before changing the count.", "ادمج مقاسات الحاويات قبل تغيير العدد."), true);
 
     setSaving(true);
-    const result = await updateShipment(editing.id, updatePayload(k, draft));
+    const id = editing.id;
+
+    // Pre-save check against the server (FCL): another user's lock, or a save made after this edit started.
+    const fresh = await customsClearanceService.getById(id).catch(() => null);
+    if (fresh?.isDeleted) {
+      setSaving(false);
+      return leaveDeactivated(id, draft);
+    }
+    if (fresh && lockedByOther(fresh, myId)) {
+      setSaving(false);
+      return openConflict("LOCKED_BY_OTHER", id, draft, { fresh, lockerName: fresh.lockedByName });
+    }
+    if (fresh && hasCustomsEdits(k, draftOf(k, fresh), draftOf(k, original))) {
+      setSaving(false);
+      return openConflict("MODIFIED_BY_OTHER", id, draft, { fresh });
+    }
+    // Safe: renew our lock (it may have expired) right before saving.
+    try {
+      await customsClearanceService.lock(id);
+      editingLockIdRef.current = id;
+    } catch (err) {
+      setSaving(false);
+      return err?.response?.status === 409
+        ? openConflict("LOCKED_BY_OTHER", id, draft, { fresh, lockerName: lockerOf(err, fresh) })
+        : openConflict("TIMEOUT", id, draft, { fresh, errMsg: err?.response?.data?.error || err?.message });
+    }
+
+    const result = await updateShipment(id, updatePayload(k, draft));
     setSaving(false);
+    if (!result.ok && result.status === 409) {
+      if (hasCustomsEdits(k, draft, draftOf(k, original))) openConflict("LOCKED_BY_OTHER", id, draft, { lockerName: result.data?.lockedByName });
+      else openConflict("TIMEOUT", id, draft, { errMsg: result.error });
+      return;
+    }
     if (!result.ok) {
       // Server-side Alert 2 / 3 messages are matched back to their field.
       const sticky = {};
@@ -198,8 +395,33 @@ export default function ShipmentTable({ scope }) {
       if (rest.length || !Object.keys(sticky).length) toast(rest.join("\n") || result.error, true);
       return;
     }
+    // Saved: the server released the lock; the local backup is no longer needed.
+    removeDraft(id);
+    setAvailableDrafts((a) => ({ ...a, [id]: false }));
+    if (editingLockIdRef.current === id) editingLockIdRef.current = null;
     setEditing(null);
-    toast(t("Shipment saved.", "تم حفظ الشحنة."));
+    // Auto-closed Ocean Import saves already showed their own toast.
+    if (!result.autoClosed) toast(t("Shipment saved.", "تم حفظ الشحنة."));
+  };
+
+  // TIMEOUT only: take the lock again and retry the same save.
+  const retryLockAndSave = async () => {
+    if (!conflict) return;
+    setRetrying(true);
+    try {
+      await customsClearanceService.lock(conflict.id);
+      editingLockIdRef.current = conflict.id;
+      setConflict(null);
+      await saveEdit();
+    } catch (err) {
+      setConflict((c) =>
+        c && err?.response?.status === 409
+          ? { ...c, type: "LOCKED_BY_OTHER", lockerName: lockerOf(err, c.fresh) }
+          : c && { ...c, errMsg: err?.response?.data?.error || err?.message },
+      );
+    } finally {
+      setRetrying(false);
+    }
   };
 
 
@@ -215,7 +437,20 @@ export default function ShipmentTable({ scope }) {
 
   return (
     <>
-    <div className={"egrid" + (closed ? " archive-scroll" : "") + (table.loading ? " is-loading" : "")}>
+    <div
+      ref={topScrollRef}
+      className="egrid-topscroll"
+      aria-hidden="true"
+      style={{ visibility: hasHorizontalScroll ? "visible" : "hidden" }}
+      onScroll={() => syncScroll(topScrollRef.current, gridRef.current)}
+    >
+      <div style={{ width: scrollSize.scroll + "px" }} />
+    </div>
+    <div
+      ref={gridRef}
+      onScroll={() => syncScroll(gridRef.current, topScrollRef.current)}
+      className={"egrid" + (closed ? " archive-scroll" : "") + (table.loading ? " is-loading" : "")}
+    >
       <table ref={tableRef} id={closed ? "closedTable" : "eTable"} className={closed ? "shipmentTable" : undefined}>
         <thead id={closed ? "closedHead" : "eHead"}>
           <tr>
@@ -252,16 +487,20 @@ export default function ShipmentTable({ scope }) {
         <tbody id={closed ? "closedBody" : "eBody"}>
           {rows.map((r) => {
             const rowEditing = !closed && editing?.id === r.id;
+            const rowLocked = !closed && !rowEditing && lockedByOther(r, myId);
             const row = rowEditing ? editing.draft : r;
             const read = (key) => C.value(row, key);
             // Alerts 1 & 4 come from the API row (Open Ocean Import only).
-            const alerts = closed ? { eta: null, freeTime: null } : C.alertsOf(r);
-            const alertCell = { etaDate: alerts.eta && "eta-" + alerts.eta, dateOfFreeTimeEnd: alerts.freeTime && "ft-" + alerts.freeTime };
+            const alerts = closed ? { eta: null, freeTime: null, do: null } : C.alertsOf(r);
+            const alertCell = { etaDate: alerts.eta && "eta-" + alerts.eta, dateOfFreeTimeEnd: alerts.freeTime && "ft-" + alerts.freeTime, doDate: alerts?.do && "do-" + alerts.do };
             const alertTitle = {
               etaDate: alertTooltip(t, "etaDate", alerts.eta, read("etaDate"), alertsSummary?.today),
               dateOfFreeTimeEnd: alertTooltip(t, "dateOfFreeTimeEnd", alerts.freeTime, read("dateOfFreeTimeEnd"), alertsSummary?.today),
+              doDate: alerts.do ? t("Arrival approved > 24h, no D/O", "عدّى 24 ساعة بعد الاعتماد بدون D/O") : "",
             };
-            const rowAlert = alerts.eta === "overdue" || alerts.freeTime === "expired" ? " alert-bad" : alerts.eta || alerts.freeTime ? " alert-warn" : "";
+            const rowAlert = alerts.eta === "overdue" || alerts.freeTime === "expired" || alerts.do ? " alert-bad" : alerts.eta || alerts.freeTime ? " alert-warn" : "";
+            const trackKey = k === "OceanImport" ? C.clean(read("track")).toLowerCase() : "";
+            const rowTrack = TRACK_CLASS[trackKey] ? " " + TRACK_CLASS[trackKey] : "";
             const alertLevel = { etaDate: alerts.eta, dateOfFreeTimeEnd: alerts.freeTime };
             const fieldErrors = rowEditing ? editing.errors || {} : {};
             const errorLines = Object.values(fieldErrors);
@@ -269,14 +508,15 @@ export default function ShipmentTable({ scope }) {
               <Fragment key={r.id}>
               <tr
                 data-row-id={r.id}
-                className={(sel.has(r.id) ? "selected" : "") + (rowEditing ? " row-editing" : "") + rowAlert + (focusId === r.id ? " row-focus" : "")}
+                className={(sel.has(r.id) ? "selected" : "") + (rowEditing ? " row-editing" : "") + rowTrack + rowAlert + (focusId === r.id ? " row-focus" : "")}
               >
                 {fs.map((f) => {
                   const locked = C.locked(k, f.key) || closed;
-                  const disabled = C.inactive(k, f.key, { clearanceType: read("clearanceType"), track: read("track") });
+                  const disabled = C.inactive(k, f.key, { certificationType: read("certificationType"), track: read("track") });
                   const isTypes = f.key === "containerType";
                   const isLatest = f.key === "latestUpdate";
-                  const fieldEditable = rowEditing && !locked && !disabled && !isLatest && !isTypes;
+                  const autoCalculated = k === "OceanImport" && f.key === "dateOfFreeTimeEnd";
+                  const fieldEditable = rowEditing && !locked && !disabled && !isLatest && !isTypes && !autoCalculated;
 
                   let inner;
                   if (isTypes) inner = <ContainerCell row={row} editing={rowEditing} onChange={patchDraft} />;
@@ -318,7 +558,7 @@ export default function ShipmentTable({ scope }) {
                       </>
                     );
 
-                  const stateClass = disabled ? "cell-disabled" : locked ? "cell-locked" : "";
+                  const stateClass = disabled ? "cell-disabled" : locked ? "cell-locked" : autoCalculated && rowEditing ? "cell-auto" : "";
                   const alertClass = alertCell[f.key] ? " cell-alert " + alertCell[f.key] : "";
                   const fieldError = fieldErrors[f.key];
                   // Read-only data cells of Open rows open the details drawer (Latest update keeps its own updates popup).
@@ -326,7 +566,13 @@ export default function ShipmentTable({ scope }) {
                   const baseTitle =
                     fieldError ||
                     alertTitle[f.key] ||
-                    (locked ? t("Locked after entry", "مقفول بعد الإدخال") : fieldEditable ? undefined : display(read(f.key), f));
+                    (locked
+                      ? t("Locked after entry", "مقفول بعد الإدخال")
+                      : autoCalculated
+                        ? t("Calculated automatically from ATA Date + Free time", "يتحسب تلقائياً من تاريخ وصول المركب + مدة السماح")
+                        : fieldEditable
+                          ? undefined
+                          : display(read(f.key), f));
                   return (
                     <td key={f.key} data-field={f.key} style={{ "--gc": fieldColor(f), "--w": fieldWidth(f) + "px" }}>
                       <div
@@ -344,12 +590,14 @@ export default function ShipmentTable({ scope }) {
                 })}
                 <td className="workflow-cell" style={{ "--w": "110px" }}>
                   <div className="cbox status">
-                    {closed || !canClose ? (
+                    {/* Ocean Import closes automatically (stage reaches port release): status badge only. */}
+                    {closed || !canClose || (r.reportType ?? k) === "OceanImport" ? (
                       <span className={closed ? "closed-badge" : undefined}>{statusName(r.status)}</span>
                     ) : (
                       <select
                         value="Open"
-                        disabled={rowEditing}
+                        disabled={rowEditing || rowLocked}
+                        title={rowLocked ? t(`Being edited by ${r.lockedByName || "another user"}`, `قيد التعديل بواسطة ${r.lockedByName || "مستخدم آخر"}`) : undefined}
                         aria-label={t("Shipment status", "حالة الشحنة")}
                         onChange={() => closeShipmentDialog(app, r)}
                       >
@@ -370,6 +618,35 @@ export default function ShipmentTable({ scope }) {
                           <button type="button" className="act-btn" disabled={saving} onClick={cancelEdit}>
                             {t("Cancel", "إلغاء")}
                           </button>
+                          {availableDrafts[r.id] && (
+                            <span className="draft-pill" role="group" aria-label={t("Local draft", "مسودة محلية")}>
+                              <button type="button" onClick={() => restoreDraft(r.id)} title={t("Restore your unsaved edits", "استرجاع تعديلاتك اللي ما اتحفظتش")}>
+                                <RotateCcw size={12} aria-hidden="true" /> {t("Restore Draft", "استرجاع المسودة")}
+                              </button>
+                              <button type="button" className="x" onClick={() => discardDraft(r.id)} title={t("Discard draft", "تجاهل المسودة")} aria-label={t("Discard draft", "تجاهل المسودة")}>
+                                <X size={12} aria-hidden="true" />
+                              </button>
+                            </span>
+                          )}
+                        </>
+                      ) : rowLocked && canEdit ? (
+                        <>
+                          <button
+                            type="button"
+                            className="act-btn locked"
+                            disabled={!!editing || openingEditId === r.id}
+                            onClick={() => checkAndEdit(r)}
+                            title={t(`Being edited by ${r.lockedByName || "another user"} — click to check and edit`, `قيد التعديل بواسطة ${r.lockedByName || "مستخدم آخر"} — انقر للتحقق والبدء`)}
+                          >
+                            <Lock size={12} aria-hidden="true" />
+                            <span className="lock-name">{r.lockedByName || t("Locked", "مقفول")}</span>
+                            <small>{openingEditId === r.id ? t("Checking…", "جاري التحقق…") : t("Click to check and edit", "انقر للتحقق والبدء")}</small>
+                          </button>
+                          {canTakeOver && (
+                            <button type="button" className="act-btn takeover" disabled={!!editing || openingEditId === r.id} onClick={() => takeOverEdit(r)}>
+                              <Unlock size={12} aria-hidden="true" /> {t("Take Over", "فك القفل")}
+                            </button>
+                          )}
                         </>
                       ) : canEdit || canDelete ? (
                         <>
@@ -377,11 +654,11 @@ export default function ShipmentTable({ scope }) {
                             <button
                               type="button"
                               className="act-btn edit"
-                              disabled={!!editing}
+                              disabled={!!editing || !!openingEditId}
                               title={editing ? t("Save or cancel the row being edited first.", "احفظ أو الغي السطر المفتوح الأول.") : undefined}
                               onClick={() => startEdit(r)}
                             >
-                              {t("Edit", "تعديل")}
+                              {openingEditId === r.id ? t("Opening…", "جاري الفتح…") : t("Edit", "تعديل")}
                             </button>
                           )}
                           {canDelete && (
@@ -440,6 +717,17 @@ export default function ShipmentTable({ scope }) {
     </div>
     {/* Outside the scrolling grid so table reloads (is-loading) never dim the drawer. */}
     {detailsRow && <ActiveDetailsDrawer key={detailsRow.id} row={detailsRow} onClose={closeDetails} />}
+    {conflict && editing && (
+      <LockConflictDialog
+        conflict={conflict}
+        k={k}
+        draft={editing.draft}
+        retrying={retrying}
+        onDiscard={discardConflict}
+        onRetry={retryLockAndSave}
+        onClose={() => setConflict(null)}
+      />
+    )}
     </>
   );
 }

@@ -66,6 +66,7 @@ export function CustomsShipmentsPicker({ picker, fmt }) {
     setDateFrom,
     dateTo,
     setDateTo,
+    maxShipments,
   } = picker;
 
   return (
@@ -80,7 +81,11 @@ export function CustomsShipmentsPicker({ picker, fmt }) {
               disabled={loadingShipments}
               className="rounded border-slate-300 text-sky-600 focus:ring-sky-500 h-3.5 w-3.5 cursor-pointer"
             />
-            <span>{t("Select all", "تحديد الكل")}</span>
+            <span>
+              {maxShipments
+                ? t(`Select (max ${maxShipments})`, `تحديد (حد أقصى ${maxShipments})`)
+                : t("Select all", "تحديد الكل")}
+            </span>
           </label>
 
           <div className="relative flex-1 min-w-[200px] max-w-sm">
@@ -124,6 +129,15 @@ export function CustomsShipmentsPicker({ picker, fmt }) {
           )}
         </div>
       </div>
+
+      {maxShipments && (
+        <div className="mt-2.5 rounded-lg bg-amber-50 border border-amber-200/80 px-3 py-1.5 text-[11px] text-amber-800">
+          {t(
+            `⚠️ You are permitted to export a maximum of ${maxShipments} shipments based on your role.`,
+            `⚠️ متاح لك تصدير حد أقصى ${maxShipments} شحنات فقط وفقاً لصلاحيات رتبتك.`,
+          )}
+        </div>
+      )}
 
       {loadError && (
         <div className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] text-amber-800">

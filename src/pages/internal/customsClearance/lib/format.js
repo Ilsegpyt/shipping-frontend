@@ -1,4 +1,5 @@
 import C from "./core.js";
+import { egyptianPorts, portSearchAlias, sortPortsWithPriority } from "../../../../utils/ports.js";
 
 export const uid = () =>
   globalThis.crypto?.randomUUID?.() || "row-" + Date.now() + "-" + Math.random().toString(36).slice(2);
@@ -36,10 +37,24 @@ const OPTION_LABELS = {
   "Red Sea": ["Red Sea", "بحر أحمر"],
   دبي: ["Dubai", "دبي"],
   "بحر احمر": ["Red Sea", "بحر أحمر"],
-  Import: ["Import", "وارد"],
+};
+
+// Customs clearance regime (API value -> [English, Arabic]), shared by Ocean Import and Ocean Export.
+const CLEARANCE_LABELS = {
+  Final: ["Final", "نهائي"],
   Transit: ["Transit", "ترانزيت"],
-  وارد: ["Import", "وارد"],
-  ترانزيت: ["Transit", "ترانزيت"],
+  Drawback: ["Drawback", "دروباك"],
+  Temporary: ["Temporary", "سماح مؤقت"],
+  Personal: ["Personal", "شخصي"],
+  Exemptions: ["Exemptions", "إعفاءات"],
+  CustomsSuspense: ["Customs Suspense", "موقوفات"],
+  RepairAndReturn: ["Repair & Return", "إصلاح وإعادة"],
+  DisplayAndReturn: ["Display & Return", "عرض وإعادة"],
+};
+// Ocean Export certification route (API value -> [English, Arabic]).
+const CERTIFICATION_LABELS = {
+  Certificate: ["Certificate", "شهادة"],
+  Bosla: ["Bosla", "بوصلة"],
 };
 
 // Ocean Import customs track (API value -> [English, Arabic]).
@@ -59,13 +74,14 @@ export function makeFmt(lang, lookups = {}) {
   const name = (k) => t(C.schemas[k].name, C.schemas[k].ar);
   const fmtN = (n) => Number(n).toLocaleString(ar ? "ar-EG" : "en-US");
   const statusName = (s) => (s === "Closed" ? t("Closed", "مغلقة") : t("Open", "مفتوحة"));
+  // Legacy "Import" normalizes to "Final".
   const clearanceName = (v) => {
     const c = C.clearanceType(v);
-    if (c === "Certificate") return t("Certificate", "شهادة");
-    if (c === "Bosla") return t("Bosla", "بوصلة");
-    if (c === "Import") return t("Import", "وارد");
-    if (c === "Transit") return t("Transit", "ترانزيت");
-    return v;
+    return CLEARANCE_LABELS[c] ? t(...CLEARANCE_LABELS[c]) : v;
+  };
+  const certificationName = (v) => {
+    const c = C.certificationType(v);
+    return CERTIFICATION_LABELS[c] ? t(...CERTIFICATION_LABELS[c]) : v;
   };
   const optionLabel = (v) => (OPTION_LABELS[v] ? t(...OPTION_LABELS[v]) : v);
   const trackLabel = (v) => (TRACK_LABELS[v] ? t(...TRACK_LABELS[v]) : v);
@@ -77,6 +93,7 @@ export function makeFmt(lang, lookups = {}) {
     if (v === "" || v == null) return "—";
     if (f.key === "clientId") return clientName(v);
     if (f.key === "clearanceType") return clearanceName(v);
+    if (f.key === "certificationType") return certificationName(v);
     if (f.key === "track") return trackLabel(String(v));
     if (["pod", "pol", "terminal", "currentStage", "containerType"].includes(f.key)) return optionLabel(String(v));
     if (f.key === "status") return statusName(v);
@@ -139,8 +156,9 @@ export function makeFmt(lang, lookups = {}) {
       case "required": return l + t(" is required.", " مطلوب.");
       case "duplicate": return l + t(" already exists in this report.", " موجود بالفعل في القسم ده.");
       case "acidNumber": return t("ACID must contain exactly 19 digits.", "رقم ACID لازم يكون 19 رقم بالضبط.");
-      case "inactive": return l + t(" must be blank for this clearance type.", " لازم يكون فاضي لنوع البيان المختار.");
-      case "choice": return t("Choose Certificate or Bosla.", "اختار شهادة أو بوصلة.");
+      case "inactive": return l + t(" must be blank for this certification type.", " لازم يكون فاضي لنوع الشهادة المختار.");
+      case "choice": return t("Certification type: choose Certificate or Bosla.", "نوع الشهادة: اختار شهادة أو بوصلة.");
+      case "clearanceChoice": return t("Choose a valid clearance type.", "اختار نوع بيان صحيح.");
       case "containers": return t("Enter one type for each container.", "أدخل مقاسًا لكل حاوية.");
       case "positive": return l + t(" must be a whole number of at least 1.", " لازم يكون عدد صحيح لا يقل عن 1.");
       case "guid": return t("Choose a valid client.", "اختار عميل صحيح.");
@@ -156,31 +174,48 @@ export function makeFmt(lang, lookups = {}) {
     }
   }
 
-  return { lang, ar, t, label, name, fmtN, statusName, clearanceName, clientName, optionLabel, trackLabel, display, typeLabel, stamp, opName, message };
+  return { lang, ar, t, label, name, fmtN, statusName, clearanceName, certificationName, clientName, optionLabel, trackLabel, display, typeLabel, stamp, opName, message };
 }
 
 /* ---------- dropdown options ---------- */
 // Options come from GET /api/customs-clearance/lookups. Each option is { value, label }:
 // clients save their GUID; ports, shipping lines and terminals save their name (the API stores text).
 export function dropdownOptions(key, k, lookups, fmt, current = "", context = {}) {
-  const names = (list) => (list || []).map((x) => ({ value: x.name, label: x.name }));
   let options;
   if (key === "clientId") options = (lookups.clients || []).map((c) => ({ value: String(c.id), label: c.name }));
-  else if (key === "pod" || key === "pol") options = (lookups.ports || []).map((p) => ({ value: p.name, label: p.code ? p.name + " (" + p.code + ")" : p.name }));
-  else if (key === "shippingLine") options = names(lookups.shippingLines);
+  else if (key === "pod" || key === "pol") {
+    // Ocean Import POD and Ocean Export POL are Egyptian ports only; Ocean Export POD (destination) keeps all world ports.
+    const egyptOnly = (k === "OceanImport" && key === "pod") || (k === "OceanExport" && key === "pol");
+    const ports = egyptOnly ? egyptianPorts(lookups.ports) : sortPortsWithPriority(lookups.ports || []);
+    options = ports.map((p) => ({
+      value: p.name,
+      label: p.code ? p.name + " (" + p.code + ")" : p.name,
+      sublabel: p.code || "",
+      searchStr: `${p.name || ""} ${p.code || ""} ${portSearchAlias(p)}`,
+    }));
+  }
+  else if (key === "shippingLine")
+    options = (lookups.shippingLines || []).map((x) => ({
+      value: x.name,
+      label: x.name,
+      sublabel: x.abbreviation || "",
+      searchStr: `${x.name || ""} ${x.abbreviation || ""}`,
+    }));
   else if (key === "terminal") {
+    // Locked until a POD is chosen (OptionSelect disables it); then only that port's terminals.
     const podVal = String(context?.pod || "").trim().toLowerCase();
-    const allTerminals = lookups.terminals || [];
     const matched = podVal
-      ? allTerminals.filter((t) => {
+      ? (lookups.terminals || []).filter((t) => {
           const pn = String(t.portName || "").trim().toLowerCase();
           const pc = String(t.portCode || "").trim().toLowerCase();
           return pn === podVal || pc === podVal || (pc && podVal === `${pn} (${pc})`);
         })
-      : allTerminals;
+      : [];
     options = matched.map((x) => ({
       value: x.name,
       label: x.code ? `${x.name} (${x.code})` : x.name,
+      sublabel: x.code || "",
+      searchStr: `${x.name || ""} ${x.code || ""} ${x.arabicName || ""} ${x.portName || ""}`,
     }));
   }
   else if (key === "containerType")
@@ -188,7 +223,9 @@ export function dropdownOptions(key, k, lookups, fmt, current = "", context = {}
   else if (key === "currentStage") options = C.stageOptions.map((v) => ({ value: v, label: v }));
   else if (key === "track") options = C.trackOptions.map((v) => ({ value: v, label: fmt.trackLabel(v) }));
   else if (key === "clearanceType")
-    options = (k === "OceanExport" ? ["Certificate", "Bosla"] : ["Import", "Transit"]).map((v) => ({ value: v, label: fmt.clearanceName(v) }));
+    options = (lookups.clearanceTypes?.length ? lookups.clearanceTypes : C.clearanceOptions).map((v) => ({ value: v, label: fmt.clearanceName(v) }));
+  else if (key === "certificationType")
+    options = (lookups.certificationTypes?.length ? lookups.certificationTypes : C.certificationOptions).map((v) => ({ value: v, label: fmt.certificationName(v) }));
   else options = [];
   // Keep a saved value that is no longer in the list (e.g. a deactivated port) so it still shows.
   if (current && !options.some((o) => o.value.toLowerCase() === String(current).toLowerCase()))
@@ -198,5 +235,12 @@ export function dropdownOptions(key, k, lookups, fmt, current = "", context = {}
 
 /* ---------- table state (paging & search run on the server) ---------- */
 export const PAGE_SIZES = [20, 50, 100];
-export const makeFilter = () => ({ q: "", quickKey: "shipmentNumber", sort: "shipmentNumber", dir: "asc", page: 0, size: 20, columns: null });
-export const emptyDashFilter = () => ({ clientId: "", status: "", clearanceType: "", port: "", shippingLine: "", basis: "", from: "", to: "" });
+// q = quick search; rules = [{ k, v, join }] (AND / OR / NOT); sort "" = the API default order. All run on the server.
+export const newRule = (k = "shipmentNumber", join = "AND") => ({ k, v: "", join });
+export const makeFilter = () => ({ q: "", rules: [newRule()], sort: "", dir: "asc", page: 0, size: 20, columns: null });
+/** rulesJson for the API: only rules with a value; "" when none. */
+export const rulesJsonOf = (rules) => {
+  const active = (rules || []).filter((r) => String(r.v ?? "").trim() !== "").map((r) => ({ k: r.k, v: String(r.v).trim(), join: r.join || "AND" }));
+  return active.length ? JSON.stringify(active) : "";
+};
+export const emptyDashFilter = () => ({ clientId: "", status: "", clearanceType: "", certificationType: "", port: "", shippingLine: "", basis: "", from: "", to: "" });

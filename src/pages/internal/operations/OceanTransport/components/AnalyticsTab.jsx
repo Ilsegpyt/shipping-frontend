@@ -1,20 +1,6 @@
-import React, { useState, useMemo } from 'react';
-import {
-  TrendingUp,
-  AlertTriangle,
-  Clock,
-  CheckCircle,
-  Truck,
-  Ship,
-  MapPin,
-  Calendar,
-  Layers,
-  Users,
-  Building2,
-  FileText,
-} from 'lucide-react';
+import { useState, useMemo, useCallback } from 'react';
 
-export const getScaleTicks = (maxVal) => {
+const getScaleTicks = (maxVal) => {
   if (!maxVal || maxVal <= 0) return { maxScale: 10, ticks: [10, 8, 6, 4, 2, 0] };
   const raw = maxVal * 1.15;
   let step;
@@ -37,6 +23,88 @@ export const getScaleTicks = (maxVal) => {
   return { maxScale, ticks };
 };
 
+/* ---------- Chart cross-filtering helpers (same behaviour as the FTL dashboard engine) ---------- */
+
+// Placeholder buckets the charts show for blank values: never filterable.
+const FALLBACK_LABELS = new Set(['unknown', 'غير محدد', 'other', 'أخرى', 'no lines', 'no data', 'لا توجد بيانات']);
+const isFallbackLabel = (name) => !String(name ?? '').trim() || FALLBACK_LABELS.has(String(name).trim().toLowerCase());
+
+// Delivered vs Open, exactly as the Delivery status filter and chart read it.
+const isDeliveredRow = (r) =>
+  String(r.status || '').trim().toLowerCase() === 'delivered' ||
+  Boolean(r.deliveredAt && String(r.deliveredAt).trim() && String(r.deliveredAt).trim() !== '-') ||
+  Boolean(r.arrDate && String(r.arrDate).trim() && String(r.arrDate).trim() !== '-' && String(r.arrDate).trim().toLowerCase() !== 'null');
+
+// Activity date used by the Trips by month / Daily trips charts (= the 'load' date basis).
+const activityDate = (r) => r.load || r.arrDate || r.reqDate || r.gateOut || r.createdAt;
+
+/** "YYYY-MM-DD" of the row's activity date, as the Daily trips chart buckets it; null when missing. */
+const activityDayKey = (r) => {
+  const dStr = activityDate(r);
+  if (!dStr) return null;
+  const d = new Date(dStr);
+  if (isNaN(d.getTime())) return null;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** "2025-02" -> { from: "2025-02-01", to: "2025-02-28" } */
+const monthBounds = (ym) => {
+  const [y, m] = ym.split('-').map(Number);
+  const last = new Date(y, m, 0).getDate();
+  return { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, '0')}` };
+};
+
+/** Free-time usage bucket (0 late, 1 same day, 2: 1-2 d, 3: 3-5 d, 4: 6+ d), as the Free-time usage chart counts it. */
+const freeBucketOf = (r) => {
+  if (r.freeDays === null || r.freeDays === undefined) return null;
+  if (r.freeDays < 0) return 0;
+  if (r.freeDays === 0) return 1;
+  if (r.freeDays <= 2) return 2;
+  if (r.freeDays <= 5) return 3;
+  return 4;
+};
+
+/** Container mix family ('40' incl. HC / '20' / 'lcl'), with the same rules as the Containers KPI. */
+const sizeFamily = (size) => {
+  const s = String(size || '').toLowerCase();
+  if (s.includes('20')) return '20';
+  if (s.includes('hc') || s.includes('high') || s.includes('40')) return '40';
+  if (s.includes('lcl')) return 'lcl';
+  return '40';
+};
+
+/** Trips of a list: containers minus the second container of each 2x20' pair (as the Truck trips KPI). */
+const tripsOf = (list) => {
+  const seen = new Set();
+  let pairs = 0;
+  list.forEach((r) => {
+    if (!r._pairId) return;
+    if (seen.has(r._pairId)) pairs++;
+    else seen.add(r._pairId);
+  });
+  return Math.max(0, list.length - pairs);
+};
+
+/** Props that make a chart item clickable (mouse + keyboard). */
+const pickProps = (enabled, onPick, selected, title) =>
+  enabled
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        'aria-pressed': selected,
+        title,
+        onClick: onPick,
+        onKeyDown: (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onPick();
+          }
+        },
+      }
+    : {};
+// Unselected items fade while another item of the same chart filters the dashboard.
+const dimStyle = (hasSelection, selected) => (hasSelection && !selected ? { opacity: 0.3 } : undefined);
+
 export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Import' }) {
   const isImport = direction === 'Import';
 
@@ -46,6 +114,8 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
   const [dTo, setDTo] = useState('');
   const [deliveryStatus, setDeliveryStatus] = useState('All');
   const [preset, setPreset] = useState('all');
+  // Reference time of the Last 30 / 90 days presets, taken when the preset button is clicked (not during render).
+  const [presetNow, setPresetNow] = useState(0);
   const [fClient, setFClient] = useState('');
   const [fTrucker, setFTrucker] = useState('');
   const [fDest, setFDest] = useState('');
@@ -55,6 +125,19 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
   const [fPort, setFPort] = useState('');
   const [fPol, setFPol] = useState('');
   const [fRisk, setFRisk] = useState('');
+  // Chart-only filters (no rail control): Daily trips point and Free-time usage bucket.
+  const [selectedDay, setSelectedDay] = useState(null);
+  const [freeBucket, setFreeBucket] = useState(null);
+  // Container mix family selection (null | '40' | '20' | 'lcl') when one exact size value cannot cover the slice.
+  const [sizeFamilyFilter, setSizeFamilyFilter] = useState(null);
+
+  // Month the date range selects on the Trips by month chart (its activity date = 'load' basis), or null.
+  const selectedMonth = useMemo(() => {
+    if (dateBasis !== 'load' || !dFrom || !dTo) return null;
+    const ym = dFrom.slice(0, 7);
+    const b = monthBounds(ym);
+    return b.from === dFrom && b.to === dTo ? ym : null;
+  }, [dateBasis, dFrom, dTo]);
 
   // 0. Dynamic dropdown options extracted from real loaded data
   const options = useMemo(() => {
@@ -91,48 +174,52 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
   }, [data]);
 
   // 1. Live Interactive Filtered Data
-  const filteredData = useMemo(() => {
-    return (data || []).filter((r) => {
+  // One predicate for every filter; `skip` leaves out one filter so a chart can show all of its own items
+  // (FTL `viewExcept`): 'deliveryStatus' | 'client' | 'trucker' | 'dest' | 'size' | 'oper' | 'line' | 'pol' |
+  // 'port' | 'risk' | 'month' (date range, only while it is a Trips by month selection) | 'day' | 'freeBucket'.
+  const rowPasses = useCallback((r, skip = '') => {
       // Delivery status filter (All, Open, Delivered)
-      if (deliveryStatus && deliveryStatus !== 'All') {
-        const isDeliv =
-          String(r.status || '').trim().toLowerCase() === 'delivered' ||
-          Boolean(r.deliveredAt && String(r.deliveredAt).trim() && String(r.deliveredAt).trim() !== '-') ||
-          Boolean(r.arrDate && String(r.arrDate).trim() && String(r.arrDate).trim() !== '-' && String(r.arrDate).trim().toLowerCase() !== 'null');
+      if (skip !== 'deliveryStatus' && deliveryStatus && deliveryStatus !== 'All') {
+        const isDeliv = isDeliveredRow(r);
 
         if (deliveryStatus.toLowerCase() === 'delivered' && !isDeliv) return false;
         if (deliveryStatus.toLowerCase() === 'open' && isDeliv) return false;
       }
 
       // Client filter
-      if (fClient && (r.client || '').trim() !== fClient) return false;
+      if (skip !== 'client' && fClient && (r.client || '').trim() !== fClient) return false;
 
       // Transporter filter
-      if (fTrucker && (r.trucker || '').trim() !== fTrucker) return false;
+      if (skip !== 'trucker' && fTrucker && (r.trucker || '').trim() !== fTrucker) return false;
 
       // Site (Offloading in Import / Loading in Export)
-      if (fDest && (r.dest || '').trim() !== fDest) return false;
+      if (skip !== 'dest' && fDest && (r.dest || '').trim() !== fDest) return false;
 
       // Container size
-      if (fSize && (r.size || '').trim() !== fSize) return false;
+      if (skip !== 'size' && fSize && (r.size || '').trim() !== fSize) return false;
+      if (skip !== 'size' && sizeFamilyFilter && sizeFamily(r.size) !== sizeFamilyFilter) return false;
 
       // Operations staff
-      if (fOper && (r.oper || '').trim() !== fOper) return false;
+      if (skip !== 'oper' && fOper && (r.oper || '').trim() !== fOper) return false;
 
       // Shipping line
-      if (fLine && (r.line || '').trim() !== fLine) return false;
+      if (skip !== 'line' && fLine && (r.line || '').trim() !== fLine) return false;
 
       // POL (Export only)
-      if (!isImport && fPol && (r.pol || '').trim() !== fPol) return false;
+      if (skip !== 'pol' && !isImport && fPol && (r.pol || '').trim() !== fPol) return false;
 
       // POD
-      if (fPort && (r.pod || '').trim() !== fPort) return false;
+      if (skip !== 'port' && fPort && (r.pod || '').trim() !== fPort) return false;
 
       // Demurrage risk (Import only)
-      if (isImport && fRisk) {
+      if (skip !== 'risk' && isImport && fRisk) {
         if (fRisk === 'Late' && r.risk !== 'Late') return false;
         if (fRisk === 'OK' && r.risk !== 'OK') return false;
       }
+
+      // Chart selections: Daily trips point (activity day) and Free-time usage bucket (Import)
+      if (skip !== 'day' && selectedDay && activityDayKey(r) !== selectedDay) return false;
+      if (skip !== 'freeBucket' && isImport && freeBucket !== null && freeBucketOf(r) !== freeBucket) return false;
 
       // Date basis filtering
       let dateVal = null;
@@ -145,7 +232,7 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
       const dateStr = dateVal ? String(dateVal).slice(0, 10) : null;
 
-      if (dFrom || dTo) {
+      if ((dFrom || dTo) && !(skip === 'month' && selectedMonth)) {
         if (!dateStr) return false;
         if (dFrom && dateStr < dFrom) return false;
         if (dTo && dateStr > dTo) return false;
@@ -157,13 +244,16 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
         if (!dateStr) return false;
         const dTime = new Date(dateStr).getTime();
         if (isNaN(dTime)) return false;
-        const diffDays = (Date.now() - dTime) / (1000 * 60 * 60 * 24);
+        const diffDays = (presetNow - dTime) / (1000 * 60 * 60 * 24);
         if (diffDays < 0 || diffDays > daysLimit) return false;
       }
 
       return true;
-    });
-  }, [data, deliveryStatus, fClient, fTrucker, fDest, fSize, fOper, fLine, fPol, fPort, fRisk, dateBasis, dFrom, dTo, preset, isImport]);
+  }, [deliveryStatus, fClient, fTrucker, fDest, fSize, fOper, fLine, fPol, fPort, fRisk, dateBasis, dFrom, dTo, preset, presetNow, isImport, selectedDay, freeBucket, selectedMonth, sizeFamilyFilter]);
+
+  const filteredData = useMemo(() => (data || []).filter((r) => rowPasses(r)), [data, rowPasses]);
+  /** Rows passing every filter except `skip`: the data of the chart that drives that filter. */
+  const viewExcept = useCallback((skip) => (data || []).filter((r) => rowPasses(r, skip)), [data, rowPasses]);
 
   // 2. Compute 14 KPI Metrics dynamically from filteredData
   const metrics = useMemo(() => {
@@ -463,36 +553,48 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
       .map(({ label, arLabel, count }) => ({ label, arLabel, count }));
     return res.length > 0 ? res : [{ label: 'No data', arLabel: 'لا توجد بيانات', count: 0 }];
   }, [filteredData]);
-  const maxMonth = Math.max(...monthData.map((d) => d.count), 1);
 
-  // Dynamic Y-axis scale and proportional bars for Trips by month
+  // Trips by month chart: same buckets as monthData, drawn from viewExcept('month') so every month stays
+  // visible (dimmed) while one month is selected. monthData itself stays the filtered view for the insights.
+  const monthChartData = useMemo(() => {
+    const map = {};
+    const monthShortNamesAr = {
+      Jan: 'يناير', Feb: 'فبراير', Mar: 'مارس', Apr: 'أبريل',
+      May: 'مايو', Jun: 'يونيو', Jul: 'يوليو', Aug: 'أغسطس',
+      Sep: 'سبتمبر', Oct: 'أكتوبر', Nov: 'نوفمبر', Dec: 'ديسمبر'
+    };
+    viewExcept('month').forEach((r) => {
+      const dStr = activityDate(r);
+      if (dStr) {
+        const d = new Date(dStr);
+        if (!isNaN(d.getTime())) {
+          const y = d.getFullYear();
+          const m = d.getMonth();
+          const sortKey = y * 100 + m;
+          const mShort = d.toLocaleString('en-US', { month: 'short' });
+          if (!map[sortKey]) {
+            map[sortKey] = {
+              key: `${y}-${String(m + 1).padStart(2, '0')}`,
+              label: mShort + ' ' + String(y).slice(-2),
+              arLabel: (monthShortNamesAr[mShort] || mShort) + ' ' + String(y).slice(-2),
+              count: 0,
+              sortKey,
+            };
+          }
+          map[sortKey].count++;
+        }
+      }
+    });
+    const res = Object.values(map).sort((a, b) => a.sortKey - b.sortKey);
+    return res.length > 0 ? res : [{ key: null, label: 'No data', arLabel: 'لا توجد بيانات', count: 0 }];
+  }, [viewExcept]);
+
+  // Dynamic Y-axis scale for Trips by month
   const monthScale = useMemo(() => {
-    const valid = monthData.filter((m) => m.label !== 'No data');
+    const valid = monthChartData.filter((m) => m.label !== 'No data');
     const maxVal = Math.max(...valid.map((d) => d.count), 1);
     return getScaleTicks(maxVal);
-  }, [monthData]);
-
-  const monthBars = useMemo(() => {
-    const valid = monthData.filter((m) => m.label !== 'No data');
-    if (valid.length === 0) return [];
-    const leftPad = 48;
-    const rightPad = 20;
-    const topPad = 22;
-    const plotW = 650 - leftPad - rightPad;
-    const plotH = 125;
-
-    const n = valid.length;
-    const step = plotW / (n + 1);
-    const barW = Math.min(52, Math.max(28, step * 0.45));
-
-    return valid.map((m, idx) => {
-      const cx = leftPad + step * (idx + 1);
-      const barH = Math.max(4, (m.count / monthScale.maxScale) * plotH);
-      const x = cx - barW / 2;
-      const y = topPad + plotH - barH;
-      return { ...m, cx, x, y, barW, barH };
-    });
-  }, [monthData, monthScale]);
+  }, [monthChartData]);
 
   // 3.1.1 Dynamic Auto-Insights Banner Generator (Derived dynamically from filteredData)
   const autoInsights = useMemo(() => {
@@ -591,7 +693,7 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
         }
       });
       const riskyClients = Object.entries(clientRiskMap)
-        .filter(([_, v]) => v.late > 0)
+        .filter(([, v]) => v.late > 0)
         .map(([name, v]) => ({ name, late: v.late, total: v.total, pct: Math.round((v.late / v.total) * 100) }))
         .sort((a, b) => b.pct - a.pct || b.late - a.late);
       if (riskyClients.length > 0) {
@@ -751,7 +853,7 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
   // 3.2 Shipping lines
   const lineData = useMemo(() => {
     const map = {};
-    (filteredData || []).forEach((r) => {
+    viewExcept('line').forEach((r) => {
       const name = r.line?.trim() || (lang === 'ar' ? 'أخرى' : 'Other');
       map[name] = (map[name] || 0) + 1;
     });
@@ -760,13 +862,14 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
       .sort((a, b) => b.count - a.count)
       .slice(0, 8);
     return res.length > 0 ? res : [{ name: 'No lines', count: 0 }];
-  }, [filteredData, lang]);
+  }, [viewExcept, lang]);
   const maxLine = Math.max(...lineData.map((d) => d.count), 1);
 
   // 3.3 Daily trips smooth wave points with dynamic Left Y-Axis Scale
   const dailyScaleData = useMemo(() => {
     const map = {};
-    (filteredData || []).forEach((r) => {
+    // viewExcept('day'): every day stays on the line while one day is selected.
+    viewExcept('day').forEach((r) => {
       const dStr = r.load || r.arrDate || r.reqDate || r.gateOut || r.createdAt;
       if (dStr) {
         const d = new Date(dStr);
@@ -801,11 +904,11 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
       const { displayKey, count } = map[k];
       const x = Math.round(leftPad + idx * step);
       const y = Math.round(100 - Math.max(4, (count / scale.maxScale) * plotH));
-      return { day: displayKey, x, y, count };
+      return { day: displayKey, fullKey: k, x, y, count };
     });
 
     return { maxScale: scale.maxScale, ticks: scale.ticks, points };
-  }, [filteredData]);
+  }, [viewExcept]);
 
   const dailyPoints = dailyScaleData.points;
   const dailyScale = dailyScaleData;
@@ -837,8 +940,9 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
   // 3.4 Trips by client
   const clientData = useMemo(() => {
     const map = {};
-    const total = filteredData.length || 1;
-    filteredData.forEach((r) => {
+    const list = viewExcept('client');
+    const total = list.length || 1;
+    list.forEach((r) => {
       const name = r.client?.trim() || (lang === 'ar' ? 'غير محدد' : 'Unknown');
       map[name] = (map[name] || 0) + 1;
     });
@@ -846,14 +950,15 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
       .map(([name, count]) => ({ name, count, pct: Math.round((count / total) * 100) }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 10);
-  }, [filteredData, lang]);
+  }, [viewExcept, lang]);
   const maxClient = Math.max(...clientData.map((d) => d.count), 1);
 
   // 3.5 Trips by trucker
   const truckerData = useMemo(() => {
     const map = {};
-    const total = filteredData.length || 1;
-    filteredData.forEach((r) => {
+    const list = viewExcept('trucker');
+    const total = list.length || 1;
+    list.forEach((r) => {
       const name = r.trucker?.trim() || (lang === 'ar' ? 'غير محدد' : 'Unknown');
       map[name] = (map[name] || 0) + 1;
     });
@@ -861,14 +966,14 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
       .map(([name, count]) => ({ name, count, pct: Math.round((count / total) * 100) }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 10);
-  }, [filteredData, lang]);
+  }, [viewExcept, lang]);
   const maxTrucker = Math.max(...truckerData.map((d) => d.count), 1);
 
   // 3.6 Demurrage risk by client (Import)
   const riskByClientData = useMemo(() => {
     if (!isImport) return [];
     const map = {};
-    filteredData.forEach((r) => {
+    viewExcept('client').forEach((r) => {
       const name = r.client?.trim() || (lang === 'ar' ? 'غير محدد' : 'Unknown');
       if (!map[name]) map[name] = { total: 0, late: 0 };
       map[name].total++;
@@ -885,7 +990,7 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
       })
       .sort((a, b) => b.pct - a.pct)
       .slice(0, 8);
-  }, [filteredData, isImport, lang]);
+  }, [viewExcept, isImport, lang]);
   const maxRiskPct = Math.max(...riskByClientData.map((d) => d.pct), 1);
 
   // 3.7 Free-time usage buckets (Import)
@@ -897,7 +1002,7 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
     let days35 = 0;
     let days6Plus = 0;
 
-    filteredData.forEach((r) => {
+    viewExcept('freeBucket').forEach((r) => {
       if (r.freeDays === null || r.freeDays === undefined) return;
       if (r.freeDays < 0) pulledLate++;
       else if (r.freeDays === 0) sameDay++;
@@ -913,13 +1018,13 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
       { label: lang === 'ar' ? 'باقي 3-5 أيام' : '3-5 days left', count: days35, color: '#22b8cf' },
       { label: lang === 'ar' ? 'باقي 6+ أيام' : '6+ days left', count: days6Plus, color: '#1f8f63' },
     ];
-  }, [filteredData, isImport, lang]);
+  }, [viewExcept, isImport, lang]);
   const maxFreeCount = Math.max(...freeUsageData.map((d) => d.count), 1);
 
   // 3.8 Sites Data
   const siteData = useMemo(() => {
     const map = {};
-    filteredData.forEach((r) => {
+    viewExcept('dest').forEach((r) => {
       const name = r.dest?.trim() || (lang === 'ar' ? 'غير محدد' : 'Unknown');
       map[name] = (map[name] || 0) + 1;
     });
@@ -927,13 +1032,13 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 10);
-  }, [filteredData, lang]);
+  }, [viewExcept, lang]);
   const maxSite = Math.max(...siteData.map((d) => d.count), 1);
 
   // 3.9 Destination Ports (POD)
   const portData = useMemo(() => {
     const map = {};
-    filteredData.forEach((r) => {
+    viewExcept('port').forEach((r) => {
       const name = r.pod?.trim() || (lang === 'ar' ? 'غير محدد' : 'Unknown');
       map[name] = (map[name] || 0) + 1;
     });
@@ -941,7 +1046,7 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 8);
-  }, [filteredData, lang]);
+  }, [viewExcept, lang]);
   const maxPort = Math.max(...portData.map((d) => d.count), 1);
 
   // 3.10 Export Loading Sites & Routes & Status
@@ -964,23 +1069,53 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
   }, [filteredData, isImport]);
   const maxRoute = Math.max(...exportRoutesData.map((d) => d.count), 1);
 
+  // Delivery status doughnut: viewExcept('deliveryStatus'); `key` is the Delivery status filter value it toggles.
+  const exportStatusView = useMemo(() => viewExcept('deliveryStatus'), [viewExcept]);
   const exportStatusData = useMemo(() => {
     let delivered = 0;
     let open = 0;
-    filteredData.forEach((r) => {
-      const isDeliv =
-        String(r.status || '').trim().toLowerCase() === 'delivered' ||
-        Boolean(r.deliveredAt && String(r.deliveredAt).trim() && String(r.deliveredAt).trim() !== '-') ||
-        Boolean(r.arrDate && String(r.arrDate).trim() && String(r.arrDate).trim() !== '-' && String(r.arrDate).trim().toLowerCase() !== 'null');
+    exportStatusView.forEach((r) => {
+      const isDeliv = isDeliveredRow(r);
       if (isDeliv) delivered++;
       else open++;
     });
-    const total = filteredData.length || 1;
+    const total = exportStatusView.length || 1;
     return [
-      { name: lang === 'ar' ? 'تم التسليم' : 'Delivered', count: delivered, pct: Math.round((delivered / total) * 100), color: '#1f8f63' },
-      { name: lang === 'ar' ? 'مفتوحة / قيد النقل' : 'Open / In transit', count: open, pct: Math.round((open / total) * 100), color: '#0b4f7a' },
+      { key: 'Delivered', name: lang === 'ar' ? 'تم التسليم' : 'Delivered', count: delivered, pct: Math.round((delivered / total) * 100), color: '#1f8f63' },
+      { key: 'Open', name: lang === 'ar' ? 'مفتوحة / قيد النقل' : 'Open / In transit', count: open, pct: Math.round((open / total) * 100), color: '#0b4f7a' },
     ];
-  }, [filteredData, lang]);
+  }, [exportStatusView, lang]);
+  const exportStatusTrips = useMemo(() => tripsOf(exportStatusView), [exportStatusView]);
+
+  // Container mix doughnut: viewExcept('size'), same families and percentages as the Containers KPI.
+  const sizeMix = useMemo(() => {
+    const list = viewExcept('size');
+    const trips = tripsOf(list);
+    const counts = { 40: 0, 20: 0, lcl: 0 };
+    const raw = { 40: {}, 20: {}, lcl: {} };
+    list.forEach((r) => {
+      const fam = sizeFamily(r.size);
+      counts[fam]++;
+      const s = (r.size || '').trim();
+      if (s) raw[fam][s] = (raw[fam][s] || 0) + 1;
+    });
+    const pct = (n) => (trips > 0 ? Math.round((n / trips) * 100) : 0);
+    const pct40 = pct(counts[40]);
+    const pct20 = pct(counts[20]);
+    // Distinct recorded size values per family, and whether every row of the family has that one exact value
+    // (no second value, no blank sizes counted into the family) — only then can the Container filter cover it.
+    const values = { 40: Object.keys(raw[40]), 20: Object.keys(raw[20]), lcl: Object.keys(raw.lcl) };
+    const exact = (fam) => values[fam].length === 1 && raw[fam][values[fam][0]] === counts[fam];
+    return {
+      trips,
+      pct40,
+      pct20,
+      pctLcl: Math.max(0, 100 - pct40 - pct20),
+      values,
+      exact: { 40: exact('40'), 20: exact('20'), lcl: exact('lcl') },
+      has: { 40: counts[40] > 0, 20: counts[20] > 0, lcl: counts.lcl > 0 },
+    };
+  }, [viewExcept]);
 
   // 3.11 Required vs actual arrival (OFF_BUCKETS)
   const offDelayBuckets = useMemo(() => {
@@ -1012,14 +1147,14 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
   // 3.12 Delay share by trucker
   const delayTruckerData = useMemo(() => {
     const map = {};
-    filteredData.forEach((r) => {
+    viewExcept('trucker').forEach((r) => {
       const t = r.trucker?.trim() || (lang === 'ar' ? 'غير محدد' : 'Unknown');
       if (!map[t]) map[t] = { total: 0, late: 0 };
       map[t].total++;
       if (r.arrDelayH > 0) map[t].late++;
     });
     return Object.entries(map)
-      .filter(([_, stat]) => stat.total >= 1)
+      .filter(([, stat]) => stat.total >= 1)
       .map(([name, stat]) => {
         const pct = +(stat.late / stat.total * 100).toFixed(1);
         return {
@@ -1032,13 +1167,13 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
       })
       .sort((a, b) => b.pct - a.pct)
       .slice(0, 8);
-  }, [filteredData, lang]);
+  }, [viewExcept, lang]);
   const maxDelayPct = Math.max(...delayTruckerData.map((d) => d.pct), 1);
 
   // 3.13 Operations staff workload
   const staffData = useMemo(() => {
     const map = {};
-    filteredData.forEach((r) => {
+    viewExcept('oper').forEach((r) => {
       const op = r.oper?.trim() || (lang === 'ar' ? 'غير محدد' : 'Unknown');
       map[op] = (map[op] || 0) + 1;
     });
@@ -1046,14 +1181,14 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 8);
-  }, [filteredData, lang]);
+  }, [viewExcept, lang]);
 
   const maxStaff = Math.max(...staffData.map((s) => s.count), 1);
 
   // 3.14 Trucker coverage
   const truckerCoverageData = useMemo(() => {
     const map = {};
-    filteredData.forEach((r) => {
+    viewExcept('trucker').forEach((r) => {
       const t = r.trucker?.trim() || (lang === 'ar' ? 'غير محدد' : 'Unknown');
       if (!map[t]) map[t] = new Set();
       if (r.client) map[t].add(r.client.trim());
@@ -1062,8 +1197,79 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
       .map(([name, clientSet]) => ({ name, count: clientSet.size }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 10);
-  }, [filteredData, lang]);
+  }, [viewExcept, lang]);
   const maxCoverage = Math.max(...truckerCoverageData.map((t) => t.count), 1);
+
+  /* ---------- Chart click -> filter toggles (click the same item again to clear) ---------- */
+  const ar = lang === 'ar';
+  const clickHint = ar ? 'اضغط للفلترة — واضغط مرة أخرى للإلغاء' : 'Click to filter — click again to clear';
+  const canPick = (name) => !isFallbackLabel(name);
+  const toggleValue = (setter, current, name) => {
+    if (!canPick(name)) return;
+    setter(current === name ? '' : name);
+  };
+  const toggleMonth = (m) => {
+    if (!m.key) return;
+    if (selectedMonth === m.key) {
+      setDFrom('');
+      setDTo('');
+      setPreset('all');
+      return;
+    }
+    const b = monthBounds(m.key);
+    setDateBasis('load'); // the month chart buckets by activity date
+    setDFrom(b.from);
+    setDTo(b.to);
+    setPreset('all');
+  };
+  const toggleDay = (key) => setSelectedDay((cur) => (cur === key ? null : key));
+  const toggleFreeBucket = (i) => setFreeBucket((cur) => (cur === i ? null : i));
+  const toggleDelivery = (key) => setDeliveryStatus((cur) => (cur === key ? 'All' : key));
+  const sizeSel = sizeFamilyFilter || (fSize ? sizeFamily(fSize) : null);
+  const toggleSizeFamily = (fam) => {
+    if (sizeSel === fam) {
+      setFSize('');
+      setSizeFamilyFilter(null);
+      return;
+    }
+    if (!sizeMix.has[fam]) return;
+    if (sizeMix.exact[fam]) {
+      // One exact size covers the whole slice: use the Container filter so the rail dropdown shows it.
+      setFSize(sizeMix.values[fam][0]);
+      setSizeFamilyFilter(null);
+    } else {
+      // Several sizes (e.g. 40' + 40' HC) or blank sizes counted in the family: filter the family as a whole.
+      setSizeFamilyFilter(fam);
+      setFSize('');
+    }
+  };
+  const sizeFamilyLabels = { 40: ar ? "40' (الكل)" : "40' (all)", 20: ar ? "20' (الكل)" : "20' (all)", lcl: 'LCL' };
+  const deliverySel = deliveryStatus && deliveryStatus !== 'All' ? deliveryStatus : null;
+  const freeBucketSel = isImport ? freeBucket : null;
+
+  // Active chart-driven / rail filters, for the hint line under the rail.
+  const freeBucketLabels = ar
+    ? ['متأخر', 'نفس اليوم', 'باقي 1-2 يوم', 'باقي 3-5 أيام', 'باقي 6+ أيام']
+    : ['Pulled late', 'Same day', '1-2 days left', '3-5 days left', '6+ days left'];
+  const chartSelection = [
+    selectedDay ? `${ar ? 'اليوم' : 'Day'}: ${selectedDay}` : null,
+    freeBucketSel !== null ? `${ar ? 'فترة السماح' : 'Free time'}: ${freeBucketLabels[freeBucketSel]}` : null,
+    sizeFamilyFilter ? `${ar ? 'الحاوية' : 'Container'}: ${sizeFamilyLabels[sizeFamilyFilter]}` : null,
+  ].filter(Boolean).join(' · ');
+  const activeParts = [
+    selectedMonth ? `${ar ? 'الشهر' : 'Month'}: ${selectedMonth}` : (dFrom || dTo) ? `${dFrom || '…'} — ${dTo || '…'}` : null,
+    deliverySel ? `${ar ? 'الحالة' : 'Status'}: ${deliverySel}` : null,
+    fClient ? `${ar ? 'العميل' : 'Client'}: ${fClient}` : null,
+    fTrucker ? `${ar ? 'المقاول' : 'Trucker'}: ${fTrucker}` : null,
+    fDest ? `${ar ? 'الموقع' : 'Site'}: ${fDest}` : null,
+    fSize ? `${ar ? 'الحاوية' : 'Container'}: ${fSize}` : null,
+    fOper ? `${ar ? 'الموظف' : 'Staff'}: ${fOper}` : null,
+    fLine ? `${ar ? 'الخط' : 'Line'}: ${fLine}` : null,
+    !isImport && fPol ? `POL: ${fPol}` : null,
+    fPort ? `POD: ${fPort}` : null,
+    isImport && fRisk ? `${ar ? 'الأرضيات' : 'Demurrage'}: ${fRisk}` : null,
+    chartSelection || null,
+  ].filter(Boolean);
 
   return (
     <div className="space-y-4">
@@ -1107,14 +1313,20 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
             <div className="presets">
               <button
                 type="button"
-                onClick={() => setPreset('30')}
+                onClick={() => {
+                  setPresetNow(Date.now());
+                  setPreset('30');
+                }}
                 className={`chip ${preset === '30' ? 'on' : ''}`}
               >
                 {lang === 'ar' ? 'آخر 30 يوم' : 'Last 30 days'}
               </button>
               <button
                 type="button"
-                onClick={() => setPreset('90')}
+                onClick={() => {
+                  setPresetNow(Date.now());
+                  setPreset('90');
+                }}
                 className={`chip ${preset === '90' ? 'on' : ''}`}
               >
                 {lang === 'ar' ? 'آخر 90 يوم' : 'Last 90 days'}
@@ -1146,6 +1358,9 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
               setFPort('');
               setFPol('');
               setFRisk('');
+              setSelectedDay(null);
+              setFreeBucket(null);
+              setSizeFamilyFilter(null);
             }}
             className="text-xs font-semibold text-sky-600 hover:underline ms-auto self-end pb-2"
           >
@@ -1194,7 +1409,13 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
           {/* Container filter (New) */}
           <div className="fld">
             <label>{lang === 'ar' ? 'نوع الحاوية' : 'Container'}</label>
-            <select value={fSize} onChange={(e) => setFSize(e.target.value)}>
+            <select
+              value={fSize}
+              onChange={(e) => {
+                setFSize(e.target.value);
+                setSizeFamilyFilter(null);
+              }}
+            >
               <option value="">{lang === 'ar' ? 'كل المقاسات' : 'All containers'}</option>
               {(options.sizes.length > 0 ? options.sizes : ["20'", "40'", "40' HC", "LCL"]).map((s) => (
                 <option key={s} value={s}>{s}</option>
@@ -1257,6 +1478,23 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
               </select>
             </div>
           )}
+
+          {/* Chart-only selections (Daily trips point / Free-time bucket): shown as a rail field so the
+              PDF / Email snapshot lists them with the other active filters. */}
+          {chartSelection && (
+            <div className="fld">
+              <label>{ar ? 'اختيار من الرسوم' : 'Chart selection'}</label>
+              <input type="text" readOnly value={chartSelection} title={chartSelection} />
+            </div>
+          )}
+        </div>
+
+        <div className="mt-2 text-[11px] text-slate-500" role="status">
+          {activeParts.length
+            ? `${ar ? 'مفلترة حسب' : 'Filtered by'} ${activeParts.join(' · ')} — ${ar ? 'اضغط على نفس العنصر في الرسم مرة أخرى للإلغاء.' : 'click the same chart item again to clear it.'}`
+            : ar
+              ? 'تلميح: اضغط على أي عمود أو جزء أو نقطة في الرسوم لفلترة كل المؤشرات والرسوم؛ واضغط مرة أخرى للإلغاء.'
+              : 'Tip: click any bar, slice or point to filter all KPIs, insights and charts; click it again to clear.'}
         </div>
       </div>
 
@@ -1523,10 +1761,16 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
               {/* Bars */}
               <div className="absolute inset-x-0 bottom-6 top-1 flex items-end justify-around px-8 z-10">
-                {monthData.map((m) => {
+                {monthChartData.map((m) => {
                   const barHeightPct = Math.min(100, Math.max(4, (m.count / monthScale.maxScale) * 100));
+                  const isSel = selectedMonth === m.key;
                   return (
-                    <div key={m.label} className="flex flex-col items-center group cursor-pointer">
+                    <div
+                      key={m.key || m.label}
+                      className={`flex flex-col items-center group ${m.key ? 'cursor-pointer' : ''}`}
+                      style={dimStyle(!!selectedMonth, isSel)}
+                      {...pickProps(!!m.key, () => toggleMonth(m), isSel, clickHint)}
+                    >
                       <span className="text-[11px] font-bold text-slate-700 mb-1.5 transition-transform group-hover:scale-110">
                         {m.count}
                       </span>
@@ -1557,7 +1801,12 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
           <div className="space-y-2">
             {lineData.map((l) => (
-              <div key={l.name} className="flex items-center gap-2 text-xs">
+              <div
+                key={l.name}
+                className={`flex items-center gap-2 text-xs ${canPick(l.name) ? 'cursor-pointer' : ''}`}
+                style={dimStyle(!!fLine, fLine === l.name)}
+                {...pickProps(canPick(l.name), () => toggleValue(setFLine, fLine, l.name), fLine === l.name, clickHint)}
+              >
                 <span className="w-20 font-semibold text-slate-600 truncate">{l.name}</span>
                 <div className="flex-1 h-3 rounded-sm bg-slate-100 overflow-hidden">
                   <div
@@ -1625,17 +1874,46 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
                   </defs>
                   <path d={areaD} fill="url(#waveCyanGrad)" />
                   <path d={pathD} fill="none" stroke="#0e7c86" strokeWidth="2.5" />
-                  {dailyPoints.map((pt, i) => (
-                    <circle key={i} cx={pt.x} cy={pt.y} r="3.5" fill="#0e7c86" stroke="#fff" strokeWidth="1.5" />
-                  ))}
+                  {dailyPoints.map((pt) => {
+                    const isSel = selectedDay === pt.fullKey;
+                    return (
+                      <g
+                        key={pt.fullKey}
+                        className="cursor-pointer"
+                        {...pickProps(true, () => toggleDay(pt.fullKey), isSel, `${pt.fullKey} · ${pt.count} — ${clickHint}`)}
+                      >
+                        {/* wider transparent hit area around the point */}
+                        <circle cx={pt.x} cy={pt.y} r="10" fill="transparent" />
+                        <circle
+                          cx={pt.x}
+                          cy={pt.y}
+                          r={isSel ? 6 : 3.5}
+                          fill="#0e7c86"
+                          fillOpacity={selectedDay && !isSel ? 0.3 : 1}
+                          stroke={isSel ? '#0b4f7a' : '#fff'}
+                          strokeWidth={isSel ? 2 : 1.5}
+                        />
+                      </g>
+                    );
+                  })}
                 </svg>
               </div>
 
-              {/* Dates row below baseline */}
+              {/* Dates row below baseline (also clickable) */}
               <div className="absolute -bottom-5 inset-x-0 flex justify-between text-[10px] font-medium text-slate-400 px-2">
-                {dailyPoints.map((pt) => (
-                  <span key={pt.day}>{pt.day}</span>
-                ))}
+                {dailyPoints.map((pt) => {
+                  const isSel = selectedDay === pt.fullKey;
+                  return (
+                    <span
+                      key={pt.fullKey}
+                      className={`cursor-pointer ${isSel ? 'font-bold text-slate-700' : ''}`}
+                      style={dimStyle(!!selectedDay, isSel)}
+                      {...pickProps(true, () => toggleDay(pt.fullKey), isSel, clickHint)}
+                    >
+                      {pt.day}
+                    </span>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1656,7 +1934,12 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
           <div className="space-y-2.5">
             {clientData.map((c, i) => (
-              <div key={c.name} className="flex items-center gap-2 text-xs">
+              <div
+                key={c.name}
+                className={`flex items-center gap-2 text-xs ${canPick(c.name) ? 'cursor-pointer' : ''}`}
+                style={dimStyle(!!fClient, fClient === c.name)}
+                {...pickProps(canPick(c.name), () => toggleValue(setFClient, fClient, c.name), fClient === c.name, clickHint)}
+              >
                 <span className="w-28 font-semibold text-slate-700 truncate">{c.name}</span>
                 <div className="flex-1 h-3 rounded-sm bg-slate-100 overflow-hidden">
                   <div
@@ -1685,7 +1968,12 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
           <div className="space-y-2.5">
             {truckerData.map((t, i) => (
-              <div key={t.name} className="flex items-center gap-2 text-xs">
+              <div
+                key={t.name}
+                className={`flex items-center gap-2 text-xs ${canPick(t.name) ? 'cursor-pointer' : ''}`}
+                style={dimStyle(!!fTrucker, fTrucker === t.name)}
+                {...pickProps(canPick(t.name), () => toggleValue(setFTrucker, fTrucker, t.name), fTrucker === t.name, clickHint)}
+              >
                 <span className="w-28 font-semibold text-slate-700 truncate">{t.name}</span>
                 <div className="flex-1 h-3 rounded-sm bg-slate-100 overflow-hidden">
                   <div
@@ -1719,7 +2007,12 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
             <div className="h-36 flex items-end gap-6 border-b border-slate-200 pb-2 px-4">
               {riskByClientData.map((item) => (
-                <div key={item.name} className="flex-1 flex flex-col items-center gap-1.5">
+                <div
+                  key={item.name}
+                  className={`flex-1 flex flex-col items-center gap-1.5 ${canPick(item.name) ? 'cursor-pointer' : ''}`}
+                  style={dimStyle(!!fClient, fClient === item.name)}
+                  {...pickProps(canPick(item.name), () => toggleValue(setFClient, fClient, item.name), fClient === item.name, `${item.name} — ${clickHint}`)}
+                >
                   <span className="text-[10px] font-bold text-slate-600">{item.pct}%</span>
                   <div
                     className="w-5 rounded-t-sm"
@@ -1742,8 +2035,13 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
             </p>
 
             <div className="h-36 flex items-end gap-8 border-b border-slate-200 pb-2 px-6">
-              {freeUsageData.map((item) => (
-                <div key={item.label} className="flex-1 flex flex-col items-center gap-1.5">
+              {freeUsageData.map((item, i) => (
+                <div
+                  key={item.label}
+                  className="flex-1 flex flex-col items-center gap-1.5 cursor-pointer"
+                  style={dimStyle(freeBucketSel !== null, freeBucketSel === i)}
+                  {...pickProps(true, () => toggleFreeBucket(i), freeBucketSel === i, clickHint)}
+                >
                   <span className="text-[10px] font-bold text-slate-600">{item.count}</span>
                   <div
                     className="w-10 rounded-t-sm"
@@ -1770,7 +2068,12 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
             <div className="space-y-2.5">
               {loadingSitesData.map((s) => (
-                <div key={s.name} className="flex items-center gap-2 text-xs">
+                <div
+                  key={s.name}
+                  className={`flex items-center gap-2 text-xs ${canPick(s.name) ? 'cursor-pointer' : ''}`}
+                  style={dimStyle(!!fDest, fDest === s.name)}
+                  {...pickProps(canPick(s.name), () => toggleValue(setFDest, fDest, s.name), fDest === s.name, clickHint)}
+                >
                   <span className="w-32 font-semibold text-slate-600 truncate">{s.name}</span>
                   <div className="flex-1 h-3 rounded-sm bg-slate-100 overflow-hidden">
                     <div
@@ -1828,7 +2131,12 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
             <div className="space-y-2">
               {siteData.map((s) => (
-                <div key={s.name} className="flex items-center gap-2 text-xs">
+                <div
+                  key={s.name}
+                  className={`flex items-center gap-2 text-xs ${canPick(s.name) ? 'cursor-pointer' : ''}`}
+                  style={dimStyle(!!fDest, fDest === s.name)}
+                  {...pickProps(canPick(s.name), () => toggleValue(setFDest, fDest, s.name), fDest === s.name, clickHint)}
+                >
                   <span className="w-32 font-semibold text-slate-600 truncate">{s.name}</span>
                   <div className="flex-1 h-3 rounded-sm bg-slate-100 overflow-hidden">
                     <div
@@ -1854,7 +2162,12 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
             <div className="h-44 flex items-end justify-center gap-12 border-b border-slate-200 pb-2 px-4">
               {portData.map((p) => (
-                <div key={p.name} className="flex flex-col items-center gap-2">
+                <div
+                  key={p.name}
+                  className={`flex flex-col items-center gap-2 ${canPick(p.name) ? 'cursor-pointer' : ''}`}
+                  style={dimStyle(!!fPort, fPort === p.name)}
+                  {...pickProps(canPick(p.name), () => toggleValue(setFPort, fPort, p.name), fPort === p.name, clickHint)}
+                >
                   <span className="text-xs font-bold text-slate-700">{p.count}</span>
                   <div
                     className="w-14 rounded-t-sm bg-slate-600"
@@ -1881,7 +2194,12 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
             <div className="h-40 flex items-end justify-between border-b border-slate-200 pb-2 px-4 gap-2">
               {portData.map((p) => (
-                <div key={p.name} className="flex flex-col items-center gap-2 flex-1">
+                <div
+                  key={p.name}
+                  className={`flex flex-col items-center gap-2 flex-1 ${canPick(p.name) ? 'cursor-pointer' : ''}`}
+                  style={dimStyle(!!fPort, fPort === p.name)}
+                  {...pickProps(canPick(p.name), () => toggleValue(setFPort, fPort, p.name), fPort === p.name, `${p.name} — ${clickHint}`)}
+                >
                   <span className="text-xs font-bold text-slate-700">{p.count}</span>
                   <div
                     className="w-10 rounded-t-sm bg-slate-600"
@@ -1906,20 +2224,38 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
             <div className="flex flex-col items-center justify-center pt-2">
               <div className="relative h-28 w-28 flex items-center justify-center">
                 <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
-                  <circle cx="18" cy="18" r="14" fill="none" stroke="#1f8f63" strokeWidth="5" pathLength="100" strokeDasharray={`${exportStatusData[0]?.pct || 0} 100`} />
-                  <circle cx="18" cy="18" r="14" fill="none" stroke="#0b4f7a" strokeWidth="5" pathLength="100" strokeDasharray={`${exportStatusData[1]?.pct || 0} 100`} strokeDashoffset={`-${exportStatusData[0]?.pct || 0}`} />
+                  <circle
+                    cx="18" cy="18" r="14" fill="none" stroke="#1f8f63" strokeWidth="5" pathLength="100" strokeDasharray={`${exportStatusData[0]?.pct || 0} 100`}
+                    strokeOpacity={deliverySel && deliverySel !== 'Delivered' ? 0.3 : 1}
+                    className="cursor-pointer"
+                    {...pickProps(true, () => toggleDelivery('Delivered'), deliverySel === 'Delivered', clickHint)}
+                  />
+                  <circle
+                    cx="18" cy="18" r="14" fill="none" stroke="#0b4f7a" strokeWidth="5" pathLength="100" strokeDasharray={`${exportStatusData[1]?.pct || 0} 100`} strokeDashoffset={`-${exportStatusData[0]?.pct || 0}`}
+                    strokeOpacity={deliverySel && deliverySel !== 'Open' ? 0.3 : 1}
+                    className="cursor-pointer"
+                    {...pickProps(true, () => toggleDelivery('Open'), deliverySel === 'Open', clickHint)}
+                  />
                 </svg>
-                <div className="absolute flex flex-col items-center justify-center text-center">
-                  <span className="text-sm font-black text-slate-800">{metrics.totalTrips}</span>
+                <div className="absolute flex flex-col items-center justify-center text-center pointer-events-none">
+                  <span className="text-sm font-black text-slate-800">{exportStatusTrips}</span>
                   <span className="text-[9px] text-slate-400">{lang === 'ar' ? 'الإجمالي' : 'Total'}</span>
                 </div>
               </div>
 
               <div className="flex items-center gap-6 mt-4 text-xs font-semibold">
-                <span className="flex items-center gap-1.5 text-emerald-700">
+                <span
+                  className="flex items-center gap-1.5 text-emerald-700 cursor-pointer"
+                  style={dimStyle(!!deliverySel, deliverySel === 'Delivered')}
+                  {...pickProps(true, () => toggleDelivery('Delivered'), deliverySel === 'Delivered', clickHint)}
+                >
                   <i className="h-2.5 w-2.5 rounded-full bg-emerald-600"></i> {lang === 'ar' ? 'تم التسليم' : 'Delivered'} ({exportStatusData[0]?.pct || 0}%)
                 </span>
-                <span className="flex items-center gap-1.5 text-sky-800">
+                <span
+                  className="flex items-center gap-1.5 text-sky-800 cursor-pointer"
+                  style={dimStyle(!!deliverySel, deliverySel === 'Open')}
+                  {...pickProps(true, () => toggleDelivery('Open'), deliverySel === 'Open', clickHint)}
+                >
                   <i className="h-2.5 w-2.5 rounded-full bg-[#0b4f7a]"></i> {lang === 'ar' ? 'مفتوحة / قيد النقل' : 'Open / In transit'} ({exportStatusData[1]?.pct || 0}%)
                 </span>
               </div>
@@ -2005,7 +2341,12 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
         <div className={`h-36 flex items-end border-b border-slate-200 pb-2 px-6 gap-6 ${delayTruckerData.length <= 4 ? 'justify-center gap-16' : 'justify-between'}`}>
           {delayTruckerData.map((d) => (
-            <div key={d.name} className="flex flex-col items-center gap-1.5 min-w-[70px]">
+            <div
+              key={d.name}
+              className={`flex flex-col items-center gap-1.5 min-w-[70px] ${canPick(d.name) ? 'cursor-pointer' : ''}`}
+              style={dimStyle(!!fTrucker, fTrucker === d.name)}
+              {...pickProps(canPick(d.name), () => toggleValue(setFTrucker, fTrucker, d.name), fTrucker === d.name, clickHint)}
+            >
               <span className="text-[11px] font-bold text-slate-700">{d.pct}%</span>
               <div
                 className="w-10 rounded-t-sm transition-all duration-300"
@@ -2034,21 +2375,55 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
           <div className="flex flex-col items-center justify-center pt-2">
             <div className="relative h-32 w-32 flex items-center justify-center">
+              {/* Drawn from viewExcept('size'); a click puts that family's recorded size value in the Container filter. */}
               <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
-                <circle cx="18" cy="18" r="14" fill="none" stroke="#0b4f7a" strokeWidth="5" pathLength="100" strokeDasharray={`${metrics.pct40} 100`} />
-                <circle cx="18" cy="18" r="14" fill="none" stroke="#22b8cf" strokeWidth="5" pathLength="100" strokeDasharray={`${metrics.pct20} 100`} strokeDashoffset={`-${metrics.pct40}`} />
-                <circle cx="18" cy="18" r="14" fill="none" stroke="#8fd9e6" strokeWidth="5" pathLength="100" strokeDasharray={`${Math.max(0, 100 - metrics.pct40 - metrics.pct20)} 100`} strokeDashoffset={`-${metrics.pct40 + metrics.pct20}`} />
+                <circle
+                  cx="18" cy="18" r="14" fill="none" stroke="#0b4f7a" strokeWidth="5" pathLength="100" strokeDasharray={`${sizeMix.pct40} 100`}
+                  strokeOpacity={sizeSel && sizeSel !== '40' ? 0.3 : 1}
+                  className={sizeMix.has[40] ? 'cursor-pointer' : ''}
+                  {...pickProps(!!sizeMix.has[40], () => toggleSizeFamily('40'), sizeSel === '40', clickHint)}
+                />
+                <circle
+                  cx="18" cy="18" r="14" fill="none" stroke="#22b8cf" strokeWidth="5" pathLength="100" strokeDasharray={`${sizeMix.pct20} 100`} strokeDashoffset={`-${sizeMix.pct40}`}
+                  strokeOpacity={sizeSel && sizeSel !== '20' ? 0.3 : 1}
+                  className={sizeMix.has[20] ? 'cursor-pointer' : ''}
+                  {...pickProps(!!sizeMix.has[20], () => toggleSizeFamily('20'), sizeSel === '20', clickHint)}
+                />
+                <circle
+                  cx="18" cy="18" r="14" fill="none" stroke="#8fd9e6" strokeWidth="5" pathLength="100" strokeDasharray={`${sizeMix.pctLcl} 100`} strokeDashoffset={`-${sizeMix.pct40 + sizeMix.pct20}`}
+                  strokeOpacity={sizeSel && sizeSel !== 'lcl' ? 0.3 : 1}
+                  className={sizeMix.has.lcl ? 'cursor-pointer' : ''}
+                  {...pickProps(!!sizeMix.has.lcl, () => toggleSizeFamily('lcl'), sizeSel === 'lcl', clickHint)}
+                />
               </svg>
-              <div className="absolute flex flex-col items-center justify-center text-center">
-                <span className="text-sm font-black text-slate-800">{metrics.totalTrips}</span>
+              <div className="absolute flex flex-col items-center justify-center text-center pointer-events-none">
+                <span className="text-sm font-black text-slate-800">{sizeMix.trips}</span>
                 <span className="text-[9px] text-slate-400">{lang === 'ar' ? 'الإجمالي' : 'Total'}</span>
               </div>
             </div>
 
             <div className="flex items-center gap-4 mt-4 text-xs font-semibold text-slate-600">
-              <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#0b4f7a]"></i> 40' ({metrics.pct40}%)</span>
-              <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#22b8cf]"></i> 20' ({metrics.pct20}%)</span>
-              <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#8fd9e6]"></i> {lang === 'ar' ? 'بضائع مجزأة (LCL)' : 'LCL'} ({Math.max(0, 100 - metrics.pct40 - metrics.pct20)}%)</span>
+              <span
+                className={`flex items-center gap-1 ${sizeMix.has[40] ? 'cursor-pointer' : ''}`}
+                style={dimStyle(!!sizeSel, sizeSel === '40')}
+                {...pickProps(!!sizeMix.has[40], () => toggleSizeFamily('40'), sizeSel === '40', clickHint)}
+              >
+                <i className="h-2.5 w-2.5 rounded-full bg-[#0b4f7a]"></i> 40' ({sizeMix.pct40}%)
+              </span>
+              <span
+                className={`flex items-center gap-1 ${sizeMix.has[20] ? 'cursor-pointer' : ''}`}
+                style={dimStyle(!!sizeSel, sizeSel === '20')}
+                {...pickProps(!!sizeMix.has[20], () => toggleSizeFamily('20'), sizeSel === '20', clickHint)}
+              >
+                <i className="h-2.5 w-2.5 rounded-full bg-[#22b8cf]"></i> 20' ({sizeMix.pct20}%)
+              </span>
+              <span
+                className={`flex items-center gap-1 ${sizeMix.has.lcl ? 'cursor-pointer' : ''}`}
+                style={dimStyle(!!sizeSel, sizeSel === 'lcl')}
+                {...pickProps(!!sizeMix.has.lcl, () => toggleSizeFamily('lcl'), sizeSel === 'lcl', clickHint)}
+              >
+                <i className="h-2.5 w-2.5 rounded-full bg-[#8fd9e6]"></i> {lang === 'ar' ? 'بضائع مجزأة (LCL)' : 'LCL'} ({sizeMix.pctLcl}%)
+              </span>
             </div>
           </div>
         </div>
@@ -2065,7 +2440,12 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
           <div className="h-40 flex items-end justify-center gap-14 border-b border-slate-200 pb-2 px-8">
             {staffData.map((st) => (
-              <div key={st.name} className="flex flex-col items-center gap-2">
+              <div
+                key={st.name}
+                className={`flex flex-col items-center gap-2 ${canPick(st.name) ? 'cursor-pointer' : ''}`}
+                style={dimStyle(!!fOper, fOper === st.name)}
+                {...pickProps(canPick(st.name), () => toggleValue(setFOper, fOper, st.name), fOper === st.name, clickHint)}
+              >
                 <span className="text-xs font-bold text-slate-700">{st.count}</span>
                 <div
                   className="w-12 rounded-t-sm bg-[#0b4f7a]"
@@ -2090,7 +2470,12 @@ export default function AnalyticsTab({ data = [], lang = 'en', direction = 'Impo
 
         <div className={`h-36 flex items-end border-b border-slate-200 pb-2 px-8 gap-6 ${truckerCoverageData.length <= 4 ? 'justify-center gap-20' : 'justify-between'}`}>
           {truckerCoverageData.map((tc) => (
-            <div key={tc.name} className="flex flex-col items-center gap-2 min-w-[80px]">
+            <div
+              key={tc.name}
+              className={`flex flex-col items-center gap-2 min-w-[80px] ${canPick(tc.name) ? 'cursor-pointer' : ''}`}
+              style={dimStyle(!!fTrucker, fTrucker === tc.name)}
+              {...pickProps(canPick(tc.name), () => toggleValue(setFTrucker, fTrucker, tc.name), fTrucker === tc.name, clickHint)}
+            >
               <span className="text-xs font-bold text-slate-700">{tc.count}</span>
               <div
                 className="w-10 rounded-t-sm bg-[#0e7c86]"

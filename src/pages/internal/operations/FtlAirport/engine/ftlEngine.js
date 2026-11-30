@@ -2253,15 +2253,36 @@ export function createFtlEngine(root, options = {}) {
   let tripSearchTimer;
   const DELIVERED_SEARCH = { Import: [], Export: [] };
   const DELIVERED_SORT = { Import: { key: '__ref', dir: 'desc' }, Export: { key: '__ref', dir: 'desc' } };
-  function renderRuleSearch(box, dir, list, onChange, rerender) {
+  // Active rules (LIVE): lookup columns get a dropdown of values that exist on active operations of this direction
+  // (GET /api/v1/ftl/filter-options, onlyActive), instead of free text. Cached per direction for one minute; no cascading.
+  const RULE_FACETS = { client: 'clients', trucker: 'transporters', line: 'terminals', oper: 'users', dest: 'destinations', aod: 'aods', customs: 'customsAreas' };
+  const RULE_FIXED = { clrType: ['Bosla', 'Cert'], loadStatus: ['Full', 'Partial'] };
+  const RULE_FACET_CACHE = { Import: null, Export: null };
+  function loadRuleFacets(dir, rerender) {
+    const c = RULE_FACET_CACHE[dir];
+    if (!LIVE || typeof ILS.api?.getFilterOptions !== 'function' || (c && (c.loading || Date.now() - c.at < 60000))) return;
+    RULE_FACET_CACHE[dir] = { ...(c || {}), loading: true, at: c?.at || 0 };
+    ILS.api.getFilterOptions({ operationType: dir, onlyActive: true })
+      .then(o => { RULE_FACET_CACHE[dir] = { options: o || {}, at: Date.now(), loading: false }; if (!destroyed && EDIR === dir) rerender(); })
+      .catch(() => { RULE_FACET_CACHE[dir] = { ...(RULE_FACET_CACHE[dir] || {}), loading: false, at: Date.now() }; });
+  }
+  function ruleFacetValues(dir, key) {
+    if (RULE_FIXED[key]) return RULE_FIXED[key];
+    const list = RULE_FACET_CACHE[dir]?.options?.[RULE_FACETS[key]];
+    return Array.isArray(list) ? list : null;
+  }
+  function renderRuleSearch(box, dir, list, onChange, rerender, faceted = false) {
     if (!box) return;
     if (!list.length) list.push({ k: '__all', v: '', join: 'AND' });
     const keys = tripSearchKeys(dir);
+    if (faceted && LIVE) loadRuleFacets(dir, rerender);
     box.innerHTML = list.map((r, i) => {
       const selected = keys.find(c => c.k === r.k) || keys[0]; const type = selected.t;
+      const facet = faceted && LIVE && (RULE_FACETS[selected.k] || RULE_FIXED[selected.k]) ? (ruleFacetValues(dir, selected.k) || []) : null;
+      const facetHtml = facet ? `<span class="tripvalue-wrap"><select class="tripvalue" aria-label="${AR() ? 'القيمة' : 'Value'}"><option value="">${AR() ? '— الكل —' : '— any —'}</option>${facet.map(v => `<option value="${esc(v)}"${String(r.v ?? '') === String(v) ? ' selected' : ''}>${esc(v)}</option>`).join('')}${r.v && !facet.some(v => String(v) === String(r.v)) ? `<option value="${esc(r.v)}" selected>${esc(r.v)}</option>` : ''}</select></span>` : '';
       return `<div class="triprule" data-ix="${i}">${i ? `<select class="tripjoin" aria-label="${AR() ? 'ربط الشرط' : 'Join rule'}"><option${r.join === 'AND' ? ' selected' : ''}>AND</option><option${r.join === 'OR' ? ' selected' : ''}>OR</option><option${r.join === 'NOT' ? ' selected' : ''}>NOT</option></select>` : ''}
         <select class="tripkey" aria-label="${AR() ? 'العمود' : 'Column'}">${keys.map(c => `<option value="${esc(c.k)}"${c.k === selected.k ? ' selected' : ''}>${esc(c.h)}</option>`).join('')}</select><span class="triptype">${tripTypeLabel(type)}</span>
-        ${type === 'date' || type === 'datetime' ? `<span class="datetime-control"><input class="tripvalue" type="text" value="${esc(r.v || '')}" placeholder="${type === 'date' ? (AR() ? 'مثال: 1/11 أو 24-09-2026' : 'DD-MMM-YYYY (e.g. 1/11)') : (AR() ? '24-09-2026 14:50' : 'DD-MMM-YYYY HH:mm')}" aria-label="${AR() ? 'القيمة' : 'Value'}"><button type="button" class="pickdate" onclick="__FTL__.openNativeDate(this)" title="${AR() ? 'اختيار من التقويم' : 'Choose from calendar'}">${CAL_ICON_SVG}</button><input class="native-date sr-only" type="date" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;pointer-events:none;width:0;height:0;"></span>` :
+        ${facet ? facetHtml : type === 'date' || type === 'datetime' ? `<span class="datetime-control"><input class="tripvalue" type="text" value="${esc(r.v || '')}" placeholder="${type === 'date' ? (AR() ? 'مثال: 1/11 أو 24-09-2026' : 'DD-MMM-YYYY (e.g. 1/11)') : (AR() ? '24-09-2026 14:50' : 'DD-MMM-YYYY HH:mm')}" aria-label="${AR() ? 'القيمة' : 'Value'}"><button type="button" class="pickdate" onclick="__FTL__.openNativeDate(this)" title="${AR() ? 'اختيار من التقويم' : 'Choose from calendar'}">${CAL_ICON_SVG}</button><input class="native-date sr-only" type="date" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;pointer-events:none;width:0;height:0;"></span>` :
           `<span class="${type === 'time' ? 'datetime-control' : 'tripvalue-wrap'}"><input class="tripvalue" type="text" value="${esc(r.v || '')}" ${type === 'time' || type === 'numericId' || type === 'number' ? 'inputmode="text"' : ''} placeholder="${type === 'time' ? (AR() ? 'مثال: 8 أو 2p أو 14:30' : 'e.g. 8 or 2p or 14:30') : type === 'text' || type === 'id' ? (AR() ? 'اكتب القيمة' : 'Type a value') : ''}" aria-label="${AR() ? 'القيمة' : 'Value'}">${type === 'time' ? `<button type="button" class="pickdate picktime" onclick="__FTL__.openTimePicker(this)" title="${AR() ? 'اختيار الوقت' : 'Choose time'}">${CLK_ICON_SVG}</button><input class="native-time sr-only" type="time" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;pointer-events:none;width:0;height:0;">` : ''}</span>`}
         ${i ? `<button type="button" class="tripremove" title="${AR() ? 'حذف الشرط' : 'Remove rule'}">×</button>` : ''}</div>`;
     }).join('') +
@@ -2286,7 +2307,7 @@ export function createFtlEngine(root, options = {}) {
       if (isServerPagedEntry() && hasUnsavedActiveEdits()) return;
       TRIP_PAGE[dir] = 0;
       if (isServerPagedEntry()) loadEntryPage(dir); else renderEntry();
-    }, renderTripSearch);
+    }, renderTripSearch, true);
   }
   function renderDeliveredSearch() {
     const dir = EDIR;
@@ -2370,6 +2391,7 @@ export function createFtlEngine(root, options = {}) {
   let ROWMETA = { Import: {}, Export: {} };        // idx -> {ref, user, at, updates:[{day,at,user,text}]}
   let CURSOR = { r: -1, k: null };                 // keyboard cursor
   let EDITING = null;                          // {r,k} while a cell is in edit mode
+  let ACTIVE_SHIP_REF = null;                  // highlighted shipment ref across all its rows/details
   let OPSEQ = 1, SAVED_AT = null, DIRTY = false, WORKSPACE_VERSION = 0;
   let OP_USER = 'ILS · Transport', OP_USER_ID = null;
   const opRefFor = n => `OPS-${new Date().getFullYear()}-${String(n).padStart(4, '0')}`;
@@ -5612,7 +5634,7 @@ export function createFtlEngine(root, options = {}) {
     if (iCnt && LAST_COUNTS?.inactiveCount != null) iCnt.textContent = fmtN(LAST_COUNTS.inactiveCount);
     $('eHead').innerHTML = `<tr>${cols.map(c => {
       const hTxt = AR() ? (c.ar || c.h) : c.h;
-      return `<th style="--gc:${GROUPS[c.g].c};--w:${c.w}px" title="${esc(hTxt)}"><span title="${esc(hTxt)}">${esc(hTxt)}<small class="dtype">${tripTypeLabel(tripType(c))}</small></span>${isLocked(dir, c) ? '<i class="lk" title="' + E.lockedTip + '">🔒</i>' : ''}</th>`;
+      return `<th data-k="${c.k}" style="--gc:${GROUPS[c.g].c};--w:${c.w}px" title="${esc(hTxt)}"><span title="${esc(hTxt)}">${esc(hTxt)}<small class="dtype">${tripTypeLabel(tripType(c))}</small></span>${isLocked(dir, c) ? '<i class="lk" title="' + E.lockedTip + '">🔒</i>' : ''}</th>`;
     }).join('')}<th class="actions-head" style="--gc:#8fa3b4;--w:115px" title="${AR() ? 'الإجراءات' : 'Actions'}"><span title="${AR() ? 'الإجراءات' : 'Actions'}">${AR() ? 'الإجراءات' : 'Actions'}</span></th><th class="meta" style="--gc:#8fa3b4;--w:170px" title="${AR() ? 'العملية والمدخل' : 'Operation / entered'}"><span title="${AR() ? 'العملية والمدخل' : 'Operation / entered'}">${AR() ? 'العملية والمدخل' : 'Operation / entered'}</span></th><th class="select-head" style="--w:68px" title="${AR() ? 'تحديد' : 'Select'}"><span title="${AR() ? 'تحديد' : 'Select'}">${AR() ? 'تحديد' : 'Select'}</span></th></tr>`;
     const rows = ENTRY[dir];
     const serverPaged = isServerPagedEntry();
@@ -5691,9 +5713,10 @@ export function createFtlEngine(root, options = {}) {
       const rTrkNo = ship?.trkOf?.[ri];
       const rCleanPlate = (r.cntr || '').trim().toUpperCase();
       const rTrkKey = rCleanPlate || (rTrkNo !== undefined ? ('trk-' + rTrkNo) : '');
-      let tr = `<tr class="${ship && span > 1 ? (first ? 'ship-start' : last ? 'ship-end' : 'ship-mid') : ''}${ship && TRIP_SELECTED[dir].has(ship.ref) ? ' trip-selected' : ''}" data-r="${i}" data-truck-plate="${esc(rTrkKey)}">`;
+      const isShipActive = !!(ship?.ref && ACTIVE_SHIP_REF === ship.ref);
+      let tr = `<tr class="${ship && span > 1 ? (first ? 'ship-start' : last ? 'ship-end' : 'ship-mid') : 'ship-single'}${ship && TRIP_SELECTED[dir].has(ship.ref) ? ' trip-selected' : ''}${isShipActive ? ' ship-active' : ''}${isShipEditing ? ' ship-editing' : ''}" data-r="${i}" data-ship-ref="${esc(ship?.ref || '')}" data-truck-plate="${esc(rTrkKey)}">`;
 
-      cols.forEach(c => {
+      cols.forEach((c, colIdx) => {
         const sp = ship ? spanOf(ship, c, ri) : { start: 0, len: 1 };
         if (sp.start !== ri) return;                             /* covered by the rowspan of the group's first row */
         const merged = sp.len > 1;
@@ -5951,8 +5974,10 @@ export function createFtlEngine(root, options = {}) {
           ? `<button class="mg" title="${merged ? E.unmergeTip : E.mergeTip}" onclick="event.stopPropagation();__FTL__.toggleMerge('${ship.ref}','${c.k}')">${merged ? '⧉' : '⊞'}</button>` : '';
         const sepHandle = '';
         const isClickableActiveCell = Boolean(ship && !isShipEditing && !isShipDelivered && c.t !== 'upd' && c.k !== 'status');
+        const touchesShipEnd = ship ? (sp.start + sp.len >= span) : true;
+        const isFirstCol = colIdx === 0;
         const cellTipAttr = cellTip ? `title="${esc(cellTip)}"` : '';
-        tr += `<td ${merged ? `rowspan="${sp.len}"` : ''} class="c${cur ? ' cur' : ''}${locked ? ' locked' : ''}${dimmed ? ' dimmed' : ''}${merged ? ' merged' : ''}${isClickableActiveCell ? ' ftl-op-clickable' : ''}" data-r="${i}" data-k="${c.k}" data-truck-plate="${esc(rTrkKey)}" tabindex="${locked || dimmed ? -1 : 0}" style="--gc:${GROUPS[c.g].c};--w:${c.w}px" ${cellTipAttr}>
+        tr += `<td ${merged ? `rowspan="${sp.len}"` : ''} class="c${cur ? ' cur' : ''}${locked ? ' locked' : ''}${dimmed ? ' dimmed' : ''}${merged ? ' merged' : ''}${isFirstCol ? ' ship-start-edge' : ''}${touchesShipEnd ? ' ship-bottom-edge' : ''}${isClickableActiveCell ? ' ftl-op-clickable' : ''}" data-r="${i}" data-k="${c.k}" data-truck-plate="${esc(rTrkKey)}" tabindex="${locked || dimmed ? -1 : 0}" style="--gc:${GROUPS[c.g].c};--w:${c.w}px" ${cellTipAttr}>
                  ${sepHandle}<span class="cbox" ${cellTipAttr}>${inner}${mergeBtn}</span></td>`;
       });
       if (first) {
@@ -6058,7 +6083,7 @@ export function createFtlEngine(root, options = {}) {
         }
 
         const actionsTd = `
-          <td class="actions-td" rowspan="${span}" style="width:115px;vertical-align:middle;text-align:center;padding:4px">
+          <td class="actions-td ship-bottom-edge" rowspan="${span}" style="width:115px;vertical-align:middle;text-align:center;padding:4px">
             <div class="fcl-actions-cell" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:100%">
               ${opControls}
             </div>
@@ -6074,7 +6099,7 @@ export function createFtlEngine(root, options = {}) {
         `;
 
         const isMetaClickable = Boolean(!isEditingThis && !isDeliveredStatus);
-        tr += `${actionsTd}<td class="meta${isMetaClickable ? ' ftl-op-clickable' : ''}" rowspan="${span}" style="width:170px;vertical-align:middle;padding:4px" ${isMetaClickable ? `title="${esc(AR() ? 'انقر لعرض تفاصيل العملية وإضافة تحديث' : 'Click to view operation details & add update')}"` : ''}><span class="cbox" style="flex-direction:column;align-items:stretch;padding:0;min-width:160px;height:auto;border:none;background:transparent;box-shadow:none">${opCard}</span></td><td class="select-last" rowspan="${span}"><button type="button" class="ship-select" data-ref="${esc(ship.ref)}" aria-pressed="${TRIP_SELECTED[dir].has(ship.ref)}" aria-label="${AR() ? 'تحديد الشحنة ' : 'Select shipment '}${esc(ship.ref)}">${TRIP_SELECTED[dir].has(ship.ref) ? '✓' : '□'}</button></td>`;
+        tr += `${actionsTd}<td class="meta ship-bottom-edge${isMetaClickable ? ' ftl-op-clickable' : ''}" rowspan="${span}" style="width:170px;vertical-align:middle;padding:4px" ${isMetaClickable ? `title="${esc(AR() ? 'انقر لعرض تفاصيل العملية وإضافة تحديث' : 'Click to view operation details & add update')}"` : ''}><span class="cbox" style="flex-direction:column;align-items:stretch;padding:0;min-width:160px;height:auto;border:none;background:transparent;box-shadow:none">${opCard}</span></td><td class="select-last ship-bottom-edge" rowspan="${span}"><button type="button" class="ship-select" data-ref="${esc(ship.ref)}" aria-pressed="${TRIP_SELECTED[dir].has(ship.ref)}" aria-label="${AR() ? 'تحديد الشحنة ' : 'Select shipment '}${esc(ship.ref)}">${TRIP_SELECTED[dir].has(ship.ref) ? '✓' : '□'}</button></td>`;
       }
       tr += '</tr>'; html.push(tr);
       if (last) {
@@ -6087,6 +6112,7 @@ export function createFtlEngine(root, options = {}) {
       gridEl.scrollLeft = prevScrollLeft;
       gridEl.scrollTop = prevScrollTop;
     }
+    syncTopScrollbar();
     NAV_CELLS = [...$('eBody').querySelectorAll('td.c[tabindex="0"]')].map(td => ({ r: +td.dataset.r, k: td.dataset.k, el: td }));
     if (serverPaged) {
       $('tripSearchCount').textContent = TRIP_SEARCH[dir].some(r => r.v)
@@ -6173,8 +6199,40 @@ export function createFtlEngine(root, options = {}) {
   });
   __on(document, 'keydown', e => { if (e.key === 'Escape' && SEP_DRAG) { SEP_DRAG = null; sepLine.hidden = true; root.classList.remove('trksep-dragging'); } }, true);
   /* the table gets everything below the tool strips: its scroll height is measured, not guessed */
-  function fitEntryGrid() { const g = root.querySelector('#entryView .egrid'); if (!g || $('entryView').style.display === 'none') return; const top = g.getBoundingClientRect().top; g.style.maxHeight = Math.max(260, innerHeight - top - 14) + 'px'; }
+  function syncTopScrollbar() {
+    const topEl = $('eGridTopScroll');
+    const innerEl = $('eGridTopScrollInner');
+    const gridEl = root.querySelector('#entryView .egrid');
+    const tblEl = $('eTable');
+    if (!topEl || !innerEl || !gridEl || !tblEl) return;
+    const sw = Math.max(tblEl.scrollWidth || 0, gridEl.scrollWidth || 0);
+    const cw = gridEl.clientWidth || 0;
+    innerEl.style.width = sw + 'px';
+    topEl.style.display = sw > cw + 2 ? '' : 'none';
+    if (Math.abs(topEl.scrollLeft - gridEl.scrollLeft) > 1) {
+      topEl.scrollLeft = gridEl.scrollLeft;
+    }
+  }
+  function fitEntryGrid() { const g = root.querySelector('#entryView .egrid'); if (!g || $('entryView').style.display === 'none') return; const top = g.getBoundingClientRect().top; g.style.maxHeight = Math.max(260, innerHeight - top - 14) + 'px'; syncTopScrollbar(); }
   __on(window, 'resize', () => { clearTimeout(fitEntryGrid._t); fitEntryGrid._t = setTimeout(fitEntryGrid, 120); });
+  (() => {
+    const topEl = $('eGridTopScroll');
+    const gridEl = root.querySelector('#entryView .egrid');
+    if (!topEl || !gridEl) return;
+    let syncing = false;
+    __on(topEl, 'scroll', () => {
+      if (syncing) return;
+      syncing = true;
+      gridEl.scrollLeft = topEl.scrollLeft;
+      requestAnimationFrame(() => { syncing = false; });
+    });
+    __on(gridEl, 'scroll', () => {
+      if (syncing) return;
+      syncing = true;
+      topEl.scrollLeft = gridEl.scrollLeft;
+      requestAnimationFrame(() => { syncing = false; });
+    });
+  })();
   $('eBody').addEventListener('click', e => { const button = e.target.closest('.ship-select'); if (button) { e.stopPropagation(); toggleTripSelection(button.dataset.ref, true); } }, true);
   function editorHTML(c, v, i) {
     const E = t('entry');
@@ -6423,6 +6481,7 @@ export function createFtlEngine(root, options = {}) {
 
       OP_SNAPSHOTS[ref] = JSON.parse(JSON.stringify(ship.rows.map(idx => ({ ...ENTRY[dir][idx] }))));
       ACTIVE_EDIT_SHIPS.add(ref);
+      setActiveShipRef(ref);
 
       // Check draft: if applyDraft requested, apply it; otherwise alert user transparently
       if (applyDraft) {
@@ -6969,9 +7028,24 @@ export function createFtlEngine(root, options = {}) {
   }
   /* ---------- keyboard-first navigation ---------- */
   let NAV_CELLS = [];
+  function setActiveShipRef(ref) {
+    const next = ref ? String(ref) : null;
+    if (ACTIVE_SHIP_REF === next) return;
+    ACTIVE_SHIP_REF = next;
+    const body = $('eBody');
+    if (!body) return;
+    body.querySelectorAll('tr.ship-active').forEach(tr => tr.classList.remove('ship-active'));
+    if (next) {
+      body.querySelectorAll('tr[data-ship-ref]').forEach(tr => {
+        if (tr.dataset.shipRef === next) tr.classList.add('ship-active');
+      });
+    }
+  }
   function setCursor(r, k, scroll) {
     const old = root.querySelector('#eBody td.c.cur'); old?.classList.remove('cur');
     CURSOR = { r, k }; EDITING = null;
+    const ship = rowShip(EDIR, r);
+    if (ship?.ref) setActiveShipRef(ship.ref);
     const td = root.querySelector(`#eBody td[data-r="${r}"][data-k="${k}"]`);
     if (!td) { renderEntry(); return; }
     td.classList.add('cur'); td.focus({ preventScroll: true });
@@ -7069,6 +7143,24 @@ export function createFtlEngine(root, options = {}) {
   });
   $('eBody').addEventListener('mouseout', e => {
     if (e.target.closest('.updbtn')) TIP.style.display = 'none';
+  });
+  $('eBody').addEventListener('pointerdown', e => {
+    const tr = e.target.closest('tr[data-ship-ref]');
+    if (tr?.dataset.shipRef) setActiveShipRef(tr.dataset.shipRef);
+  });
+  __on(document, 'pointerdown', e => {
+    if (!ACTIVE_SHIP_REF) return;
+    if (e.target.closest('#eBody tr[data-ship-ref]')) return;
+    if (e.target.closest('#eGridTopScroll')) return;
+    if (e.target.closest('.date-popover, .time-popover')) return;
+    if (e.target.closest('.modal.open, .ftl-status-history-modal.open, .fixed.inset-0, [role="dialog"]')) return;
+    if (root.querySelector('.modal.open, .ftl-status-history-modal.open')) return;
+    const gridEl = root.querySelector('#entryView .egrid');
+    if (gridEl && e.target === gridEl) {
+      const rc = gridEl.getBoundingClientRect();
+      if ((e.clientY >= rc.top + gridEl.clientHeight) || (e.clientX >= rc.left + gridEl.clientWidth)) return;
+    }
+    setActiveShipRef(null);
   });
   $('eBody').addEventListener('click', e => {
     if (
@@ -9762,6 +9854,7 @@ export function createFtlEngine(root, options = {}) {
     const imp = [...HEAD_COLS('bl', false),
     { k: 'line', h: 'Import Terminal', ar: 'محطة الاستيراد', t: 'list', g: 'g4', w: 290, src: 'line' },
     { k: 'dest', h: 'Destination', ar: 'الوجهة', t: 'list', g: 'g4', w: 230, src: 'dest' },
+    { k: 'fullAddress', h: 'Full Address', ar: 'العنوان التفصيلي', t: 'text', g: 'g4', w: 260 },
     { k: 'aod', h: 'AOD', ar: 'مطار الوصول', t: 'list', g: 'g4', w: 140, src: 'aod' },
     { k: 'arrDate', h: 'Arrival Date', ar: 'تاريخ الوصول', t: 'date', g: 'g5', w: 145 },
     { k: 'arrTime', h: 'Arrival Time', ar: 'وقت الوصول', t: 'time', g: 'g5', w: 135 },
@@ -9769,6 +9862,7 @@ export function createFtlEngine(root, options = {}) {
     const exp = [...HEAD_COLS('booking', true),
     { k: 'line', h: 'Export Terminal', ar: 'محطة التصدير', t: 'list', g: 'g4', w: 290, src: 'line' },
     { k: 'dest', h: 'Destination', ar: 'الوجهة', t: 'list', g: 'g4', w: 230, src: 'dest' },
+    { k: 'fullAddress', h: 'Full Address', ar: 'العنوان التفصيلي', t: 'text', g: 'g4', w: 260 },
     { k: 'reqDate', h: 'Required Arrival Date', ar: 'تاريخ الوصول المطلوب', t: 'date', g: 'g5', w: 175 },
     { k: 'reqTime', h: 'Required Arrival Time', ar: 'وقت الوصول المطلوب', t: 'time', g: 'g5', w: 175 },
     ...TRUCK_COLS.map(c => ({ ...c }))];
@@ -9781,7 +9875,7 @@ export function createFtlEngine(root, options = {}) {
        row – one cell per row: Arrival Date / Arrival Time, Load Status, Loaded Pkgs */
     FIXED_MERGE.Import = new Set(['vol', 'movement', 'status']); FIXED_MERGE.Export = new Set(['vol', 'movement', 'status']);
     MERGE_LEVEL.trk = new Set(['trucker', 'truckType', 'cntr', 'driver', 'mob', 'gateIn', 'gateInT', 'gateOut', 'gateOutT', 'updates']);
-    MERGE_LEVEL.shp = new Set(['shipNo', 'clrType', 'client', 'bl', 'booking', 'hawb', 'cert', 'customs', 'packages', 'weight', 'commodity', 'cbm', 'line', 'dest', 'aod', 'reqDate', 'reqTime', 'invRcv', 'transInv', 'missDoc', 'missRcv']);
+    MERGE_LEVEL.shp = new Set(['shipNo', 'clrType', 'client', 'bl', 'booking', 'hawb', 'cert', 'customs', 'packages', 'weight', 'commodity', 'cbm', 'line', 'dest', 'fullAddress', 'aod', 'reqDate', 'reqTime', 'invRcv', 'transInv', 'missDoc', 'missRcv']);
     ['Import', 'Export'].forEach(d => COLS[d].forEach(c => { c.uniq = FIXED_MERGE[d].has(c.k); }));
     ['packages', 'weight', 'cbm', 'loadedPackages'].forEach(k => NUMERIC_KEYS.add(k));
 
@@ -9824,6 +9918,11 @@ export function createFtlEngine(root, options = {}) {
         if (!(dec ? /^\d+(?:\.\d+)?$/.test(v) : /^\d+$/.test(v)) || !Number.isFinite(n) || (c.k === 'opCount' && (n < 1 || n > 200))) return bad(dec ? 'Enter a positive number' : 'Enter a positive whole number', dec ? 'اكتب رقم موجب' : 'اكتب عدد صحيح موجب');
         if (n <= 0) return bad(dec ? 'Enter a number greater than zero' : 'Enter a whole number greater than zero', dec ? 'اكتب رقم أكبر من صفر' : 'اكتب عدد صحيح أكبر من صفر');
         if (c.k === 'vol' && n > 200) return bad('Number of Shipments: 1–200', 'عدد الشحنات من 1 إلى 200');
+      } else if (c.k === 'fullAddress') {
+        /* free text (Arabic/English letters, digits, spaces, address punctuation) — only collapse whitespace and cap the length */
+        const addr = v.replace(/\s+/g, ' ');
+        if (addr.length > 500) return bad('Full Address cannot exceed 500 characters', 'العنوان التفصيلي لا يمكن أن يتجاوز 500 حرف');
+        return { ok: true, value: addr };
       } else if (c.k === 'customs') {
         if (!/^[\p{L}\d ()/_.,&-]+$/u.test(v)) return bad('Use letters, digits and spaces', 'استخدم حروف وأرقام ومسافات');
       } else if (c.k === 'cert') {

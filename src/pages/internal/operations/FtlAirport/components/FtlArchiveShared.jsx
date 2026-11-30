@@ -736,6 +736,17 @@ export function FtlFullDetailsDrawer({ op, onClose, isDelivered = true, lang = '
   const terminal = fields.line || '—';
   const dest = fields.dest || '—';
   const fullAddress = fields.fullAddress || '—';
+  // Per-shipment full address: each shipment span's first trip carries that shipment's fields.
+  const shpSpans = Array.isArray(op.shpSpans) ? op.shpSpans : [];
+  const shipmentAddresses = shpSpans.length > 1
+    ? shpSpans.map((span, sIdx) => {
+      const start = Array.isArray(span) && span.length ? span[0] : 0;
+      const tr = trips.find((t) => t?.ordinal === start) || trips[start] || {};
+      const f = tr.fields || {};
+      return { key: sIdx, shipNo: f.shipNo || `#${sIdx + 1}`, address: (f.fullAddress || '').trim() };
+    })
+    : [];
+  const showPerShipmentAddress = shipmentAddresses.some((s) => s.address);
   const aod = fields.aod || '—';
   const clrType = fields.clrType || '—';
 
@@ -892,7 +903,18 @@ export function FtlFullDetailsDrawer({ op, onClose, isDelivered = true, lang = '
               </div>
               <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 col-span-2 sm:col-span-3">
                 <span className="text-slate-400 block text-[10px]">{lang === 'ar' ? 'العنوان التفصيلي' : 'Full Address'}</span>
-                <span className="font-semibold text-slate-800 break-words">{fullAddress}</span>
+                {showPerShipmentAddress ? (
+                  <ul className="space-y-1 mt-0.5">
+                    {shipmentAddresses.map((s) => (
+                      <li key={s.key} className="flex gap-2">
+                        <span className="font-mono text-[11px] text-slate-500 shrink-0">{s.shipNo}:</span>
+                        <span className="font-semibold text-slate-800 break-words">{s.address || '—'}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <span className="font-semibold text-slate-800 break-words">{fullAddress}</span>
+                )}
               </div>
             </div>
           </div>

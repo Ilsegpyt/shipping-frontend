@@ -186,6 +186,17 @@ export function createLiveApi({
       return null;
     },
 
+    // Values that exist on FTL operations of one tab (no cascading): { clients, transporters, terminals, users, destinations, aods, customsAreas }
+    async getFilterOptions(params = {}, config = {}) {
+      const query = new URLSearchParams();
+      if (params.operationType) query.append('operationType', params.operationType);
+      if (params.status) query.append('status', params.status);
+      if (params.onlyActive != null) query.append('onlyActive', params.onlyActive);
+      if (params.isDeleted != null) query.append('isDeleted', params.isDeleted);
+      const res = await api.get(`/api/v1/ftl/filter-options?${query.toString()}`, config);
+      return res.data;
+    },
+
     async getPagedOperations(params = {}, config = {}) {
       const query = new URLSearchParams();
       if (params.page != null) query.append('page', params.page);

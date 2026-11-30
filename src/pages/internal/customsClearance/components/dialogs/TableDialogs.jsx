@@ -1,6 +1,6 @@
 import { useState } from "react";
 import C from "../../lib/core.js";
-import { useApp } from "../../AppState.jsx";
+import { useApp } from "../../appContext.js";
 import { Dialog } from "../Modal.jsx";
 
 /** Simple yes / cancel confirmation. */

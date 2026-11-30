@@ -3,6 +3,12 @@ import { useAuth } from "../auth/AuthContext";
 import LoadingScreen from "../components/common/LoadingScreen";
 import WebsiteLayout from "../layouts/WebsiteLayout";
 import ProtectedRoute from "../auth/ProtectedRoute";
+import { getPortalHome } from "../auth/portalHome";
+import {
+  CUSTOMS_PERMISSIONS,
+  canViewCustomsDashboard,
+  canViewCustomsFinance,
+} from "../services/customsClearanceService";
 
 import InternalLayout from "../layouts/InternalLayout";
 import CustomerLayout from "../layouts/CustomerLayout";
@@ -110,7 +116,7 @@ function PortalGuard({ allowedTokenType, children }) {
   }
 
   if (tokenType === "internal") {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={getPortalHome("internal", user)} replace />;
   }
 
   if (tokenType === "customer") {
@@ -294,29 +300,52 @@ export default function AppRoutes() {
           </Route>
           <Route
             path="/customs-clearance/dashboard"
-            element={<ProtectedRoute requiredPermission="customsclearance.shipments.view" />}
+            element={
+              <ProtectedRoute
+                requiredPermission={CUSTOMS_PERMISSIONS.view}
+                customCheck={canViewCustomsDashboard}
+              />
+            }
           >
             <Route index element={<CustomsClearanceWorkspace defaultView="dashboard" />} />
           </Route>
           <Route
             path="/customs-clearance/entry"
-            element={<ProtectedRoute requiredPermission="customsclearance.shipments.view" />}
+            element={<ProtectedRoute requiredPermission={CUSTOMS_PERMISSIONS.view} />}
           >
             <Route index element={<CustomsClearanceWorkspace defaultView="entry" />} />
           </Route>
           <Route
             path="/customs-clearance/finance"
-            element={<ProtectedRoute requiredPermission="customsclearance.shipments.view" />}
+            element={
+              <ProtectedRoute
+                requiredPermission={CUSTOMS_PERMISSIONS.financeView}
+                customCheck={canViewCustomsFinance}
+              />
+            }
           >
             <Route index element={<CustomsClearanceWorkspace defaultView="finance" />} />
           </Route>
           <Route
             path="/customs-clearance"
-            element={<ProtectedRoute requiredPermission="customsclearance.shipments.view" />}
+            element={<ProtectedRoute requiredPermission={CUSTOMS_PERMISSIONS.view} />}
           >
             <Route index element={<Navigate to="/customs-clearance/entry" replace />} />
           </Route>
-          <Route path="/operations-lookups" element={<OperationsLookups />} />
+          <Route
+            element={
+              <ProtectedRoute
+                customCheck={(user) => Boolean(
+                  user?.isSuperAdmin ||
+                  user?.role === "SuperAdmin" ||
+                  user?.roleName === "Super Admin" ||
+                  user?.permissions?.includes("operations.destinations.manage")
+                )}
+              />
+            }
+          >
+            <Route path="/operations-lookups" element={<OperationsLookups />} />
+          </Route>
           <Route path="/content" element={<Content />} />
           <Route path="/locations" element={<Locations />} />
           <Route path="/agent-opportunities" element={<AgentOpportunities />} />

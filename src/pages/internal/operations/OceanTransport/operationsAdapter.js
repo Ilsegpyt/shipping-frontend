@@ -159,6 +159,7 @@ export function mapBackendOperationsToFrontend(operations = []) {
         missDoc: cleanDocValue(cntr.missingDocs || cntr.MissingDocs || op.missingDocs || op.MissingDocs),
         missRcv: (cntr.missingDocsReceivedDate || cntr.MissingDocsReceivedDate) ? String(cntr.missingDocsReceivedDate || cntr.MissingDocsReceivedDate).slice(0, 10) : '',
         status: op.status || 'Open',
+        source: op.source || op.Source || 'Form',
         reopenReason: op.reopenReason || op.ReopenReason || '',
         reopenedAt: op.reopenedAtUtc ? String(op.reopenedAtUtc).slice(0, 10) : (op.ReopenedAtUtc ? String(op.ReopenedAtUtc).slice(0, 10) : ''),
         reopenedAtUtc: op.reopenedAtUtc || op.ReopenedAtUtc || null,

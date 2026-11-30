@@ -5,15 +5,12 @@ import { extractApiErrorMessage } from '../../../../utils/errorUtils';
 import {
   Ship,
   Upload,
-  FileSpreadsheet,
   ShieldCheck,
-  Globe,
   Layers,
   ArrowRightLeft,
   BarChart3,
   CheckCircle,
   LayoutDashboard,
-  FileEdit,
   ArrowDownCircle,
   ArrowUpCircle,
   X,
@@ -21,6 +18,7 @@ import {
   AlertCircle,
   Info,
 } from 'lucide-react';
+import DashboardActionButtons from '../../../../components/common/DashboardActionButtons';
 
 export const toGuidOrNull = (val) => {
   if (!val || typeof val !== 'string') return null;
@@ -57,6 +55,9 @@ import { mapBackendOperationsToFrontend, normalizeContainerType } from './operat
 import FclTab from './components/FclTab';
 import DataEntryTab from './components/DataEntryTab';
 import AnalyticsTab from './components/AnalyticsTab';
+import FclDashboardEmailModal from './components/FclDashboardEmailModal';
+import { FCL_DASHBOARD_CAPTURE_ID, collectFclDashboard } from './fclDashboardSnapshot';
+import { buildDashboardPdf, saveBlob } from '../../../../utils/dashboardExport';
 import UploadModal from './components/UploadModal';
 import DataQualityModal from './components/DataQualityModal';
 import EmailDraftModal from './components/EmailDraftModal';
@@ -386,6 +387,9 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
   const [exportExcelSelectedRefs, setExportExcelSelectedRefs] = useState([]);
   const [exportExcelActiveRows, setExportExcelActiveRows] = useState([]);
   const [toast, setToast] = useState(null);
+  // Dashboard PDF / Email (the dashboard has no Excel; Excel stays in Data Entry).
+  const [dashPdfBusy, setDashPdfBusy] = useState(false);
+  const [dashEmailOpen, setDashEmailOpen] = useState(false);
 
   // Sync with URL if user navigates
   useEffect(() => {
@@ -1840,43 +1844,31 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
             </div>
           </div>
 
-          {/* Action Controls & Mode Switcher */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => switchToView('entry')}
-              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800"
-            >
-              <FileEdit size={15} />
-              {lang === 'ar' ? 'شاشة الإدخال' : 'Data Entry Grid'}
-            </button>
-
-            {/* Export Excel */}
-            <button
-              type="button"
-              onClick={() => handleExportExcel(dashTab)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
-            >
-              <FileSpreadsheet size={15} className="text-emerald-600" />
-              {lang === 'ar' ? 'تصدير إكسيل' : 'Save as Excel'}
-            </button>
-
-            {/* Language Toggle */}
-            <button
-              type="button"
-              onClick={toggleLang}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 cursor-pointer"
-            >
-              <Globe size={15} />
-              {lang === 'ar' ? 'EN' : 'عربي'}
-            </button>
-          </div>
+          {/* Action Controls */}
+          <DashboardActionButtons
+            lang={lang}
+            disabled={isLoadingData}
+            savingPdf={dashPdfBusy}
+            onSavePdf={async () => {
+              setDashPdfBusy(true);
+              try {
+                const snapshot = await collectFclDashboard({ lang, dashTab });
+                saveBlob(await buildDashboardPdf(snapshot, { rtl: lang === 'ar' }), 'ILS_FCL_Dashboard.pdf');
+              } catch (e) {
+                showToast(e?.message || (lang === 'ar' ? 'تعذر إنشاء ملف PDF.' : 'Could not create the PDF.'), 'error');
+              } finally {
+                setDashPdfBusy(false);
+              }
+            }}
+            onEmail={() => setDashEmailOpen(true)}
+            onToggleLang={toggleLang}
+          />
         </div>
       )}
 
       {/* VIEW MODE 1: DASHBOARD */}
       {viewMode === 'dashboard' && (
-        <div className="space-y-6">
+        <div className="space-y-6" id={FCL_DASHBOARD_CAPTURE_ID}>
           {/* Dashboard Direction Tabs (Import / Export / FCL) - Exactly like the original */}
           <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
             <button
@@ -1930,6 +1922,22 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
             />
           )}
         </div>
+      )}
+
+      {viewMode === 'dashboard' && dashEmailOpen && (
+        <FclDashboardEmailModal
+          lang={lang}
+          dashTab={dashTab}
+          onClose={() => setDashEmailOpen(false)}
+          onDone={(how) =>
+            showToast(
+              how === 'compose'
+                ? lang === 'ar' ? 'تم فتح مسودة الإيميل.' : 'Email draft opened.'
+                : lang === 'ar' ? 'تم تنزيل مسودة الإيميل (ILS_FCL_Dashboard.eml).' : 'Email draft downloaded (ILS_FCL_Dashboard.eml).',
+              'success',
+            )
+          }
+        />
       )}
 
       {/* VIEW MODE 2: DATA ENTRY GRID */}

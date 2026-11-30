@@ -1,9 +1,13 @@
 import { useEffect } from "react";
 import { Download, FileSpreadsheet, X } from "lucide-react";
+import { useAuth } from "../../../../../auth/AuthContext";
+import { isRestrictedCustomsExecutive } from "../../../../../services/customsClearanceService";
 import { downloadCustomsExcel } from "../../lib/fclExportHelper.js";
-import { useApp } from "../../AppState.jsx";
+import { useApp } from "../../appContext.js";
 import { useCustomsPickerState } from "../../hooks/useCustomsPickerState.js";
 import { CustomsColumnsPicker, CustomsShipmentsPicker } from "./CustomsExportPickers.jsx";
+
+const MAX_EXECUTIVE_EXCEL_SHIPMENTS = 3;
 
 /** FCL-style Save as Excel modal for Customs Clearance (Open & Closed shipments). */
 export function ExcelExportDialog({
@@ -14,17 +18,31 @@ export function ExcelExportDialog({
   preSelectedIds,
   search = "",
   alert = "",
+  rulesJson = "",
+  sortBy = "",
+  sortDirection = "",
   onClose: propOnClose,
 }) {
+  const { user } = useAuth();
   const app = useApp();
   const { fmt, scopeKind, tables, selections, closeDialog, toast } = app;
   const { t, name } = fmt;
+  const maxShipments = isRestrictedCustomsExecutive(user) ? MAX_EXECUTIVE_EXCEL_SHIPMENTS : null;
 
   const activeKind = propReportType || scopeKind(scope);
   const activeStatus = propStatus || (scope === "closed" ? "Closed" : "Open");
   const rows = initialRows ?? tables[scope]?.items ?? [];
   const selectedList = preSelectedIds ?? [...(selections[scope] || [])];
   const handleClose = propOnClose || closeDialog;
+
+  const notifyLimit = (limit) =>
+    toast(
+      t(
+        `Maximum allowed export for your role is ${limit} shipments.`,
+        `عفواً، الحد الأقصى المسموح بتصديره لرتبتك هو ${limit} شحنات فقط.`,
+      ),
+      true,
+    );
 
   const picker = useCustomsPickerState({
     reportType: activeKind,
@@ -33,7 +51,12 @@ export function ExcelExportDialog({
     preSelectedIds: selectedList,
     search,
     alert,
+    rulesJson,
+    sortBy,
+    sortDirection,
     fmt,
+    maxShipments,
+    onLimitReached: notifyLimit,
   });
 
   useEffect(() => {
@@ -51,6 +74,10 @@ export function ExcelExportDialog({
     }
     if (picker.chosenShipments.length === 0) {
       toast(t("Please select at least one shipment.", "يرجى اختيار شحنة واحدة على الأقل."), true);
+      return;
+    }
+    if (maxShipments && picker.chosenShipments.length > maxShipments) {
+      notifyLimit(maxShipments);
       return;
     }
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Eye, History, Lock, Plus, RefreshCw, Search, Trash2, X, CheckCircle2, CalendarRange } from "lucide-react";
 import customsClearanceService from "../../../../services/customsClearanceService";
 import C from "../lib/core.js";
-import { apiError, useApp } from "../AppState.jsx";
+import { apiError, useApp } from "../appContext.js";
 
 // "" = all reports (the Inactive listing accepts an optional reportType).
 const REPORTS = ["", "OceanImport", "Domestic", "OceanExport"];
@@ -81,11 +81,16 @@ function pageList(page, pages) {
 
 /** Inactive (soft-deleted) shipments archive (FTL inactive-archive layout, Rose). Loads only while it is shown. */
 export default function InactiveArchiveView({ onBack }) {
-  const { fmt, lang, counts, refreshCounts, inactiveVersion } = useApp();
+  const { fmt, lang, counts, refreshCounts, inactiveVersion, allowedReportTypes } = useApp();
   const { t, fmtN, name, clientName, optionLabel } = fmt;
   const ar = lang === "ar";
 
-  const [reportType, setReportType] = useState("");
+  // Only the reports the user may open. "All" only when more than one is allowed (the API then limits the
+  // listing to those reports); a single-report user goes straight to that report.
+  const scoped = REPORTS.filter((k) => k && allowedReportTypes.includes(k));
+  const reports = scoped.length > 1 ? ["", ...scoped] : scoped;
+  const [reportType, setReportType] = useState(() => reports[0] ?? "");
+  const noReports = reports.length === 0;
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -122,10 +127,11 @@ export default function InactiveArchiveView({ onBack }) {
   }, []);
 
   const { inactiveBy: by, dateType, from: dateFrom, to: dateTo } = filters;
-  const requestKey = [inactiveVersion, reportType, page, pageSize, query, by, dateType, dateFrom, dateTo].join("|");
+  const requestKey = [allowedReportTypes.join(","), inactiveVersion, reportType, page, pageSize, query, by, dateType, dateFrom, dateTo].join("|");
 
   // One page per request; stale in-flight requests are aborted and their answers ignored.
   useEffect(() => {
+    if (noReports) return undefined;
     if (cacheVersion !== inactiveVersion) {
       pageCache.clear();
       cacheVersion = inactiveVersion;
@@ -145,17 +151,18 @@ export default function InactiveArchiveView({ onBack }) {
         setAnswer((a) => ({ ...a, key: requestKey, rk: reloadKey, error: apiError(err, "Could not load inactive shipments.") }));
       });
     return () => controller.abort();
-  }, [inactiveVersion, reportType, page, pageSize, query, by, dateType, dateFrom, dateTo, requestKey, reloadKey]);
+  }, [noReports, inactiveVersion, reportType, page, pageSize, query, by, dateType, dateFrom, dateTo, requestKey, reloadKey]);
 
   // "Inactive by" options: small distinct list, reloaded per report type.
   useEffect(() => {
+    if (noReports) return undefined;
     const controller = new AbortController();
     customsClearanceService
       .getInactiveBy(reportType, { signal: controller.signal })
       .then((list) => setNames(Array.isArray(list) ? list : []))
       .catch(() => {});
     return () => controller.abort();
-  }, [reportType, inactiveVersion]);
+  }, [noReports, reportType, inactiveVersion]);
 
   // Current answer, else the cached page shown while it revalidates, else the previous rows (dimmed).
   const cached = pageCache.get(requestKey);
@@ -243,7 +250,7 @@ export default function InactiveArchiveView({ onBack }) {
       <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/80 shadow-2xs" role="group" aria-label={t("Report type", "نوع التقرير")}>
-            {REPORTS.map((k) => (
+            {reports.map((k) => (
               <button
                 key={k || "all"}
                 type="button"

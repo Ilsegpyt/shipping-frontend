@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createFtlDashboardEngine } from '../engine/ftlDashboardEngine.js';
 import api from '../../../../../services/api';
+import DashboardActionButtons from '../../../../../components/common/DashboardActionButtons';
 import '../styles/ftl-dashboard.css';
 
 export default function FtlDashboardView({
@@ -15,6 +16,7 @@ export default function FtlDashboardView({
   const engineRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [savingPdf, setSavingPdf] = useState(false);
 
   const fetchRealData = useCallback(async () => {
     try {
@@ -108,8 +110,31 @@ export default function FtlDashboardView({
     }
   }, [theme]);
 
+  const handleSavePdf = async () => {
+    if (!engineRef.current?.savePdf || savingPdf) return;
+    setSavingPdf(true);
+    try {
+      await engineRef.current.savePdf();
+    } catch (err) {
+      setError(err?.message || (language === 'ar' ? 'تعذر إنشاء ملف PDF.' : 'Could not create the PDF.'));
+    } finally {
+      setSavingPdf(false);
+    }
+  };
+
   return (
     <div className={`ftl-dashboard-view-wrapper w-full relative ${className}`} style={style}>
+      <div className="flex flex-wrap items-center justify-end gap-2 mb-3" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+        <DashboardActionButtons
+          lang={language}
+          disabled={loading || Boolean(error)}
+          savingPdf={savingPdf}
+          onSavePdf={handleSavePdf}
+          onEmail={() => engineRef.current?.openEmail?.()}
+          onToggleLang={() => onLanguageChange?.(language === 'ar' ? 'en' : 'ar')}
+        />
+      </div>
+
       {loading && (
         <div className="absolute inset-0 bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm z-30 flex items-center justify-center min-h-[300px] transition-all">
           <div className="flex flex-col items-center gap-3 p-6 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700">

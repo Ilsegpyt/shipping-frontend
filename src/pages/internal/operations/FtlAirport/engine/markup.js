@@ -80,7 +80,8 @@ export const getMarkup = () => `
     </div>
     <div id="entryGridWrap">
       <div class="ftl-filter-card">
-        <div class="sysbar">
+        <!-- One wrapping row: quick search (Ctrl+K), rules, Sort by, count and Copy -->
+        <div class="triptools trip-one-row">
           <div class="trip-quick-search-wrap" id="entryQuickSearchWrap">
             <span class="trip-search-icon">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -89,10 +90,6 @@ export const getMarkup = () => `
             <button type="button" id="entryQuickSearchClear" class="trip-quick-search-clear" title="Clear search" style="display:none">✕</button>
             <kbd class="trip-quick-search-kbd">Ctrl K</kbd>
           </div>
-          <span class="spacer"></span>
-          <span class="chipst muted" id="sysOps"></span>
-        </div>
-        <div class="triptools">
           <div class="tripsearch" id="tripSearch"></div>
           <span id="tripSearchCount" class="tripcount"></span>
           <div class="tripsort">
@@ -104,6 +101,7 @@ export const getMarkup = () => `
             </select>
           </div>
           <span class="tripgrow"></span>
+          <span class="chipst muted" id="sysOps"></span>
           <button class="ebtn" id="tripCopy" onclick="__FTL__.copySelectedTrips()" disabled></button>
         </div>
       </div>
@@ -123,6 +121,7 @@ export const getMarkup = () => `
         <div id="tripPageNums" class="trip-page-nums" style="display:inline-flex;gap:4px"></div>
         <button type="button" id="tripPageNext" aria-label="Next shipments">›</button>
       </div>
+      <div class="egrid-top-scroll" id="eGridTopScroll" aria-hidden="true"><div class="egrid-top-scroll-inner" id="eGridTopScrollInner"></div></div>
       <div class="egrid"><table id="eTable"><thead id="eHead"></thead><tbody id="eBody"></tbody></table><div id="eEmpty" class="eempty" style="display:none"></div></div>
     </div>
     <div id="entryArchiveSlot" style="display:none"></div>

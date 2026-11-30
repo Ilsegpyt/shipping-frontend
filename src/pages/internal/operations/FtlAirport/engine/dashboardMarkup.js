@@ -16,12 +16,6 @@ export const getDashboardMarkup = () => `
     <div class="h-sub" id="hSub">Air shipments · Import & Export · Operations</div>
   </div>
   <div class="spacer"></div>
-  <span class="tag" id="dataTag">Loading data...</span>
-  <button class="hbtn" id="refreshBtn" onclick="__FTL_DASH__.reload()" title="Refresh live data">↻ Refresh</button>
-  <button class="hbtn" id="exportBtn" onclick="__FTL_DASH__.openExport()">Export Dashboard</button>
-  <button class="hbtn" id="helpBtn" onclick="__FTL_DASH__.openHelp()">Help</button>
-  <button class="hbtn" id="langBtn" onclick="__FTL_DASH__.toggleLang()">عربي</button>
-  <button class="hbtn" id="themeBtn" onclick="__FTL_DASH__.toggleTheme()" aria-label="Theme">🌙</button>
 </header>
 
 <div class="wrap">
@@ -153,6 +147,21 @@ export const getDashboardMarkup = () => `
     <div class="xfoot">
       <span id="xCount"></span>
       <button class="hbtn primary xgo" id="xGo" onclick="__FTL_DASH__.runExport()">Print / Save PDF</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="dashMailModal">
+  <div class="box">
+    <h2><span id="dmTitle">Email Dashboard</span><button type="button" onclick="__FTL_DASH__.closeM('dashMailModal')">×</button></h2>
+    <p class="xhint" id="dmHint"></p>
+    <div class="xsec dm-field"><label for="dmTo" id="dmToL">To</label><input class="f-search" id="dmTo" type="text" autocomplete="email" dir="ltr" placeholder="name@company.com; name2@company.com"></div>
+    <div class="xsec dm-field"><label for="dmSubject" id="dmSubjectL">Subject</label><input class="f-search" id="dmSubject" type="text" maxlength="200"></div>
+    <div class="xsec dm-field"><label for="dmBody" id="dmBodyL">Message</label><textarea class="f-search" id="dmBody" rows="5"></textarea></div>
+    <p class="dm-err" id="dmErr" role="alert"></p>
+    <div class="xfoot">
+      <span id="dmNote"></span>
+      <button class="hbtn primary xgo" id="dmSend" onclick="__FTL_DASH__.sendEmail()">Create email</button>
     </div>
   </div>
 </div>

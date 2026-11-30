@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, History, Lock, Mail, Plus, RefreshCw, Search, X } from "lucide-react";
-import customsClearanceService from "../../../../services/customsClearanceService";
+import { CheckCircle2, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, History, Inbox, Lock, Mail, Plus, RefreshCw, Search, Send, X } from "lucide-react";
+import { useAuth } from "../../../../auth/AuthContext";
+import customsClearanceService, { CUSTOMS_PERMISSIONS, hasPermission, isSuperAdminUser } from "../../../../services/customsClearanceService";
 import C from "../lib/core.js";
 import { PAGE_SIZES } from "../lib/format.js";
-import { apiError, useApp } from "../AppState.jsx";
+import { userIdOf } from "../lib/softLock.js";
+import { apiError, useApp } from "../appContext.js";
 import { ExcelExportDialog } from "./dialogs/ExportDialog.jsx";
+import { ConfirmDialog } from "./dialogs/TableDialogs.jsx";
 import MailDialog from "./dialogs/MailDialog.jsx";
 
 // Same report order as the spec; the API lists one report type at a time (no "All").
@@ -52,16 +55,107 @@ function containerInfo(r) {
 }
 
 const closedBy = (r, t) => r.closedByName || t("Operations", "فريق العمليات");
+const sameUser = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
+
+/** COST STATUS (closed Ocean Import only): SENT first, then RECEIVED by a different user (Super Admin exempt). */
+function costAccess(r, user) {
+  const superAdmin = isSuperAdminUser(user);
+  const canSent = superAdmin || hasPermission(user, CUSTOMS_PERMISSIONS.costSent);
+  const canReceived = superAdmin || hasPermission(user, CUSTOMS_PERMISSIONS.costReceived);
+  const sameAsSender = !superAdmin && sameUser(r.costSentByUserId, userIdOf(user));
+  return { canSent, canReceived, sameAsSender };
+}
+
+function CostDone({ by, at, ar, tone }) {
+  const box = tone === "sky" ? "border-sky-200 text-sky-800" : "border-emerald-200 text-emerald-800";
+  const dot = tone === "sky" ? "bg-sky-500" : "bg-emerald-500";
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className={`inline-flex items-center gap-1.5 self-start px-2 py-0.5 rounded-xl bg-white border font-bold shadow-2xs ${box}`}>
+        <span className={`w-2 h-2 rounded-full ${dot}`} />
+        <span>{by || "—"}</span>
+      </span>
+      <span className="text-[10.5px] text-slate-500 font-medium">{closedStamp(at, ar)}</span>
+    </div>
+  );
+}
+
+// Ocean Import cost: 3 days (72 h) after closing with no "Mark Sent" -> overdue (UI highlight only; Mark Sent stays enabled).
+const COST_SENT_OVERDUE_MS = 3 * 86400_000;
+function costSentOverdue(r) {
+  if (r.reportType !== "OceanImport" || !r.closedAtUtc || r.costSentAtUtc) return false;
+  const s = String(r.closedAtUtc);
+  const closedMs = Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : s + "Z");
+  return Number.isFinite(closedMs) && Date.now() - closedMs >= COST_SENT_OVERDUE_MS;
+}
+
+function OverdueBadge({ t }) {
+  return (
+    <span className="ms-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold whitespace-nowrap">
+      {t("Overdue (3+ days)", "متأخر (+3 أيام)")}
+    </span>
+  );
+}
+
+function CostSentCell({ row: r, user, onMark }) {
+  const { fmt, lang } = useApp();
+  const { t } = fmt;
+  if (r.costSentAtUtc) return <CostDone by={r.costSentByName} at={r.costSentAtUtc} ar={lang === "ar"} tone="sky" />;
+  if (!costAccess(r, user).canSent) return <span className="text-slate-400 font-medium">{t("Pending", "معلّق")}</span>;
+  return (
+    <button
+      type="button"
+      onClick={() => onMark("sent", r)}
+      className="inline-flex items-center gap-1.5 bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 px-2.5 py-1 rounded-xl text-xs font-semibold cursor-pointer transition"
+    >
+      <Send size={12} />
+      <span>{t("Mark Sent", "تأكيد الإرسال")}</span>
+    </button>
+  );
+}
+
+function CostReceivedCell({ row: r, user, onMark }) {
+  const { fmt, lang } = useApp();
+  const { t } = fmt;
+  if (r.costReceivedAtUtc) return <CostDone by={r.costReceivedByName} at={r.costReceivedAtUtc} ar={lang === "ar"} tone="emerald" />;
+  if (!r.costSentAtUtc) return <span className="text-slate-400 font-medium">—</span>;
+  const { canReceived, sameAsSender } = costAccess(r, user);
+  if (!canReceived) return <span className="text-slate-400 font-medium">{t("Pending", "معلّق")}</span>;
+  if (sameAsSender)
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 text-xs font-semibold cursor-not-allowed"
+        title={t("A different user must mark Received (you marked it as Sent).", "لازم مستخدم تاني يأكد الاستلام (انت اللي أكدت الإرسال).")}
+        aria-disabled="true"
+      >
+        <Inbox size={12} />
+        <span>{t("Mark Received", "تأكيد الاستلام")}</span>
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      onClick={() => onMark("received", r)}
+      className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 px-2.5 py-1 rounded-xl text-xs font-semibold cursor-pointer transition"
+    >
+      <Inbox size={12} />
+      <span>{t("Mark Received", "تأكيد الاستلام")}</span>
+    </button>
+  );
+}
 const docNumber = (r) =>
   C.value(r, "mbl") || C.value(r, "bookingNumber") || r.certificateNumber || C.value(r, "commercialInvoiceNumber") || "—";
 
 /** Closed shipments archive (FCL delivered-archive layout). Loads only while it is shown. */
 export default function ClosedArchiveView({ onBack }) {
-  const { fmt, lang, kind, openDialog } = useApp();
+  const { fmt, lang, kind, allowedReportTypes, openDialog, closeDialog, toast } = useApp();
   const { t, fmtN, name, clientName, optionLabel } = fmt;
   const ar = lang === "ar";
+  const { user } = useAuth();
 
-  const [reportType, setReportType] = useState(kind || "OceanImport");
+  // Only the reports the user may open; starts on the Data Entry report when allowed, else the first allowed one.
+  const reports = REPORTS.filter((k) => allowedReportTypes.includes(k));
+  const [reportType, setReportType] = useState(() => (reports.includes(kind) ? kind : reports[0] || ""));
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -85,6 +179,7 @@ export default function ClosedArchiveView({ onBack }) {
 
   const requestKey = [reportType, page, pageSize, query, reloadKey].join("|");
   useEffect(() => {
+    if (!reportType) return;
     const mine = ++seq.current;
     customsClearanceService
       .getAll({ reportType, status: "Closed", pageNumber: page, pageSize, search: query })
@@ -105,6 +200,45 @@ export default function ClosedArchiveView({ onBack }) {
   const from = data.totalCount ? (page - 1) * pageSize + 1 : 0;
   const to = Math.min(page * pageSize, data.totalCount);
   const openHistory = (r) => setHistoryRow(r);
+  // Temporary frontend-only gate: show Cost Status columns (Sent / Received) to Super Admin only.
+  const showCost = reportType === "OceanImport" && isSuperAdminUser(user);
+  const columnCount = showCost ? 11 : 9;
+
+  // COST STATUS: confirm, call the API, then refresh the row (table + open drawer) from GET /shipments/{id}.
+  const markCost = (step, r) => {
+    const sent = step === "sent";
+    const label = r.shipmentNumber || t("this shipment", "الشحنة دي");
+    openDialog(
+      <ConfirmDialog
+        title={sent ? t("Mark cost as Sent", "تأكيد إرسال التكلفة") : t("Mark cost as Received", "تأكيد استلام التكلفة")}
+        text={
+          sent
+            ? t(`Mark the cost of ${label} as SENT? This cannot be undone.`, `تأكيد إرسال تكلفة ${label}؟ مفيش رجوع في الخطوة دي.`)
+            : t(`Mark the cost of ${label} as RECEIVED? This cannot be undone.`, `تأكيد استلام تكلفة ${label}؟ مفيش رجوع في الخطوة دي.`)
+        }
+        confirmText={sent ? t("Mark Sent", "تأكيد الإرسال") : t("Mark Received", "تأكيد الاستلام")}
+        onConfirm={async () => {
+          try {
+            await (sent ? customsClearanceService.markCostSent(r.id) : customsClearanceService.markCostReceived(r.id));
+            closeDialog();
+            toast(sent ? t("Cost marked as sent.", "تم تأكيد إرسال التكلفة.") : t("Cost marked as received.", "تم تأكيد استلام التكلفة."));
+            try {
+              const fresh = await customsClearanceService.getById(r.id);
+              if (fresh?.id) {
+                setAnswer((a) => ({ ...a, items: a.items.map((x) => (x.id === fresh.id ? { ...x, ...fresh } : x)) }));
+                setDetail((d) => (d?.id === fresh.id ? { ...d, ...fresh } : d));
+              }
+            } catch {
+              setReloadKey((n) => n + 1);
+            }
+          } catch (err) {
+            closeDialog();
+            toast(apiError(err, t("Could not update the cost status.", "تعذر تحديث حالة التكلفة.")), true);
+          }
+        }}
+      />,
+    );
+  };
 
   return (
     <div className="ccl-tw space-y-3 w-full my-2 flex flex-col">
@@ -191,7 +325,7 @@ export default function ClosedArchiveView({ onBack }) {
       {/* 2. Controls strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs">
         <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/80 shadow-2xs" role="group" aria-label={t("Report type", "نوع التقرير")}>
-          {REPORTS.map((k) => (
+          {reports.map((k) => (
             <button
               key={k}
               type="button"
@@ -294,7 +428,7 @@ export default function ClosedArchiveView({ onBack }) {
           <table className="w-full text-start border-collapse text-xs whitespace-nowrap">
             <thead>
               <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider text-[11px]">
-                <th className="py-3 px-3 text-center w-10">
+                <th rowSpan={showCost ? 2 : undefined} className="py-3 px-3 text-center w-10">
                   <input
                     type="checkbox"
                     aria-label={t("Select this page", "تحديد الصفحة")}
@@ -310,21 +444,32 @@ export default function ClosedArchiveView({ onBack }) {
                     className="rounded border-slate-300 text-sky-600 focus:ring-sky-500 h-3.5 w-3.5 cursor-pointer"
                   />
                 </th>
-                <th className="py-3 px-3 text-start"># / {t("Shipment No", "رقم الشحنة")}</th>
-                <th className="py-3 px-3 text-start">{t("Type", "النوع")}</th>
-                <th className="py-3 px-3 text-start">{t("BL / Booking / Cert", "البوليصة / الحجز / الشهادة")}</th>
-                <th className="py-3 px-3 text-start">{t("Client & Line", "العميل والخط الملاحي")}</th>
-                <th className="py-3 px-3 text-start">{t("Containers", "الحاويات")}</th>
-                <th className="py-3 px-3 text-start bg-emerald-50/60 text-emerald-950 border-x border-emerald-100">{t("Closed By", "أغلقها")}</th>
-                <th className="py-3 px-3 text-start bg-emerald-50/60 text-emerald-950">{t("Closed At", "تاريخ الإغلاق")}</th>
-                <th className="py-3 px-3 text-center">{t("Actions", "الإجراءات")}</th>
+                <th rowSpan={showCost ? 2 : undefined} className="py-3 px-3 text-start"># / {t("Shipment No", "رقم الشحنة")}</th>
+                <th rowSpan={showCost ? 2 : undefined} className="py-3 px-3 text-start">{t("Type", "النوع")}</th>
+                <th rowSpan={showCost ? 2 : undefined} className="py-3 px-3 text-start">{t("BL / Booking / Cert", "البوليصة / الحجز / الشهادة")}</th>
+                <th rowSpan={showCost ? 2 : undefined} className="py-3 px-3 text-start">{t("Client & Line", "العميل والخط الملاحي")}</th>
+                <th rowSpan={showCost ? 2 : undefined} className="py-3 px-3 text-start">{t("Containers", "الحاويات")}</th>
+                <th rowSpan={showCost ? 2 : undefined} className="py-3 px-3 text-start bg-emerald-50/60 text-emerald-950 border-x border-emerald-100">{t("Closed By", "أغلقها")}</th>
+                <th rowSpan={showCost ? 2 : undefined} className="py-3 px-3 text-start bg-emerald-50/60 text-emerald-950">{t("Closed At", "تاريخ الإغلاق")}</th>
+                {showCost && (
+                  <th colSpan={2} className="py-2 px-3 text-center bg-sky-50/70 text-sky-950 border-x border-b border-sky-100">
+                    {t("Cost Status", "حالة التكلفة")}
+                  </th>
+                )}
+                <th rowSpan={showCost ? 2 : undefined} className="py-3 px-3 text-center">{t("Actions", "الإجراءات")}</th>
               </tr>
+              {showCost && (
+                <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider text-[11px]">
+                  <th className="py-2 px-3 text-start bg-sky-50/50 text-sky-900 border-s border-sky-100">{t("Sent", "تم الإرسال")}</th>
+                  <th className="py-2 px-3 text-start bg-sky-50/50 text-sky-900 border-e border-sky-100">{t("Received", "تم الاستلام")}</th>
+                </tr>
+              )}
             </thead>
             <tbody className="divide-y divide-slate-100">
               {data.loading && !data.items.length
                 ? Array.from({ length: 6 }, (_, i) => (
                     <tr key={"skel" + i}>
-                      {Array.from({ length: 9 }, (_, j) => (
+                      {Array.from({ length: columnCount }, (_, j) => (
                         <td key={j} className="py-3 px-3">
                           <div className="h-4 w-20 bg-slate-200/70 rounded-md animate-pulse" />
                         </td>
@@ -396,7 +541,27 @@ export default function ClosedArchiveView({ onBack }) {
                             <span>{closedBy(r, t)}</span>
                           </div>
                         </td>
-                        <td className="py-3 px-3 bg-emerald-50/30 font-semibold text-slate-800">{closedStamp(r.closedAtUtc, ar)}</td>
+                        {showCost && costSentOverdue(r) ? (
+                          <td className="py-3 px-3 bg-rose-50 border border-rose-200 font-semibold text-rose-800">
+                            {closedStamp(r.closedAtUtc, ar)}
+                            <OverdueBadge t={t} />
+                          </td>
+                        ) : (
+                          <td className="py-3 px-3 bg-emerald-50/30 font-semibold text-slate-800">{closedStamp(r.closedAtUtc, ar)}</td>
+                        )}
+                        {showCost && (
+                          <>
+                            <td className={`py-3 px-3 ${costSentOverdue(r) ? "bg-rose-50 border border-rose-200" : "bg-sky-50/20 border-s border-sky-100"}`}>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <CostSentCell row={r} user={user} onMark={markCost} />
+                                {costSentOverdue(r) && <OverdueBadge t={t} />}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 bg-sky-50/20 border-e border-sky-100">
+                              <CostReceivedCell row={r} user={user} onMark={markCost} />
+                            </td>
+                          </>
+                        )}
                         <td className="py-3 px-3 text-center">
                           <div className="flex items-center justify-center gap-1.5">
                             <button
@@ -622,6 +787,29 @@ function ClosedDetailsDrawer({ row: r, onClose, onHistory, blocked }) {
               ))}
             </div>
           </div>
+
+          {/* Cost status audit (Ocean Import only) */}
+          {k === "OceanImport" && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+              <SectionTitle>{t("Cost Status (Sent / Received)", "حالة التكلفة (الإرسال / الاستلام)")}</SectionTitle>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <Card label={t("Sent", "تم الإرسال")}>
+                  {r.costSentAtUtc ? (
+                    <CostDone by={r.costSentByName} at={r.costSentAtUtc} ar={ar} tone="sky" />
+                  ) : (
+                    <span className="text-slate-400">{t("Pending", "معلّق")}</span>
+                  )}
+                </Card>
+                <Card label={t("Received", "تم الاستلام")}>
+                  {r.costReceivedAtUtc ? (
+                    <CostDone by={r.costReceivedByName} at={r.costReceivedAtUtc} ar={ar} tone="emerald" />
+                  ) : (
+                    <span className="text-slate-400">{t("Pending", "معلّق")}</span>
+                  )}
+                </Card>
+              </div>
+            </div>
+          )}
 
           {/* 2. Containers & details */}
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">

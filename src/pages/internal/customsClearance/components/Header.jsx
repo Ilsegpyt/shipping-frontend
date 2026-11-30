@@ -1,5 +1,5 @@
 import logo from "../assets/logo.png";
-import { useApp } from "../AppState.jsx";
+import { useApp } from "../appContext.js";
 import HelpDialog from "./dialogs/HelpDialog.jsx";
 
 export default function Header() {

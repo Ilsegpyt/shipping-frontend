@@ -1,6 +1,6 @@
 import { useState } from "react";
 import C from "../lib/core.js";
-import { useApp } from "../AppState.jsx";
+import { useApp } from "../appContext.js";
 import { ConfirmDialog } from "./dialogs/TableDialogs.jsx";
 
 const PAGE = 20;

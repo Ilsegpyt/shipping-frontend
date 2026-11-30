@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import customsClearanceService from "../../../../../services/customsClearanceService";
 import C from "../../lib/core.js";
 import { FOCUS_ROW_EVENT, alertBadge, alertTone } from "../../lib/alertText.js";
-import { apiError, useApp } from "../../AppState.jsx";
+import { apiError, useApp } from "../../appContext.js";
 import { Dialog } from "../Modal.jsx";
 
 /** Daily briefing: every Open Ocean Import shipment with Alert 1 (ETA) or Alert 4 (free time), nearest ETA first. */
@@ -45,6 +45,7 @@ export default function AlertsBriefingDialog() {
             [s.etaOverdue, t("ETA passed with no ATA", "عدّى ETA بدون ATA")],
             [s.freeTimeSoon, t("free time ending soon", "سماح قرب ينتهي")],
             [s.freeTimeExpired, t("free time expired", "السماح انتهى")],
+            [s.doOverdue, t("Arrival approved > 24h, no D/O", "عدّى 24 ساعة بعد الاعتماد بدون D/O")],
           ]
             .filter(([n]) => n > 0)
             .map(([n, text]) => fmtN(n) + " " + text)

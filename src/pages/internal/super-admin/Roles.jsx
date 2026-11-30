@@ -241,6 +241,8 @@ const PERMISSION_GROUPS = [
 
             'operations.ftl.reopen',
 
+            'operations.destinations.manage',
+
         ],
 
     },
@@ -267,6 +269,44 @@ const PERMISSION_GROUPS = [
         permissions: [
 
             'notifications.view',
+
+        ],
+
+    },
+
+    {
+
+        name: 'Customs Clearance',
+
+        permissions: [
+
+            'customsclearance.shipments.view',
+
+            'customsclearance.shipments.create',
+
+            'customsclearance.shipments.edit',
+
+            'customsclearance.shipments.close',
+
+            'customsclearance.shipments.delete',
+
+            'customsclearance.shipments.takeover',
+
+            'customsclearance.finance.view',
+
+            'customsclearance.finance.edit',
+
+            'customsclearance.coststatus.sent',
+
+            'customsclearance.coststatus.received',
+
+            'customsclearance.oceanimport.view',
+
+            'customsclearance.oceanexport.view',
+
+            'customsclearance.domestic.view',
+
+            'customsclearance.dashboard.view',
 
         ],
 
@@ -359,7 +399,9 @@ export default function Roles() {
     }
 
     useEffect(() => {
-        loadRoles();
+        // First load on the next tick (not synchronously inside the effect).
+        const timer = setTimeout(loadRoles, 0);
+        return () => clearTimeout(timer);
     }, []);
 
     // Auto-clear page error after 5 seconds so it doesn't get stuck permanently
@@ -377,6 +419,10 @@ export default function Roles() {
         'executive maritime transportation': 'مسؤول تنفيذي نقل بحري اخصائي عمليات',
         'supervisor ftl operation': 'مشرف عمليات النقل البري FTL سوبرفايزر عمليات',
         'ftl operation executive': 'مسؤول تنفيذي عمليات النقل البري FTL اخصائي عمليات',
+        'supervisor customs clearance operation': 'مشرف عمليات التخليص الجمركي سوبرفايزر تخليص جمركي',
+        'import customs clearance operation executive': 'مسؤول تنفيذي تخليص جمركي وارد بحري استيراد اخصائي تخليص جمركي',
+        'export customs clearance operation executive': 'مسؤول تنفيذي تخليص جمركي صادر بحري تصدير اخصائي تخليص جمركي',
+        'domestic customs clearance operation executive': 'مسؤول تنفيذي تخليص جمركي محلي داخلي اخصائي تخليص جمركي',
         'customs broker': 'مخلص جمركي تخليص جمارك',
         'account manager': 'مدير حسابات عملاء اكاونت مانجر',
         'sales': 'مبيعات سيلز',

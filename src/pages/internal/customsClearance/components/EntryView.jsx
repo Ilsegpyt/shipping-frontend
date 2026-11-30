@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { useAuth } from "../../../../auth/AuthContext";
+import { rulesJsonOf } from "../lib/format.js";
 import { CUSTOMS_PERMISSIONS, hasPermission } from "../../../../services/customsClearanceService";
-import { useApp } from "../AppState.jsx";
+import { useApp } from "../appContext.js";
 import AlertsBar from "./AlertsBar.jsx";
 import ClosedArchiveView from "./ClosedArchiveView.jsx";
 import EntryForm from "./EntryForm.jsx";
@@ -23,6 +24,8 @@ export default function EntryView() {
   const open = tables.open;
   const openSelectedIds = [...(selections.open || [])];
   const openAlert = kind === "OceanImport" ? alertFilter : "";
+  // Excel / Email without a selection fetch every page with the same server filters as the table.
+  const openServerFilters = { search: filters.open.q, alert: openAlert, rulesJson: rulesJsonOf(filters.open.rules), sortBy: filters.open.sort, sortDirection: filters.open.dir };
 
   // The closed and inactive archives replace the form and the open table; each loads its own pages only while shown.
   if (viewMode === "closed")
@@ -63,8 +66,7 @@ export default function EntryView() {
                 status="Open"
                 initialRows={open.items}
                 preSelectedIds={openSelectedIds}
-                search={filters.open.q}
-                alert={openAlert}
+                {...openServerFilters}
               />,
             )
           }
@@ -81,8 +83,7 @@ export default function EntryView() {
                 status="Open"
                 initialRows={open.items}
                 preSelectedIds={openSelectedIds}
-                search={filters.open.q}
-                alert={openAlert}
+                {...openServerFilters}
               />,
             )
           }
