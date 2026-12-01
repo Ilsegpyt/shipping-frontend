@@ -1,5 +1,6 @@
 
 import contentService from "./contentService";
+import { getAccessToken } from "./api";
 
 const CACHE_TTL = 5000;
 
@@ -7,7 +8,7 @@ const pending = new Map();
 const cache = new Map();
 
 function read(key, request, cacheResponse = false) {
-  const token = localStorage.getItem("accessToken") || "";
+  const token = getAccessToken() || "";
   const requestKey = JSON.stringify([token, key]);
   const now = Date.now();
 

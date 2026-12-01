@@ -4,6 +4,8 @@ import ilsLogo from "../../assets/branding/ILS_Egypt_navy_optimized.webp";
 import contentService from "../../services/publicContentService";
 import { cmsPagePath } from "../../utils/cmsPageRoutes";
 import { resolveCmsLinkDestination } from "../../utils/staticLinkPages";
+import { useAuth } from "../../auth/AuthContext";
+import { getPortalHome } from "../../auth/portalHome";
 
 // Temporarily hide Certificates from public navigation, including CMS-generated links.
 // Set to true to restore navigation when the page is re-enabled.
@@ -183,29 +185,6 @@ async function getDynamicPageLinks(rootCategory) {
   return links;
 }
 
-function getClientPortalPath() {
-  const token = localStorage.getItem("accessToken");
-
-  if (!token) return "/login";
-
-  try {
-    const payload = token.split(".")[1];
-    if (!payload) return "/login";
-
-    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
-    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
-    const tokenType = JSON.parse(atob(padded)).token_type;
-
-    if (tokenType === "internal") return "/dashboard";
-    if (tokenType === "customer") return "/customer";
-    if (tokenType === "sub_account") return "/subaccount";
-
-    return "/login";
-  } catch {
-    return "/login";
-  }
-}
-
 function NavLink({ to, href, children, onClick }) {
   const className =
     "block rounded-none px-3 py-2 text-sm text-brand-text transition hover:bg-brand-surface-muted hover:text-brand-primary";
@@ -358,7 +337,8 @@ export default function WebsiteNavbar() {
     setExpandedMobileGroup((current) => (current === label ? null : label));
   };
 
-  const portalPath = getClientPortalPath();
+  const { user } = useAuth();
+  const portalPath = user ? getPortalHome(user.tokenType, user) : "/login";
 
   return (
     <header className="sticky top-0 z-50 w-full border-b-2 border-brand-border bg-white ">

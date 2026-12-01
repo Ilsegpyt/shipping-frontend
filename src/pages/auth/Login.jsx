@@ -1,7 +1,7 @@
 import { LoadingSpinner } from "../../components/common/LoadingScreen";
 import { extractApiErrorMessage } from '../../utils/errorUtils.js';
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { login, getMe } from '../../auth/authService';
 import { useAuth } from '../../auth/AuthContext';
 import { setAccessToken } from '../../services/api';
@@ -15,7 +15,11 @@ export default function Login() {
     const [loading, setLoading] = useState(false);
 
     const navigate = useNavigate();
-    const { setUser } = useAuth();
+    const { user, loading: authLoading, setUser } = useAuth();
+
+    if (!authLoading && user) {
+        return <Navigate to={getPortalHome(user.tokenType, user)} replace />;
+    }
 
     const handleLogin = async (e) => {
         e.preventDefault();
