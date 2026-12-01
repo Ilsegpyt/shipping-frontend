@@ -6,6 +6,8 @@ import SharedSectionHeading from "./SharedSectionHeading";
 import { cleanHtmlImages, prioritizeContentImages } from "../../utils/mediaUrl";
 import "./DynamicPageBuilder.css";
 
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
+
 export const GRID_LAYOUTS = {
   1: [{ id: "single", label: "Full width" }],
   2: [{ id: "two-columns", label: "Side by side" }, { id: "two-rows", label: "Stacked" }],
@@ -30,7 +32,7 @@ export const GRID_LAYOUTS = {
 
 // Keep existing TipTap image positioning metadata functional in v2 rendering.
 function prepareRichHtml(html) {
-  const cleaned = cleanHtmlImages(html || "");
+  const cleaned = cleanHtmlImages(html || "", API_BASE_URL);
   if (typeof DOMParser === "undefined") return cleaned;
   const doc = new DOMParser().parseFromString(cleaned, "text/html");
   doc.querySelectorAll("img").forEach((image) => {
@@ -75,7 +77,7 @@ function prepareRichHtml(html) {
 
 // Image + Text blocks have their own positioning, independent of editor newlines.
 function prepareImageTextHtml(html, block) {
-  const cleaned = cleanHtmlImages(html || "");
+  const cleaned = cleanHtmlImages(html || "", API_BASE_URL);
   if (typeof DOMParser === "undefined") return cleaned;
   const doc = new DOMParser().parseFromString(cleaned, "text/html");
   const image = doc.querySelector("img");
@@ -160,7 +162,7 @@ const moveSectionItem = (section, id, delta) => {
 };
 const imagePositionOptions = ["center", "top", "bottom", "left", "right"];
 const imageOnlyHtml = (html) => {
-  const cleaned = cleanHtmlImages(html || "");
+  const cleaned = cleanHtmlImages(html || "", API_BASE_URL);
   if (typeof DOMParser === "undefined") return cleaned;
   const doc = new DOMParser().parseFromString(cleaned, "text/html");
   const img = doc.querySelector("img");

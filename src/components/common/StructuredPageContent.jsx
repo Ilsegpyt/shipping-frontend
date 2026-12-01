@@ -7,6 +7,7 @@ import SharedContentSection from "./SharedContentSection";
 import RichTextEditor from "./RichTextEditor";
 import { cleanHtmlImages, prioritizeContentImages } from "../../utils/mediaUrl";
 
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
 export const STRUCTURED_PAGE_MARKER = "<!--ILS_STRUCTURED_PAGE_V1-->";
 export const STRUCTURED_PAGE_SCHEMA = "ils-structured-page-v1";
@@ -222,7 +223,7 @@ export function StructuredPageEditor({ value, onChange }) {
 // Public presentation only: preserve stored CMS HTML and image attributes.
 // Match the image/text wrapper used by StructuredAboutRenderer.
 function prepareStructuredRichHtml(html = "") {
-  const cleaned = cleanHtmlImages(html);
+  const cleaned = cleanHtmlImages(html, API_BASE_URL);
   if (!cleaned || typeof DOMParser === "undefined") return cleaned;
   const doc = new DOMParser().parseFromString(cleaned, "text/html");
 
