@@ -1,6 +1,10 @@
+import Skeleton, { SkeletonStatus } from "../../../components/common/Skeleton";
+import TableSkeleton from "../../../components/common/TableSkeleton";
+import ApiFieldError from "../../../components/common/ApiFieldError";
+import "../../../components/dashboard/dashboard-ui.css";
+import { DashboardStatusBadge, DashboardPageHeader, DashboardToolbar, DashboardSearchField, DashboardActionMenu, DashboardActionItem, DashboardButton } from "../../../components/dashboard/DashboardUI";
 import { useEffect, useMemo, useState } from "react";
 import {
-    Search,
     Users,
     Building2,
     Mail,
@@ -10,6 +14,7 @@ import {
     XCircle,
     UserPlus,
     UserMinus,
+    MoreHorizontal,
 } from "lucide-react";
 
 import {
@@ -19,7 +24,7 @@ import {
     changeAccountManager,
     removeAccountManager,
 } from "../../../services/accountManagerAssignmentsService";
-import { extractApiErrorMessage } from "../../../utils/errorUtils";
+import { extractApiErrorMessage, extractApiFieldErrors } from "../../../utils/errorUtils";
 
 const PAGE_SIZE = 10;
 
@@ -32,6 +37,25 @@ export default function AccountManagerAssignments() {
 
     const [search, setSearch] = useState("");
     const [activeTab, setActiveTab] = useState("managers");
+    const [openActionsId, setOpenActionsId] = useState(null);
+    useEffect(() => {
+        if (openActionsId === null) return;
+        const dismiss = (event) => {
+            if (event.type === 'keydown') {
+                if (event.key === 'Escape') setOpenActionsId(null);
+                return;
+            }
+            if (!event.target.closest('.ils-dashboard-action-menu, .ils-dashboard-action-trigger')) {
+                setOpenActionsId(null);
+            }
+        };
+        document.addEventListener('pointerdown', dismiss);
+        document.addEventListener('keydown', dismiss);
+        return () => {
+            document.removeEventListener('pointerdown', dismiss);
+            document.removeEventListener('keydown', dismiss);
+        };
+    }, [openActionsId]);
 
     const [expandedManagers, setExpandedManagers] = useState({});
 
@@ -47,6 +71,7 @@ export default function AccountManagerAssignments() {
 
     const [assigning, setAssigning] = useState(false);
     const [assignError, setAssignError] = useState("");
+    const [assignFields, setAssignFields] = useState({});
 
     // Change manager modal
     const [changeModalCustomer, setChangeModalCustomer] =
@@ -60,6 +85,7 @@ export default function AccountManagerAssignments() {
 
     const [changing, setChanging] = useState(false);
     const [changeError, setChangeError] = useState("");
+    const [changeFields, setChangeFields] = useState({});
 
     // Remove manager modal
     const [removeModalCustomer, setRemoveModalCustomer] =
@@ -106,12 +132,6 @@ export default function AccountManagerAssignments() {
         loadAssignments();
     }, []);
 
-    // Auto-clear page error after 5 seconds so it doesn't get stuck permanently
-    useEffect(() => {
-        if (!error) return;
-        const timer = setTimeout(() => setError(""), 5000);
-        return () => clearTimeout(timer);
-    }, [error]);
 
     const filteredAssignments = useMemo(() => {
         const term = search.trim().toLowerCase();
@@ -244,7 +264,7 @@ export default function AccountManagerAssignments() {
     const openAssignModal = (customer) => {
         setAssignModalCustomer(customer);
         setSelectedAccountManagerId("");
-        setAssignError("");
+        setAssignError(""); setAssignFields({});
     };
 
     const closeAssignModal = () => {
@@ -254,7 +274,7 @@ export default function AccountManagerAssignments() {
 
         setAssignModalCustomer(null);
         setSelectedAccountManagerId("");
-        setAssignError("");
+        setAssignError(""); setAssignFields({});
     };
 
     const handleAssign = async () => {
@@ -267,7 +287,7 @@ export default function AccountManagerAssignments() {
 
         try {
             setAssigning(true);
-            setAssignError("");
+            setAssignError(""); setAssignFields({});
 
             await assignAccountManager(
                 selectedAccountManagerId,
@@ -279,6 +299,7 @@ export default function AccountManagerAssignments() {
             await loadAssignments();
         } catch (error) {
             console.error(error);
+            setAssignFields(extractApiFieldErrors(error));
             setAssignError(
                 extractApiErrorMessage(error, "Failed to assign customer.")
             );
@@ -300,7 +321,7 @@ export default function AccountManagerAssignments() {
             currentManagerId
         );
         setSelectedNewAccountManagerId("");
-        setChangeError("");
+        setChangeError(""); setChangeFields({});
     };
 
     const closeChangeModal = () => {
@@ -311,7 +332,7 @@ export default function AccountManagerAssignments() {
         setChangeModalCustomer(null);
         setChangeModalCurrentManagerId("");
         setSelectedNewAccountManagerId("");
-        setChangeError("");
+        setChangeError(""); setChangeFields({});
     };
 
     const handleChangeAccountManager = async () => {
@@ -324,7 +345,7 @@ export default function AccountManagerAssignments() {
 
         try {
             setChanging(true);
-            setChangeError("");
+            setChangeError(""); setChangeFields({});
 
             await changeAccountManager(
                 changeModalCustomer.customerId,
@@ -336,6 +357,7 @@ export default function AccountManagerAssignments() {
             await loadAssignments();
         } catch (error) {
             console.error(error);
+            setChangeFields(extractApiFieldErrors(error));
             setChangeError(
                 extractApiErrorMessage(error, "Failed to change account manager.")
             );
@@ -389,37 +411,43 @@ export default function AccountManagerAssignments() {
     };
 
     return (
-        <div className="space-y-6">
-            {/* Header */}
-            <div>
-                <h1 className="text-2xl font-semibold text-slate-900">
-                    Account Managers
-                </h1>
-
-                <p className="mt-1 text-sm text-slate-500">
-                    Manage account managers and customer assignments.
-                </p>
-            </div>
+        <div className="ils-dashboard-page space-y-6">
+            {/* Shared management header: same component as Users and Roles */}
+            <DashboardPageHeader
+                title="Account Managers"
+                description="Manage account managers and customer assignments."
+            />
 
             {/* Loading */}
             {loading && (
-                <div className="rounded-xl border border-slate-200 bg-white px-6 py-12 text-center">
-                    <p className="text-sm text-slate-500">
-                        Loading account managers...
-                    </p>
+                <div className="space-y-6">
+                    <SkeletonStatus label="Loading account manager overview...">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                            {Array.from({ length: 4 }, (_, index) => (
+                                <div key={index} className="flex items-center gap-4 border border-brand-border bg-brand-surface p-5">
+                                    <Skeleton className="h-11 w-11 shrink-0" />
+                                    <div className="min-w-0 flex-1 space-y-2">
+                                        <Skeleton className="h-4 w-full" />
+                                        <Skeleton className="h-6 w-1/3" />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </SkeletonStatus>
+                    <TableSkeleton columns={4} label="Loading account managers..." />
                 </div>
             )}
 
             {/* Error */}
             {!loading && error && (
-                <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-5 py-4 shadow-xs transition">
-                    <p className="text-sm text-red-700">
+                <div className="flex items-center justify-between rounded-none border border-brand-danger-border bg-brand-danger-soft px-5 py-4 shadow-xs transition">
+                    <p className="text-sm text-brand-danger">
                         {error}
                     </p>
                     <button
                         type="button"
                         onClick={() => setError("")}
-                        className="text-red-400 hover:text-red-700 font-bold px-2 py-0.5 rounded cursor-pointer"
+                        className="text-brand-danger hover:text-brand-danger font-bold px-2 py-0.5 rounded-none cursor-pointer"
                         title="إغلاق"
                     >
                         ✕
@@ -432,18 +460,18 @@ export default function AccountManagerAssignments() {
                     {/* Summary */}
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                         {/* Account Managers */}
-                        <div className="rounded-xl border border-slate-200 bg-white p-5">
+                        <div className="rounded-none border border-brand-border bg-brand-surface p-5">
                             <div className="flex items-center gap-4">
-                                <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-slate-100">
-                                    <Users className="h-5 w-5 text-slate-700" />
+                                <div className="flex h-11 w-11 items-center justify-center rounded-none bg-brand-surface-muted">
+                                    <Users className="h-5 w-5 text-brand-text" />
                                 </div>
 
                                 <div>
-                                    <p className="text-sm text-slate-500">
+                                    <p className="text-sm text-brand-muted">
                                         Account Managers
                                     </p>
 
-                                    <p className="mt-1 text-2xl font-semibold text-slate-900">
+                                    <p className="mt-1 text-2xl font-semibold text-brand-text">
                                         {assignments.length}
                                     </p>
                                 </div>
@@ -451,18 +479,18 @@ export default function AccountManagerAssignments() {
                         </div>
 
                         {/* Assigned Account Managers */}
-                        <div className="rounded-xl border border-slate-200 bg-white p-5">
+                        <div className="rounded-none border border-brand-border bg-brand-surface p-5">
                             <div className="flex items-center gap-4">
-                                <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-slate-100">
-                                    <Users className="h-5 w-5 text-slate-700" />
+                                <div className="flex h-11 w-11 items-center justify-center rounded-none bg-brand-surface-muted">
+                                    <Users className="h-5 w-5 text-brand-text" />
                                 </div>
 
                                 <div>
-                                    <p className="text-sm text-slate-500">
+                                    <p className="text-sm text-brand-muted">
                                         Assigned Account Managers
                                     </p>
 
-                                    <p className="mt-1 text-2xl font-semibold text-slate-900">
+                                    <p className="mt-1 text-2xl font-semibold text-brand-text">
                                         {assignedAccountManagersCount}
                                     </p>
                                 </div>
@@ -470,18 +498,18 @@ export default function AccountManagerAssignments() {
                         </div>
 
                         {/* Assigned Customers */}
-                        <div className="rounded-xl border border-slate-200 bg-white p-5">
+                        <div className="rounded-none border border-brand-border bg-brand-surface p-5">
                             <div className="flex items-center gap-4">
-                                <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-slate-100">
-                                    <Building2 className="h-5 w-5 text-slate-700" />
+                                <div className="flex h-11 w-11 items-center justify-center rounded-none bg-brand-surface-muted">
+                                    <Building2 className="h-5 w-5 text-brand-text" />
                                 </div>
 
                                 <div>
-                                    <p className="text-sm text-slate-500">
+                                    <p className="text-sm text-brand-muted">
                                         Assigned Customers
                                     </p>
 
-                                    <p className="mt-1 text-2xl font-semibold text-slate-900">
+                                    <p className="mt-1 text-2xl font-semibold text-brand-text">
                                         {assignedCustomersCount}
                                     </p>
                                 </div>
@@ -489,18 +517,18 @@ export default function AccountManagerAssignments() {
                         </div>
 
                         {/* Unassigned Customers */}
-                        <div className="rounded-xl border border-slate-200 bg-white p-5">
+                        <div className="rounded-none border border-brand-border bg-brand-surface p-5">
                             <div className="flex items-center gap-4">
-                                <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-slate-100">
-                                    <Building2 className="h-5 w-5 text-slate-700" />
+                                <div className="flex h-11 w-11 items-center justify-center rounded-none bg-brand-surface-muted">
+                                    <Building2 className="h-5 w-5 text-brand-text" />
                                 </div>
 
                                 <div>
-                                    <p className="text-sm text-slate-500">
+                                    <p className="text-sm text-brand-muted">
                                         Unassigned Customers
                                     </p>
 
-                                    <p className="mt-1 text-2xl font-semibold text-slate-900">
+                                    <p className="mt-1 text-2xl font-semibold text-brand-text">
                                         {unassignedCustomers.length}
                                     </p>
                                 </div>
@@ -508,41 +536,28 @@ export default function AccountManagerAssignments() {
                         </div>
                     </div>
 
-                    {/* Search */}
-                    <div className="rounded-xl border border-slate-200 bg-white p-4">
-                        <div className="relative">
-                            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-
-                            <input
-                                type="text"
-                                value={search}
-                                onChange={(event) =>
-                                    setSearch(
-                                        event.target.value
-                                    )
-                                }
-                                placeholder={
-                                    activeTab === "managers"
-                                        ? "Search by manager name, email, customer company, or owner..."
-                                        : "Search by customer company, owner, or email..."
-                                }
-                                className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
-                            />
-                        </div>
-                    </div>
+                    {/* Shared toolbar and search: preserve page-owned filtering */}
+                    <DashboardToolbar>
+                        <DashboardSearchField
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder={activeTab === "managers"
+                                ? "Search by manager name, email, customer company, or owner..."
+                                : "Search by customer company, owner, or email..."}
+                        />
+                    </DashboardToolbar>
 
                     {/* Tabs */}
-                    <div className="border-b border-slate-200">
-                        <div className="flex gap-6">
+                    <div className="ils-dashboard-tabs" role="tablist" aria-label="Account manager views">
+                        <div className="flex gap-2">
                             <button
                                 type="button"
                                 onClick={() =>
                                     setActiveTab("managers")
                                 }
-                                className={`border-b-2 pb-3 text-sm font-medium transition ${activeTab === "managers"
-                                        ? "border-slate-900 text-slate-900"
-                                        : "border-transparent text-slate-500 hover:text-slate-700"
-                                    }`}
+                                className={`ils-dashboard-tab ${activeTab === "managers" ? "ils-dashboard-tab--active" : ""}`}
+                                role="tab"
+                                aria-selected={activeTab === "managers"}
                             >
                                 Account Managers
                             </button>
@@ -552,10 +567,9 @@ export default function AccountManagerAssignments() {
                                 onClick={() =>
                                     setActiveTab("customers")
                                 }
-                                className={`border-b-2 pb-3 text-sm font-medium transition ${activeTab === "customers"
-                                        ? "border-slate-900 text-slate-900"
-                                        : "border-transparent text-slate-500 hover:text-slate-700"
-                                    }`}
+                                className={`ils-dashboard-tab ${activeTab === "customers" ? "ils-dashboard-tab--active" : ""}`}
+                                role="tab"
+                                aria-selected={activeTab === "customers"}
                             >
                                 Unassigned Customers
                             </button>
@@ -566,44 +580,44 @@ export default function AccountManagerAssignments() {
                     {activeTab === "managers" && (
                         <div>
                             <div className="mb-3">
-                                <h2 className="text-lg font-semibold text-slate-900">
+                                <h2 className="text-lg font-semibold text-brand-primary">
                                     Account Managers
                                 </h2>
 
-                                <p className="mt-1 text-sm text-slate-500">
+                                <p className="mt-1 text-sm text-brand-muted">
                                     Customers currently assigned to each account manager.
                                 </p>
                             </div>
 
-                            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                            <div className="ils-dashboard-table-surface">
                                 {paginatedManagers.length === 0 ? (
                                     <div className="px-6 py-12 text-center">
-                                        <Users className="mx-auto h-8 w-8 text-slate-300" />
+                                        <Users className="mx-auto h-8 w-8 text-brand-neutral" />
 
-                                        <p className="mt-3 text-sm font-medium text-slate-700">
+                                        <p className="mt-3 text-sm font-medium text-brand-text">
                                             No account managers found
                                         </p>
 
-                                        <p className="mt-1 text-sm text-slate-500">
+                                        <p className="mt-1 text-sm text-brand-muted">
                                             Try changing your search.
                                         </p>
                                     </div>
                                 ) : (
                                     <div className="overflow-x-auto">
-                                        <table className="w-full min-w-[900px]">
+                                        <table className="ils-dashboard-table w-full min-w-[900px]">
                                             <thead>
-                                                <tr className="border-b border-slate-200 bg-slate-50">
+                                                <tr className="border-b">
                                                     <th className="w-8 px-4 py-3"></th>
 
-                                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                         Account Manager
                                                     </th>
 
-                                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                         Email
                                                     </th>
 
-                                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                         Customers
                                                     </th>
                                                 </tr>
@@ -621,7 +635,7 @@ export default function AccountManagerAssignments() {
                                                                 key={
                                                                     manager.accountManagerId
                                                                 }
-                                                                className="border-b border-slate-100 last:border-b-0"
+                                                                className="border-b last:border-b-0"
                                                             >
                                                                 <td
                                                                     colSpan={4}
@@ -634,22 +648,22 @@ export default function AccountManagerAssignments() {
                                                                                 manager.accountManagerId
                                                                             )
                                                                         }
-                                                                        className="flex w-full items-center text-left transition hover:bg-slate-50"
+                                                                        className="flex w-full items-center text-left transition hover:bg-brand-surface-tint"
                                                                     >
                                                                         <div className="flex w-8 shrink-0 justify-center">
                                                                             {isExpanded ? (
-                                                                                <ChevronDown className="h-4 w-4 text-slate-400" />
+                                                                                <ChevronDown className="h-4 w-4 text-brand-neutral" />
                                                                             ) : (
-                                                                                <ChevronRight className="h-4 w-4 text-slate-400" />
+                                                                                <ChevronRight className="h-4 w-4 text-brand-neutral" />
                                                                             )}
                                                                         </div>
 
                                                                         <div className="grid flex-1 grid-cols-[1.2fr_1.5fr_100px] items-center gap-4 px-5 py-4">
                                                                             <div>
                                                                                 <div className="flex items-center gap-2">
-                                                                                    <Users className="h-4 w-4 text-slate-400" />
+                                                                                    <Users className="h-4 w-4 text-brand-neutral" />
 
-                                                                                    <span className="text-sm font-medium text-slate-900">
+                                                                                    <span className="text-sm font-medium text-brand-text">
                                                                                         {
                                                                                             manager.accountManagerName
                                                                                         }
@@ -658,9 +672,9 @@ export default function AccountManagerAssignments() {
                                                                             </div>
 
                                                                             <div className="flex items-center gap-2">
-                                                                                <Mail className="h-4 w-4 text-slate-400" />
+                                                                                <Mail className="h-4 w-4 text-brand-neutral" />
 
-                                                                                <span className="text-sm text-slate-600">
+                                                                                <span className="text-sm text-brand-muted">
                                                                                     {
                                                                                         manager.accountManagerEmail
                                                                                     }
@@ -668,7 +682,7 @@ export default function AccountManagerAssignments() {
                                                                             </div>
 
                                                                             <div>
-                                                                                <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                                                                                <span className="inline-flex rounded-none bg-brand-surface-muted px-2.5 py-1 text-xs font-medium text-brand-text">
                                                                                     {
                                                                                         manager
                                                                                             .customers
@@ -690,7 +704,7 @@ export default function AccountManagerAssignments() {
                                                                     </button>
 
                                                                     {isExpanded && (
-                                                                        <div className="border-t border-slate-100 bg-slate-50 px-12 py-4">
+                                                                        <div className="border-t border-brand-border bg-brand-surface-tint px-12 py-4">
                                                                             {(
                                                                                 manager
                                                                                     .customers
@@ -698,35 +712,35 @@ export default function AccountManagerAssignments() {
                                                                                 0
                                                                             ) ===
                                                                                 0 ? (
-                                                                                <div className="rounded-lg border border-dashed border-slate-300 bg-white px-5 py-8 text-center">
-                                                                                    <Building2 className="mx-auto h-7 w-7 text-slate-300" />
+                                                                                <div className="rounded-none border border-dashed border-brand-border bg-brand-surface px-5 py-8 text-center">
+                                                                                    <Building2 className="mx-auto h-7 w-7 text-brand-neutral" />
 
-                                                                                    <p className="mt-2 text-sm font-medium text-slate-700">
+                                                                                    <p className="mt-2 text-sm font-medium text-brand-text">
                                                                                         No customers assigned
                                                                                     </p>
 
-                                                                                    <p className="mt-1 text-xs text-slate-500">
+                                                                                    <p className="mt-1 text-xs text-brand-muted">
                                                                                         This account manager currently has no customers.
                                                                                     </p>
                                                                                 </div>
                                                                             ) : (
-                                                                                <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                                                                                <div className="overflow-x-auto rounded-none border border-brand-border bg-brand-surface">
                                                                                     <table className="w-full min-w-[850px]">
                                                                                         <thead>
-                                                                                            <tr className="border-b border-slate-200 bg-slate-50">
-                                                                                                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                                                            <tr className="border-b">
+                                                                                                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                                                                     Customer
                                                                                                 </th>
 
-                                                                                                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                                                                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                                                                     Owner
                                                                                                 </th>
 
-                                                                                                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                                                                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                                                                     Status
                                                                                                 </th>
 
-                                                                                                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                                                                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                                                                     Action
                                                                                                 </th>
                                                                                             </tr>
@@ -741,13 +755,13 @@ export default function AccountManagerAssignments() {
                                                                                                         key={
                                                                                                             customer.customerId
                                                                                                         }
-                                                                                                        className="border-b border-slate-100 last:border-b-0"
+                                                                                                        className="border-b last:border-b-0"
                                                                                                     >
                                                                                                         <td className="px-4 py-3">
                                                                                                             <div className="flex items-center gap-2">
-                                                                                                                <Building2 className="h-4 w-4 text-slate-400" />
+                                                                                                                <Building2 className="h-4 w-4 text-brand-neutral" />
 
-                                                                                                                <span className="text-sm font-medium text-slate-900">
+                                                                                                                <span className="text-sm font-medium text-brand-text">
                                                                                                                     {
                                                                                                                         customer.companyName
                                                                                                                     }
@@ -755,7 +769,7 @@ export default function AccountManagerAssignments() {
                                                                                                             </div>
                                                                                                         </td>
 
-                                                                                                        <td className="px-4 py-3 text-sm text-slate-600">
+                                                                                                        <td className="px-4 py-3 text-sm text-brand-muted">
                                                                                                             {
                                                                                                                 customer.ownerName
                                                                                                             }
@@ -763,20 +777,11 @@ export default function AccountManagerAssignments() {
 
                                                                                                         <td className="px-4 py-3">
                                                                                                             {customer.isDeleted ? (
-                                                                                                                <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700">
-                                                                                                                    <XCircle className="h-3.5 w-3.5" />
-                                                                                                                    Deleted
-                                                                                                                </span>
+                                                                                                                <DashboardStatusBadge tone="negative">Deleted</DashboardStatusBadge>
                                                                                                             ) : customer.isActive ? (
-                                                                                                                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
-                                                                                                                    <CheckCircle2 className="h-3.5 w-3.5" />
-                                                                                                                    Active
-                                                                                                                </span>
+                                                                                                                <DashboardStatusBadge tone="positive">Active</DashboardStatusBadge>
                                                                                                             ) : (
-                                                                                                                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
-                                                                                                                    <XCircle className="h-3.5 w-3.5" />
-                                                                                                                    Suspended
-                                                                                                                </span>
+                                                                                                                <DashboardStatusBadge tone="negative">Inactive</DashboardStatusBadge>
                                                                                                             )}
                                                                                                         </td>
 
@@ -785,32 +790,25 @@ export default function AccountManagerAssignments() {
                                                                                                                 {!customer.isDeleted &&
                                                                                                                     customer.isActive && (
                                                                                                                         <>
-                                                                                                                            <button
+                                                                                                                                                                                                                                                        <button
                                                                                                                                 type="button"
-                                                                                                                                onClick={() =>
-                                                                                                                                    openChangeModal(
-                                                                                                                                        customer,
-                                                                                                                                        manager.accountManagerId
-                                                                                                                                    )
-                                                                                                                                }
-                                                                                                                                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                                                                                                                                id={`assignment-actions-${customer.customerId}`}
+                                                                                                                                aria-label="Assignment actions"
+                                                                                                                                aria-haspopup="menu"
+                                                                                                                                aria-expanded={openActionsId === customer.customerId}
+                                                                                                                                className="ils-dashboard-action-trigger"
+                                                                                                                                onClick={() => setOpenActionsId(current => current === customer.customerId ? null : customer.customerId)}
                                                                                                                             >
-                                                                                                                                <UserPlus className="h-3.5 w-3.5" />
-                                                                                                                                Change Manager
+                                                                                                                                <MoreHorizontal size={18} />
                                                                                                                             </button>
+                                                                                                                            {openActionsId === customer.customerId && (
+                                                                                                                                <DashboardActionMenu anchorId={`assignment-actions-${customer.customerId}`}>
+                                                                                                                                    <DashboardActionItem action="change-manager" onClick={() => { setOpenActionsId(null); openChangeModal(customer, manager.accountManagerId); }} />
+                                                                                                                                    <div className="ils-dashboard-action-separator" role="separator" />
+                                                                                                                                    <DashboardActionItem action="remove" onClick={() => { setOpenActionsId(null); openRemoveModal(customer); }} />
+                                                                                                                                </DashboardActionMenu>
+                                                                                                                            )}
 
-                                                                                                                            <button
-                                                                                                                                type="button"
-                                                                                                                                onClick={() =>
-                                                                                                                                    openRemoveModal(
-                                                                                                                                        customer
-                                                                                                                                    )
-                                                                                                                                }
-                                                                                                                                className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-600 transition hover:bg-red-50"
-                                                                                                                            >
-                                                                                                                                <UserMinus className="h-3.5 w-3.5" />
-                                                                                                                                Remove
-                                                                                                                            </button>
                                                                                                                         </>
                                                                                                                     )}
                                                                                                             </div>
@@ -859,26 +857,26 @@ export default function AccountManagerAssignments() {
                     {activeTab === "customers" && (
                         <div>
                             <div className="mb-3">
-                                <h2 className="text-lg font-semibold text-slate-900">
+                                <h2 className="text-lg font-semibold text-brand-primary">
                                     Unassigned Customers
                                 </h2>
 
-                                <p className="mt-1 text-sm text-slate-500">
+                                <p className="mt-1 text-sm text-brand-muted">
                                     Customers that are not currently assigned to any account manager.
                                 </p>
                             </div>
 
-                            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                            <div className="ils-dashboard-table-surface">
                                 {paginatedUnassignedCustomers.length ===
                                     0 ? (
                                     <div className="px-6 py-12 text-center">
-                                        <Building2 className="mx-auto h-8 w-8 text-slate-300" />
+                                        <Building2 className="mx-auto h-8 w-8 text-brand-neutral" />
 
-                                        <p className="mt-3 text-sm font-medium text-slate-700">
+                                        <p className="mt-3 text-sm font-medium text-brand-text">
                                             No unassigned customers found
                                         </p>
 
-                                        <p className="mt-1 text-sm text-slate-500">
+                                        <p className="mt-1 text-sm text-brand-muted">
                                             All customers are currently assigned or no customer matches your search.
                                         </p>
                                     </div>
@@ -886,20 +884,20 @@ export default function AccountManagerAssignments() {
                                     <div className="overflow-x-auto">
                                         <table className="w-full min-w-[800px]">
                                             <thead>
-                                                <tr className="border-b border-slate-200 bg-slate-50">
-                                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                <tr className="border-b">
+                                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                         Customer
                                                     </th>
 
-                                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                         Owner
                                                     </th>
 
-                                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                         Status
                                                     </th>
 
-                                                    <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                                    <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                         Action
                                                     </th>
                                                 </tr>
@@ -912,13 +910,13 @@ export default function AccountManagerAssignments() {
                                                             key={
                                                                 customer.customerId
                                                             }
-                                                            className="border-b border-slate-100 last:border-b-0"
+                                                            className="border-b last:border-b-0"
                                                         >
                                                             <td className="px-5 py-4">
                                                                 <div className="flex items-center gap-3">
-                                                                    <Building2 className="h-4 w-4 text-slate-400" />
+                                                                    <Building2 className="h-4 w-4 text-brand-neutral" />
 
-                                                                    <span className="text-sm font-medium text-slate-900">
+                                                                    <span className="text-sm font-medium text-brand-text">
                                                                         {
                                                                             customer.companyName
                                                                         }
@@ -926,7 +924,7 @@ export default function AccountManagerAssignments() {
                                                                 </div>
                                                             </td>
 
-                                                            <td className="px-5 py-4 text-sm text-slate-600">
+                                                            <td className="px-5 py-4 text-sm text-brand-muted">
                                                                 {
                                                                     customer.ownerName
                                                                 }
@@ -934,38 +932,18 @@ export default function AccountManagerAssignments() {
 
                                                             <td className="px-5 py-4">
                                                                 {customer.isDeleted ? (
-                                                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700">
-                                                                        <XCircle className="h-3.5 w-3.5" />
-                                                                        Deleted
-                                                                    </span>
+                                                                    <DashboardStatusBadge tone="negative">Deleted</DashboardStatusBadge>
                                                                 ) : customer.isActive ? (
-                                                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
-                                                                        <CheckCircle2 className="h-3.5 w-3.5" />
-                                                                        Active
-                                                                    </span>
+                                                                    <DashboardStatusBadge tone="positive">Active</DashboardStatusBadge>
                                                                 ) : (
-                                                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
-                                                                        <XCircle className="h-3.5 w-3.5" />
-                                                                        Suspended
-                                                                    </span>
+                                                                    <DashboardStatusBadge tone="negative">Inactive</DashboardStatusBadge>
                                                                 )}
                                                             </td>
 
                                                             <td className="px-5 py-4 text-right">
                                                                 {!customer.isDeleted &&
                                                                     customer.isActive && (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() =>
-                                                                                openAssignModal(
-                                                                                    customer
-                                                                                )
-                                                                            }
-                                                                            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white transition hover:bg-slate-800"
-                                                                        >
-                                                                            <UserPlus className="h-3.5 w-3.5" />
-                                                                            Assign
-                                                                        </button>
+                                                                        <DashboardButton variant="primary" icon={UserPlus} onClick={() => openAssignModal(customer)}>Assign</DashboardButton>
                                                                     )}
                                                             </td>
                                                         </tr>
@@ -1001,16 +979,16 @@ export default function AccountManagerAssignments() {
 
             {/* Assign Modal */}
             {assignModalCustomer && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
-                    <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
-                        <div className="border-b border-slate-200 px-6 py-5">
+                <div className="ils-dashboard-modal-overlay">
+                    <div className="ils-dashboard-modal-panel">
+                        <div className="ils-dashboard-modal-header">
                             <div className="flex items-start justify-between gap-4">
                                 <div>
-                                    <h2 className="text-lg font-semibold text-slate-900">
+                                    <h2 className="text-lg font-semibold text-brand-primary">
                                         Assign Customer
                                     </h2>
 
-                                    <p className="mt-1 text-sm text-slate-500">
+                                    <p className="mt-1 text-sm text-brand-muted">
                                         Assign this customer to an Account Manager.
                                     </p>
                                 </div>
@@ -1019,26 +997,26 @@ export default function AccountManagerAssignments() {
                                     type="button"
                                     onClick={closeAssignModal}
                                     disabled={assigning}
-                                    className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="rounded-none p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                     <XCircle className="h-5 w-5" />
                                 </button>
                             </div>
                         </div>
 
-                        <div className="space-y-5 px-6 py-5">
-                            <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-                                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                        <div className="ils-dashboard-modal-body">
+                            <div className="rounded-none border border-brand-border bg-brand-surface-tint px-4 py-3">
+                                <p className="text-xs font-medium uppercase tracking-wide text-brand-muted">
                                     Customer
                                 </p>
 
-                                <p className="mt-1 text-sm font-semibold text-slate-900">
+                                <p className="mt-1 text-sm font-semibold text-brand-text">
                                     {
                                         assignModalCustomer.companyName
                                     }
                                 </p>
 
-                                <p className="mt-1 text-xs text-slate-500">
+                                <p className="mt-1 text-xs text-brand-muted">
                                     {
                                         assignModalCustomer.ownerName
                                     }
@@ -1046,7 +1024,7 @@ export default function AccountManagerAssignments() {
                             </div>
 
                             <div>
-                                <label className="mb-2 block text-sm font-medium text-slate-700">
+                                <label className="mb-2 block text-sm font-medium text-brand-text">
                                     Account Manager
                                 </label>
 
@@ -1060,7 +1038,7 @@ export default function AccountManagerAssignments() {
                                         )
                                     }
                                     disabled={assigning}
-                                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100 disabled:bg-slate-50"
+                                    className="ils-dashboard-modal-select"
                                 >
                                     <option value="">
                                         Select Account Manager
@@ -1083,40 +1061,39 @@ export default function AccountManagerAssignments() {
                                         )
                                     )}
                                 </select>
+<ApiFieldError errors={assignFields} field="accountManagerId" />
                             </div>
 
                             {assignError && (
-                                <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3">
-                                    <p className="text-sm text-red-700">
+                                <div className="rounded-none border border-brand-danger-border bg-brand-danger-soft px-4 py-3">
+                                    <p className="text-sm text-brand-danger">
                                         {assignError}
                                     </p>
                                 </div>
                             )}
                         </div>
 
-                        <div className="flex items-center justify-end gap-3 border-t border-slate-200 px-6 py-4">
-                            <button
+                        <div className="ils-dashboard-modal-footer">
+                            <DashboardButton variant="secondary"
                                 type="button"
                                 onClick={closeAssignModal}
                                 disabled={assigning}
-                                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 Cancel
-                            </button>
+                            </DashboardButton>
 
-                            <button
+                            <DashboardButton variant="primary"
                                 type="button"
                                 onClick={handleAssign}
                                 disabled={
                                     assigning ||
                                     !selectedAccountManagerId
                                 }
-                                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {assigning
                                     ? "Assigning..."
                                     : "Assign Customer"}
-                            </button>
+                            </DashboardButton>
                         </div>
                     </div>
                 </div>
@@ -1124,16 +1101,16 @@ export default function AccountManagerAssignments() {
 
             {/* Change Account Manager Modal */}
             {changeModalCustomer && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
-                    <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
-                        <div className="border-b border-slate-200 px-6 py-5">
+                <div className="ils-dashboard-modal-overlay">
+                    <div className="ils-dashboard-modal-panel">
+                        <div className="ils-dashboard-modal-header">
                             <div className="flex items-start justify-between gap-4">
                                 <div>
-                                    <h2 className="text-lg font-semibold text-slate-900">
+                                    <h2 className="text-lg font-semibold text-brand-primary">
                                         Change Account Manager
                                     </h2>
 
-                                    <p className="mt-1 text-sm text-slate-500">
+                                    <p className="mt-1 text-sm text-brand-muted">
                                         Move this customer to another Account Manager.
                                     </p>
                                 </div>
@@ -1144,26 +1121,26 @@ export default function AccountManagerAssignments() {
                                         closeChangeModal
                                     }
                                     disabled={changing}
-                                    className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="rounded-none p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                     <XCircle className="h-5 w-5" />
                                 </button>
                             </div>
                         </div>
 
-                        <div className="space-y-5 px-6 py-5">
-                            <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-                                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                        <div className="ils-dashboard-modal-body">
+                            <div className="rounded-none border border-brand-border bg-brand-surface-tint px-4 py-3">
+                                <p className="text-xs font-medium uppercase tracking-wide text-brand-muted">
                                     Customer
                                 </p>
 
-                                <p className="mt-1 text-sm font-semibold text-slate-900">
+                                <p className="mt-1 text-sm font-semibold text-brand-text">
                                     {
                                         changeModalCustomer.companyName
                                     }
                                 </p>
 
-                                <p className="mt-1 text-xs text-slate-500">
+                                <p className="mt-1 text-xs text-brand-muted">
                                     {
                                         changeModalCustomer.ownerName
                                     }
@@ -1171,7 +1148,7 @@ export default function AccountManagerAssignments() {
                             </div>
 
                             <div>
-                                <label className="mb-2 block text-sm font-medium text-slate-700">
+                                <label className="mb-2 block text-sm font-medium text-brand-text">
                                     New Account Manager
                                 </label>
 
@@ -1185,7 +1162,7 @@ export default function AccountManagerAssignments() {
                                         )
                                     }
                                     disabled={changing}
-                                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100 disabled:bg-slate-50"
+                                    className="ils-dashboard-modal-select"
                                 >
                                     <option value="">
                                         Select Account Manager
@@ -1214,30 +1191,30 @@ export default function AccountManagerAssignments() {
                                             )
                                         )}
                                 </select>
+<ApiFieldError errors={changeFields} field="accountManagerId" />
                             </div>
 
                             {changeError && (
-                                <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3">
-                                    <p className="text-sm text-red-700">
+                                <div className="rounded-none border border-brand-danger-border bg-brand-danger-soft px-4 py-3">
+                                    <p className="text-sm text-brand-danger">
                                         {changeError}
                                     </p>
                                 </div>
                             )}
                         </div>
 
-                        <div className="flex items-center justify-end gap-3 border-t border-slate-200 px-6 py-4">
-                            <button
+                        <div className="ils-dashboard-modal-footer">
+                            <DashboardButton variant="secondary"
                                 type="button"
                                 onClick={
                                     closeChangeModal
                                 }
                                 disabled={changing}
-                                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 Cancel
-                            </button>
+                            </DashboardButton>
 
-                            <button
+                            <DashboardButton variant="primary"
                                 type="button"
                                 onClick={
                                     handleChangeAccountManager
@@ -1246,12 +1223,11 @@ export default function AccountManagerAssignments() {
                                     changing ||
                                     !selectedNewAccountManagerId
                                 }
-                                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {changing
                                     ? "Changing..."
                                     : "Change Manager"}
-                            </button>
+                            </DashboardButton>
                         </div>
                     </div>
                 </div>
@@ -1259,16 +1235,16 @@ export default function AccountManagerAssignments() {
 
             {/* Remove Account Manager Modal */}
             {removeModalCustomer && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
-                    <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
-                        <div className="border-b border-slate-200 px-6 py-5">
+                <div className="ils-dashboard-modal-overlay">
+                    <div className="ils-dashboard-modal-panel">
+                        <div className="ils-dashboard-modal-header">
                             <div className="flex items-start justify-between gap-4">
                                 <div>
-                                    <h2 className="text-lg font-semibold text-slate-900">
+                                    <h2 className="text-lg font-semibold text-brand-primary">
                                         Remove Account Manager
                                     </h2>
 
-                                    <p className="mt-1 text-sm text-slate-500">
+                                    <p className="mt-1 text-sm text-brand-muted">
                                         Remove the current Account Manager assignment from this customer.
                                     </p>
                                 </div>
@@ -1277,34 +1253,34 @@ export default function AccountManagerAssignments() {
                                     type="button"
                                     onClick={closeRemoveModal}
                                     disabled={removing}
-                                    className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="rounded-none p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                     <XCircle className="h-5 w-5" />
                                 </button>
                             </div>
                         </div>
 
-                        <div className="space-y-5 px-6 py-5">
-                            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-4">
+                        <div className="ils-dashboard-modal-body">
+                            <div className="rounded-none border border-brand-danger-border bg-brand-danger-soft px-4 py-4">
                                 <div className="flex items-start gap-3">
-                                    <UserMinus className="mt-0.5 h-5 w-5 shrink-0 text-red-500" />
+                                    <UserMinus className="mt-0.5 h-5 w-5 shrink-0 text-brand-danger" />
 
                                     <div>
-                                        <p className="text-sm font-semibold text-red-800">
+                                        <p className="text-sm font-semibold text-brand-danger">
                                             Are you sure?
                                         </p>
 
-                                        <p className="mt-1 text-sm text-red-700">
+                                        <p className="mt-1 text-sm text-brand-danger">
                                             This will remove the Account Manager assignment from:
                                         </p>
 
-                                        <p className="mt-2 text-sm font-semibold text-red-900">
+                                        <p className="mt-2 text-sm font-semibold text-brand-danger">
                                             {
                                                 removeModalCustomer.companyName
                                             }
                                         </p>
 
-                                        <p className="mt-1 text-xs text-red-700">
+                                        <p className="mt-1 text-xs text-brand-danger">
                                             {
                                                 removeModalCustomer.ownerName
                                             }
@@ -1314,38 +1290,36 @@ export default function AccountManagerAssignments() {
                             </div>
 
                             {removeError && (
-                                <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3">
-                                    <p className="text-sm text-red-700">
+                                <div className="rounded-none border border-brand-danger-border bg-brand-danger-soft px-4 py-3">
+                                    <p className="text-sm text-brand-danger">
                                         {removeError}
                                     </p>
                                 </div>
                             )}
                         </div>
 
-                        <div className="flex items-center justify-end gap-3 border-t border-slate-200 px-6 py-4">
-                            <button
+                        <div className="ils-dashboard-modal-footer">
+                            <DashboardButton variant="secondary"
                                 type="button"
                                 onClick={closeRemoveModal}
                                 disabled={removing}
-                                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 Cancel
-                            </button>
+                            </DashboardButton>
 
-                            <button
+                            <DashboardButton variant="danger"
                                 type="button"
                                 onClick={
                                     handleRemoveAccountManager
                                 }
                                 disabled={removing}
-                                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 <UserMinus className="h-4 w-4" />
 
                                 {removing
                                     ? "Removing..."
                                     : "Remove Manager"}
-                            </button>
+                            </DashboardButton>
                         </div>
                     </div>
                 </div>
@@ -1372,8 +1346,8 @@ function Pagination({
     );
 
     return (
-        <div className="flex flex-col gap-3 border-t border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-slate-500">
+        <div className="flex flex-col gap-3 border-t border-brand-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-brand-muted">
                 Showing {start}-{end} of {totalItems}
             </p>
 
@@ -1384,7 +1358,7 @@ function Pagination({
                     onClick={() =>
                         onPageChange(page - 1)
                     }
-                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="rounded-none border border-brand-border px-3 py-1.5 text-xs font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
                 >
                     Previous
                 </button>
@@ -1399,9 +1373,9 @@ function Pagination({
                         onClick={() =>
                             onPageChange(pageNumber)
                         }
-                        className={`h-8 min-w-8 rounded-lg px-2 text-xs font-medium transition ${pageNumber === page
-                                ? "bg-slate-900 text-white"
-                                : "text-slate-600 hover:bg-slate-100"
+                        className={`h-8 min-w-8 rounded-none px-2 text-xs font-medium transition ${pageNumber === page
+                                ? "bg-brand-primary text-brand-inverse"
+                                : "text-brand-muted hover:bg-brand-surface-muted"
                             }`}
                     >
                         {pageNumber}
@@ -1416,7 +1390,7 @@ function Pagination({
                     onClick={() =>
                         onPageChange(page + 1)
                     }
-                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="rounded-none border border-brand-border px-3 py-1.5 text-xs font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
                 >
                     Next
                 </button>

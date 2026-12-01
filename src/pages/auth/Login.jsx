@@ -1,9 +1,12 @@
+import { LoadingSpinner } from "../../components/common/LoadingScreen";
+import { extractApiErrorMessage } from '../../utils/errorUtils.js';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { login, getMe } from '../../auth/authService';
 import { useAuth } from '../../auth/AuthContext';
 import { setAccessToken } from '../../services/api';
 import { getPortalHome } from '../../auth/portalHome';
+import dashboardHero from '../../assets/branding/dashboard-hero.webp';
 
 export default function Login() {
     const [email, setEmail] = useState('');
@@ -41,16 +44,9 @@ export default function Login() {
         } catch (err) {
             console.error(err);
 
-            if (err.response?.status === 429) {
-                setError(
-                    err.response.data?.message ||
-                    'You have exceeded the allowed number of requests. Please try again later.'
-                );
-            } else {
-                setError(
-                    'Login failed. Please check your email or password.'
-                );
-            }
+            setError(err.response?.status === 401
+                ? 'Login failed. Please check your email or password.'
+                : extractApiErrorMessage(err, 'Login failed. Please try again.'));
         }
 
         finally {
@@ -61,10 +57,9 @@ export default function Login() {
     return (
         <div
             className="relative flex min-h-screen items-center justify-center bg-slate-950 bg-cover bg-center"
-            style={{
-                backgroundImage: `url(${new URL('../../assets/branding/dashboard-hero.png', import.meta.url).href})`,
-            }}
         >
+            <img src={dashboardHero} alt="" aria-hidden="true" loading="eager" fetchPriority="high"
+                className="absolute inset-0 h-full w-full object-cover object-center" />
             <div className="absolute inset-0 bg-slate-950/65" />
 
             <div className="relative z-10 w-full max-w-md rounded-xl border border-white/20 bg-white p-8 shadow-2xl">
@@ -73,7 +68,7 @@ export default function Login() {
                 </h2>
 
                 {error && (
-                    <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+                    <div role="alert" className="mb-4 rounded-lg border border-brand-danger-border bg-brand-danger-soft p-3 text-sm text-brand-danger">
                         {error}
                     </div>
                 )}
@@ -86,6 +81,7 @@ export default function Login() {
 
                         <input
                             type="email"
+                            autoComplete="username"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             className="w-full rounded-lg border border-gray-300 p-2.5 text-gray-800 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -100,6 +96,7 @@ export default function Login() {
 
                         <input
                             type="password"
+                            autoComplete="current-password"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             className="w-full rounded-lg border border-gray-300 p-2.5 text-gray-800 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -122,7 +119,12 @@ export default function Login() {
                         disabled={loading}
                         className="w-full rounded-lg bg-blue-600 py-2.5 font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
                     >
-                        {loading ? 'Signing in...' : 'Sign in'}
+                        {loading ? (
+                            <span className="flex items-center justify-center gap-2">
+                                <LoadingSpinner small inverse showLabel={false} label="Signing in" />
+                                Signing in...
+                            </span>
+                        ) : 'Sign in'}
                     </button>
 
                     <button

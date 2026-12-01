@@ -1,3 +1,7 @@
+import { countryCodes, sanitizeCountryCode, sanitizeNationalPhoneInput } from "../../../utils/phoneInput.js";
+import ApiFieldError from '../../../components/common/ApiFieldError';
+import { extractApiErrorMessage, extractApiFieldErrors } from '../../../utils/errorUtils.js';
+import SharedCmsPageHero from "../../../components/common/SharedCmsPageHero";
 import { useState } from 'react';
 import quoteRequestsService from '../../../services/quoteRequestsService';
 
@@ -14,18 +18,21 @@ const countries = [
 ];
 
 const inputClass =
-    'mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:ring-4 focus:ring-sky-100';
+    'mt-2 w-full rounded-none border border-brand-primary-hover bg-brand-surface px-4 py-3 text-sm text-brand-text outline-none transition placeholder:text-brand-muted focus:border-brand-accent focus:ring-2 focus:ring-brand-accent/15';
 
-const labelClass = 'text-sm font-medium text-slate-700';
+const labelClass = 'text-sm font-medium text-brand-text';
 
 const optionClass =
-    'relative flex min-h-12 cursor-pointer items-center justify-center border border-slate-200 bg-white px-4 py-3 text-center text-sm font-semibold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700';
+    'relative flex min-h-12 cursor-pointer items-center justify-center border border-brand-primary-hover bg-brand-surface px-4 py-3 text-center text-sm font-semibold text-brand-text transition hover:border-brand-accent hover:bg-brand-bg hover:text-brand-accent';
 
 export default function GetAQuote() {
+    const [countryCode, setCountryCode] = useState('');
     const [interests, setInterests] = useState([]);
     const [transport, setTransport] = useState([]);
     const [shipments, setShipments] = useState('');
     const [submitted, setSubmitted] = useState(false);
+    const [submissionError, setSubmissionError] = useState('');
+    const [fieldErrors, setFieldErrors] = useState({});
 
     const handleSubmit = async (event) => {
         event.preventDefault();
@@ -34,6 +41,8 @@ export default function GetAQuote() {
         const formData = new FormData(form);
 
         setSubmitted(false);
+        setSubmissionError('');
+        setFieldErrors({});
 
         const interestType =
             interests.includes('Import') && interests.includes('Export')
@@ -82,6 +91,7 @@ export default function GetAQuote() {
             setSubmitted(true);
 
             form.reset();
+            setCountryCode('');
             setInterests([]);
             setTransport([]);
             setShipments('');
@@ -97,6 +107,8 @@ export default function GetAQuote() {
             );
 
             setSubmitted(false);
+            setFieldErrors(extractApiFieldErrors(error));
+            setSubmissionError(extractApiErrorMessage(error, 'Failed to submit your quote request.'));
         }
     };
 
@@ -109,48 +121,36 @@ export default function GetAQuote() {
     };
 
     return (
-        <main className="bg-white">
-            {/* ==================== Hero ==================== */}
-            <section className="relative overflow-hidden bg-slate-950 pt-32 pb-20 sm:pt-36 sm:pb-24">
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(14,165,233,0.16),transparent_40%)]" />
-                <div className="absolute -left-24 top-20 h-72 w-72 rounded-full bg-sky-500/10 blur-3xl" />
-                <div className="absolute -right-24 bottom-0 h-80 w-80 rounded-full bg-sky-400/10 blur-3xl" />
-
-                <div className="relative mx-auto max-w-7xl px-6 text-center lg:px-8">
-                    <p className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-400">
-                        Contact ILS
-                    </p>
-
-                    <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white sm:text-5xl lg:text-6xl">
-                        Get A Quote
-                    </h1>
-
-                    <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-sky-400 sm:text-lg">
-                        Fill in the form and our experts will contact you.
-                    </p>
-                </div>
-            </section>
+        <main className="bg-brand-surface">
+            {/* Shared public website hero */}
+            <SharedCmsPageHero label="Contact ILS" title="Get A Quote">
+                <p>Fill in the form and our experts will contact you.</p>
+            </SharedCmsPageHero>
 
             {/* ==================== Quote Form ==================== */}
-            <section className="bg-slate-50 py-20 sm:py-24">
+            <section className="bg-brand-bg py-14 sm:py-20">
                 <div className="mx-auto max-w-5xl px-6 lg:px-8">
                     <div className="mb-10 max-w-2xl">
-                        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-600">
+                        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-brand-accent">
                             Quote Request
                         </p>
 
-                        <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
+                        <h2 className="mt-3 text-xl font-semibold tracking-tight text-brand-text sm:text-2xl">
                             Tell us about your shipment
                         </h2>
 
-                        <p className="mt-4 text-base leading-7 text-slate-600">
+                        <p className="mt-4 text-base leading-7 text-brand-muted">
                             Share your requirements and our logistics team will get in
                             touch with you.
                         </p>
                     </div>
 
-                    <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-9">
-                        <form onSubmit={handleSubmit} className="space-y-6">
+                    <div className="rounded-none border border-brand-primary-hover bg-brand-surface p-4 shadow-sm sm:p-9">
+                        <form onSubmit={handleSubmit} onChange={(event) => {
+                            const name = event.target.name?.toLowerCase();
+                            const field = name === "cellphone" ? "phone" : name;
+                            if (field) setFieldErrors(current => { const next = { ...current }; delete next[field]; return next; });
+                        }} className="space-y-6">
                             <div className="grid gap-5 sm:grid-cols-2">
                                 <div>
                                     <label
@@ -162,12 +162,13 @@ export default function GetAQuote() {
 
                                     <input
                                         id="firstName"
-                                        name="firstName"
+                                        name="firstName" aria-invalid={Boolean(fieldErrors["firstname"]?.length)}
                                         type="text"
                                         placeholder="First Name"
                                         required
                                         className={inputClass}
                                     />
+                                    <ApiFieldError errors={fieldErrors} field="firstName" />
                                 </div>
 
                                 <div>
@@ -180,12 +181,13 @@ export default function GetAQuote() {
 
                                     <input
                                         id="lastName"
-                                        name="lastName"
+                                        name="lastName" aria-invalid={Boolean(fieldErrors["lastname"]?.length)}
                                         type="text"
                                         placeholder="Last Name"
                                         required
                                         className={inputClass}
                                     />
+                                    <ApiFieldError errors={fieldErrors} field="lastName" />
                                 </div>
 
                                 <div>
@@ -198,12 +200,13 @@ export default function GetAQuote() {
 
                                     <input
                                         id="company"
-                                        name="company"
+                                        name="company" aria-invalid={Boolean(fieldErrors["company"]?.length)}
                                         type="text"
                                         placeholder="Company"
                                         required
                                         className={inputClass}
                                     />
+                                    <ApiFieldError errors={fieldErrors} field="company" />
                                 </div>
 
                                 <div>
@@ -216,8 +219,9 @@ export default function GetAQuote() {
 
                                     <select
                                         id="country"
-                                        name="country"
+                                        name="country" aria-invalid={Boolean(fieldErrors["country"]?.length)}
                                         defaultValue=""
+                                        onChange={(event) => setCountryCode(countryCodes[event.target.value] ?? '')}
                                         required
                                         className={inputClass}
                                     >
@@ -234,6 +238,7 @@ export default function GetAQuote() {
                                             </option>
                                         ))}
                                     </select>
+                                    <ApiFieldError errors={fieldErrors} field="country" />
                                 </div>
 
                                 <div>
@@ -246,21 +251,30 @@ export default function GetAQuote() {
 
                                     <div className="mt-2 flex gap-3">
                                         <input
-                                            name="countryCode"
+                                            name="countryCode" required pattern="[+]?[1-9][0-9]{0,2}" inputMode="tel" aria-invalid={Boolean(fieldErrors["countrycode"]?.length)}
                                             type="text"
                                             placeholder="+20"
+                                            value={countryCode}
+                                            onChange={(event) => setCountryCode(sanitizeCountryCode(event.target.value))}
+                                            autoComplete="tel-country-code"
                                             aria-label="Country code"
-                                            className="w-24 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
+                                            className="w-24 rounded-none border border-brand-primary-hover bg-brand-surface px-4 py-3 text-sm text-brand-text outline-none transition placeholder:text-brand-muted focus:border-brand-accent focus:ring-2 focus:ring-brand-accent/15"
                                         />
 
                                         <input
+                                            onInput={sanitizeNationalPhoneInput}
+                                            inputMode="numeric" pattern="[0-9]+"
                                             id="cellPhone"
-                                            name="cellPhone"
+                                            name="cellPhone" aria-invalid={Boolean(fieldErrors["phone"]?.length)}
                                             type="tel"
                                             placeholder="Cell Phone"
                                             required
-                                            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
+                                            className="min-w-0 flex-1 rounded-none border border-brand-primary-hover bg-brand-surface px-4 py-3 text-sm text-brand-text outline-none transition placeholder:text-brand-muted focus:border-brand-accent focus:ring-2 focus:ring-brand-accent/15"
                                         />
+                                    </div>
+                                    <div className="mt-1 min-w-0 break-words">
+                                        <ApiFieldError errors={fieldErrors} field="countryCode" />
+                                        <ApiFieldError errors={fieldErrors} field="phone" />
                                     </div>
                                 </div>
 
@@ -274,12 +288,13 @@ export default function GetAQuote() {
 
                                     <input
                                         id="email"
-                                        name="email"
+                                        name="email" aria-invalid={Boolean(fieldErrors["email"]?.length)}
                                         type="email"
                                         placeholder="you@company.com"
                                         required
                                         className={inputClass}
                                     />
+                                    <ApiFieldError errors={fieldErrors} field="email" />
                                 </div>
                             </div>
 
@@ -293,11 +308,12 @@ export default function GetAQuote() {
 
                                 <textarea
                                     id="message"
-                                    name="message"
+                                    name="message" aria-invalid={Boolean(fieldErrors["message"]?.length)}
                                     rows={5}
                                     placeholder="Tell us about your requirements..."
                                     className={`${inputClass} resize-y`}
                                 />
+                                    <ApiFieldError errors={fieldErrors} field="message" />
                             </div>
 
                             <div className="grid gap-6 lg:grid-cols-2">
@@ -307,7 +323,7 @@ export default function GetAQuote() {
                                             What are you interested in?
                                         </p>
 
-                                        <span className="text-xs text-slate-400">
+                                        <span className="text-xs text-brand-muted">
                                             Select all that apply
                                         </span>
                                     </div>
@@ -355,12 +371,12 @@ export default function GetAQuote() {
                                                                 ? 'rounded-r-xl'
                                                                 : ''
                                                             } ${isSelected
-                                                                ? 'z-10 border-sky-500 bg-sky-50 text-sky-700 shadow-sm'
+                                                                ? 'z-10 border-brand-accent bg-brand-bg text-brand-accent shadow-sm'
                                                                 : ''
                                                             }`}
                                                     >
                                                         {isSelected && (
-                                                            <span className="absolute left-3 flex h-5 w-5 items-center justify-center rounded-full bg-sky-500 text-[11px] font-bold text-white">
+                                                            <span className="absolute left-3 flex h-5 w-5 items-center justify-center rounded-full bg-brand-accent text-[11px] font-bold text-brand-surface">
                                                                 ✓
                                                             </span>
                                                         )}
@@ -410,12 +426,12 @@ export default function GetAQuote() {
                                                             ? 'rounded-r-xl'
                                                             : ''
                                                         } ${isSelected
-                                                            ? 'z-10 border-sky-500 bg-sky-50 text-sky-700 shadow-sm'
+                                                            ? 'z-10 border-brand-accent bg-brand-bg text-brand-accent shadow-sm'
                                                             : ''
                                                         }`}
                                                 >
                                                     {isSelected && (
-                                                        <span className="absolute left-3 flex h-5 w-5 items-center justify-center rounded-full bg-sky-500 text-[11px] font-bold text-white">
+                                                        <span className="absolute left-3 flex h-5 w-5 items-center justify-center rounded-full bg-brand-accent text-[11px] font-bold text-brand-surface">
                                                             ✓
                                                         </span>
                                                     )}
@@ -453,12 +469,12 @@ export default function GetAQuote() {
                                                             ? 'rounded-r-xl'
                                                             : ''
                                                         } ${isSelected
-                                                            ? 'z-10 border-sky-500 bg-sky-50 text-sky-700 shadow-sm'
+                                                            ? 'z-10 border-brand-accent bg-brand-bg text-brand-accent shadow-sm'
                                                             : ''
                                                         }`}
                                                 >
                                                     {isSelected && (
-                                                        <span className="absolute left-3 flex h-5 w-5 items-center justify-center rounded-full bg-sky-500 text-[11px] font-bold text-white">
+                                                        <span className="absolute left-3 flex h-5 w-5 items-center justify-center rounded-full bg-brand-accent text-[11px] font-bold text-brand-surface">
                                                             ✓
                                                         </span>
                                                     )}
@@ -471,21 +487,26 @@ export default function GetAQuote() {
                                 </div>
                             </div>
 
-                            <div className="flex flex-col gap-4 border-t border-slate-100 pt-6 sm:flex-row sm:items-center sm:justify-between">
-                                <p className="text-sm text-slate-500">
+                            <div className="flex flex-col gap-4 border-t border-brand-surface pt-6 sm:flex-row sm:items-center sm:justify-between">
+                                <p className="text-sm text-brand-muted">
                                     Our experts will review your requirements and contact you.
                                 </p>
 
                                 <button
                                     type="submit"
-                                    className="inline-flex items-center justify-center rounded-xl bg-sky-500 px-7 py-3.5 text-sm font-semibold text-white shadow-lg shadow-sky-950/10 transition hover:bg-sky-400 focus:outline-none focus:ring-4 focus:ring-sky-100"
+                                    className="inline-flex items-center justify-center rounded-none bg-brand-accent px-7 py-3.5 text-sm font-semibold text-brand-surface shadow-lg shadow-sky-950/10 transition hover:bg-brand-accent focus:outline-none focus:ring-4 focus:ring-brand-bg"
                                 >
                                     Submit
                                 </button>
                             </div>
 
+                            {submissionError && (
+                                <div role="alert" className="border border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
+                                    {submissionError}
+                                </div>
+                            )}
                             {submitted && (
-                                <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700">
+                                <div className="rounded-none border border-brand-accent bg-brand-bg px-4 py-3 text-sm font-medium text-brand-accent">
                                     Your quote request has been submitted successfully.
                                 </div>
                             )}

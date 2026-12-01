@@ -1,14 +1,20 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
+import PageSkeleton from "./PageSkeleton";
 import { Menu, X, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import ilsLogo from '../../assets/branding/ils-logo-horizontal.png';
 import UserMenu from '../navigation/UserMenu';
+import '../dashboard/internal-portal-theme.css';
 
 export default function PortalLayout({
     Sidebar,
     headerActions = null,
+    portalNotice = null,
+    profilePath = undefined,
+    onEndImpersonation = undefined,
     mainClassName = '',
+    portalClassName = '',
 }) {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [isDesktopCollapsed, setIsDesktopCollapsed] = useState(() => {
@@ -50,9 +56,10 @@ export default function PortalLayout({
         };
     }, [mobileMenuOpen]);
 
+
     const sidebarContent = (
         <>
-            <div className="flex h-20 shrink-0 items-center justify-between border-b border-slate-800 px-5">
+            <div className="ils-portal-sidebar-brand flex h-20 shrink-0 items-center justify-between border-b px-5">
                 <Link
                     to="/"
                     className="block"
@@ -69,24 +76,24 @@ export default function PortalLayout({
                 <button
                     type="button"
                     onClick={toggleDesktopSidebar}
-                    className="hidden md:flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+                    className="ils-portal-sidebar-control hidden md:flex items-center justify-center w-8 h-8 transition cursor-pointer"
                     title="طي القائمة لتوسيع الشاشة (Collapse)"
                 >
                     <ChevronLeft className="h-5 w-5" />
                 </button>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 <Sidebar />
             </div>
         </>
     );
 
     return (
-        <div className="min-h-screen bg-slate-50 text-slate-900">
+        <div className={`ils-portal min-h-screen bg-brand-bg text-brand-text ${portalClassName}`}>
             {/* Desktop Sidebar */}
             <aside
-                className={`fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-800 bg-slate-900 transition-transform duration-300 ease-in-out md:flex ${
+                className={`fixed inset-y-0 left-0 z-30 hidden w-64 flex-col ils-portal-sidebar border-r transition-transform duration-300 ease-in-out md:flex ${
                     isDesktopCollapsed ? '-translate-x-full' : 'translate-x-0'
                 }`}
             >
@@ -98,7 +105,7 @@ export default function PortalLayout({
                 <button
                     type="button"
                     onClick={toggleDesktopSidebar}
-                    className="fixed left-0 top-24 z-40 hidden md:flex items-center justify-center w-6 h-12 bg-slate-900 text-slate-300 hover:text-white rounded-r-xl shadow-lg border-y border-r border-slate-700 hover:w-8 transition-all cursor-pointer group"
+                    className="fixed left-0 top-24 z-40 hidden md:flex items-center justify-center w-6 h-12 ils-portal-sidebar-control ils-portal-sidebar ils-portal-shadow border-y border-r hover:w-8 transition-all cursor-pointer group"
                     title="إظهار القائمة (Expand Sidebar)"
                 >
                     <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -111,20 +118,20 @@ export default function PortalLayout({
                     <button
                         type="button"
                         aria-label="Close navigation menu"
-                        className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
+                        className="absolute inset-0 ils-portal-backdrop backdrop-blur-sm"
                         onClick={() => setMobileMenuOpen(false)}
                     />
 
                     <aside
                         id="mobile-portal-sidebar"
-                        className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-slate-800 bg-slate-900 shadow-2xl"
+                        className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col ils-portal-sidebar border-r ils-portal-shadow"
                     >
                         <div className="absolute right-3 top-5 z-10">
                             <button
                                 type="button"
                                 aria-label="Close navigation menu"
                                 onClick={() => setMobileMenuOpen(false)}
-                                className="rounded-lg p-2 text-slate-300 transition hover:bg-slate-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-slate-400"
+                                className="ils-portal-sidebar-control p-2 transition"
                             >
                                 <X className="h-5 w-5" />
                             </button>
@@ -141,7 +148,7 @@ export default function PortalLayout({
                     isDesktopCollapsed ? 'md:ml-0' : 'md:ml-64'
                 }`}
             >
-                <header className="sticky top-0 z-20 flex min-h-20 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur sm:px-6">
+                <header className="sticky top-0 z-20 flex min-h-20 items-center justify-between gap-3 border-b border-brand-border bg-brand-surface px-4 py-3 ils-portal-header-shadow backdrop-blur sm:px-6">
                     <div className="flex items-center gap-3">
                         {/* Mobile Menu Button */}
                         <button
@@ -150,7 +157,7 @@ export default function PortalLayout({
                             aria-controls="mobile-portal-sidebar"
                             aria-expanded={mobileMenuOpen}
                             onClick={() => setMobileMenuOpen(true)}
-                            className="shrink-0 rounded-lg p-2 text-slate-700 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-300 md:hidden"
+                            className="ils-portal-header-control shrink-0 p-2 transition md:hidden"
                         >
                             <Menu className="h-5 w-5" />
                         </button>
@@ -159,16 +166,18 @@ export default function PortalLayout({
                     <div className="flex min-w-0 items-center justify-end gap-2">
                         {headerActions}
 
-                        <div className="hidden h-8 w-px bg-slate-200 sm:block" />
+                        <div className="hidden h-8 w-px bg-brand-border sm:block" />
 
-                        <UserMenu />
+                        <UserMenu profilePath={profilePath} onEndImpersonation={onEndImpersonation} />
                     </div>
                 </header>
+
+                {portalNotice}
 
                 <main
                     className={`min-w-0 p-4 sm:p-6 lg:p-8 ${mainClassName}`}
                 >
-                    <Outlet />
+                    <Suspense fallback={<PageSkeleton variant="portal" />}><Outlet /></Suspense>
                 </main>
             </div>
         </div>

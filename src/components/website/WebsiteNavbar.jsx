@@ -1,7 +1,27 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import ilsLogo from "../../assets/branding/ils-logo-horizontal.png";
-import contentService from "../../services/contentService";
+import ilsLogo from "../../assets/branding/ILS_Egypt_navy_optimized.webp";
+import contentService from "../../services/publicContentService";
+import { cmsPagePath } from "../../utils/cmsPageRoutes";
+import { resolveCmsLinkDestination } from "../../utils/staticLinkPages";
+
+// Temporarily hide Certificates from public navigation, including CMS-generated links.
+// Set to true to restore navigation when the page is re-enabled.
+const SHOW_CERTIFICATES = false;
+
+const isCertificatesLink = (link) => {
+  const label = String(link?.label || "").trim().toLowerCase();
+  const path = String(link?.to || link?.href || "").split("?")[0].replace(/\/$/, "").toLowerCase();
+  return label.split(" / ").some((part) => part.trim() === "certificates")
+    || path === "/about-ils/certificates";
+};
+
+const filterHiddenPages = (groups) => SHOW_CERTIFICATES
+  ? groups
+  : groups.map((group) => ({
+      ...group,
+      links: group.links.filter((link) => !isCertificatesLink(link)),
+    }));
 
 const navGroups = [
   {
@@ -104,9 +124,25 @@ const getNavGroupLabel = (categoryTitle) => {
   return aliases[normalized] || categoryTitle;
 };
 
+// Keep CMS as the source of navigation labels and content, but use the
+// existing public routes for known Solutions pages (not /cms/:id).
+const SOLUTION_PUBLIC_ROUTES = {
+  "sea freight": "/solutions/sea-freight",
+  "air freight": "/solutions/air-freight",
+  "consolidations": "/solutions/consolidations",
+  "customs clearance": "/solutions/customs-clearance",
+  "road transportation": "/solutions/road-transportation",
+  "projects transport": "/solutions/project-transport",
+  "project transport": "/solutions/project-transport",
+  "warehousing and distribution": "/solutions/warehousing-distribution",
+  "cargo insurance": "/solutions/cargo-insurance",
+};
+
 async function getDynamicPageLinks(rootCategory) {
   const links = [];
   const visited = new Set();
+  const isSolutions =
+  normalizeNavTitle(rootCategory?.title || "") === "solutions";
 
   async function walk(category, categoryTrail = []) {
     if (!category?.id || visited.has(String(category.id))) return;
@@ -125,13 +161,19 @@ async function getDynamicPageLinks(rootCategory) {
       const type = getContentTypeName(child.type);
       if (type === "Category") {
         await walk(child, [...categoryTrail, child.title].filter(Boolean));
-      } else if (type === "Page" && child.id && child.title) {
+      } else if ((type === "Page" || type === "Link") && child.id && child.title) {
         const prefix = categoryTrail.length
           ? `${categoryTrail.join(" / ")} / `
           : "";
+        if (type === "Link") {
+          const destination = resolveCmsLinkDestination(child);
+          if (destination) links.push({ label: `${prefix}${child.title}`, ...destination });
+          continue;
+        }
         links.push({
           label: `${prefix}${child.title}`,
-          to: `/cms/${child.id}`,
+          to: (isSolutions && SOLUTION_PUBLIC_ROUTES[normalizeNavTitle(child.title)])
+            || cmsPagePath([rootCategory.title, ...categoryTrail], child),
         });
       }
     }
@@ -166,7 +208,7 @@ function getClientPortalPath() {
 
 function NavLink({ to, href, children, onClick }) {
   const className =
-    "block rounded-lg px-3 py-2 text-sm text-slate-300 transition hover:bg-white/10 hover:text-white";
+    "block rounded-none px-3 py-2 text-sm text-brand-text transition hover:bg-brand-surface-muted hover:text-brand-primary";
 
   if (to) {
     return (
@@ -195,13 +237,13 @@ function NavDropdown({ label, links }) {
       <button
         type="button"
         onClick={() => setIsOpen((open) => !open)}
-        className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-white/85 transition hover:bg-white/10 hover:text-white"
+        className="inline-flex items-center gap-1 rounded-none px-2 py-2 text-sm font-semibold text-brand-primary transition hover:bg-brand-surface-muted"
         aria-haspopup="true"
         aria-expanded={isOpen}
       >
         {label}
         <span
-          className={`text-[10px] text-white/60 transition-transform duration-200 ${isOpen ? "rotate-180" : ""
+          className={`text-[10px] text-brand-primary transition-transform duration-200 ${isOpen ? "rotate-180" : ""
             }`}
         >
           ⌄
@@ -209,8 +251,9 @@ function NavDropdown({ label, links }) {
       </button>
 
       {isOpen && (
-        <div className="absolute left-1/2 top-full z-50 w-64 -translate-x-1/2 rounded-xl border border-white/10 bg-slate-950/95 p-2 shadow-2xl shadow-slate-950/30 backdrop-blur-xl">
-          <div className="space-y-0.5">
+        <div className="absolute left-1/2 top-full z-50 w-64 -translate-x-1/2 rounded-none border border-brand-border bg-white p-2 shadow-xl">
+          <div className="max-h-[60vh] space-y-0.5 overflow-y-auto">
+            {!links.length && <p className="px-3 py-2 text-sm text-brand-text">No pages yet.</p>}
             {links.map((link) => (
               <NavLink
                 key={link.label}
@@ -230,24 +273,10 @@ function NavDropdown({ label, links }) {
 
 
 export default function WebsiteNavbar() {
-  const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [expandedMobileGroup, setExpandedMobileGroup] = useState(null);
-  const [displayNavGroups, setDisplayNavGroups] = useState(navGroups);
+  const [displayNavGroups, setDisplayNavGroups] = useState(() => filterHiddenPages(navGroups));
   const location = useLocation();
-
-  useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 24);
-    };
-
-    handleScroll();
-    window.addEventListener("scroll", handleScroll, { passive: true });
-
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-    };
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -257,14 +286,14 @@ export default function WebsiteNavbar() {
         const response = await contentService.getRootContent();
         const roots = Array.isArray(response?.data) ? response.data : [];
         const categoryRoots = roots.filter(
-          (item) => getContentTypeName(item.type) === "Category" && item.id,
+          (item) => getContentTypeName(item.type) === "Category" && item.id && item.title,
         );
 
         const nextGroups = navGroups.map((group) => ({ ...group, links: [...group.links] }));
 
-        for (const root of categoryRoots) {
-          const links = await getDynamicPageLinks(root);
-          if (!links.length) continue;
+        const categoryLinks = await Promise.all(categoryRoots.map(getDynamicPageLinks));
+        for (const [index, root] of categoryRoots.entries()) {
+          const links = categoryLinks[index];
 
           const groupLabel = getNavGroupLabel(root.title || "");
           let group = nextGroups.find(
@@ -288,7 +317,8 @@ export default function WebsiteNavbar() {
 
           const dynamicLabels = new Set(dynamicByLabel.keys());
           group.links = group.links.filter(
-            (link) => !dynamicLabels.has(normalizeNavTitle(link.label)),
+            (link) => !dynamicLabels.has(normalizeNavTitle(link.label)) &&
+              !links.some((dynamic) => (dynamic.to || dynamic.href) === (link.to || link.href)),
           );
 
           const existingLabels = new Set(
@@ -296,17 +326,17 @@ export default function WebsiteNavbar() {
           );
 
           for (const [key, link] of dynamicByLabel) {
-            if (!existingLabels.has(key)) {
+            if (!existingLabels.has(key) && !group.links.some((existing) => (existing.to || existing.href) === (link.to || link.href))) {
               group.links.push(link);
               existingLabels.add(key);
             }
           }
         }
 
-        if (active) setDisplayNavGroups(nextGroups);
+        if (active) setDisplayNavGroups(filterHiddenPages(nextGroups));
       } catch (error) {
         console.error("Failed to load CMS navigation:", error);
-        if (active) setDisplayNavGroups(navGroups);
+        if (active) setDisplayNavGroups(filterHiddenPages(navGroups));
       }
     }
 
@@ -331,13 +361,10 @@ export default function WebsiteNavbar() {
   const portalPath = getClientPortalPath();
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50">
-      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-50 w-full border-b-2 border-brand-border bg-white ">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div
-          className={`mt-3 flex min-h-16 items-center justify-between gap-3 rounded-2xl border px-3 shadow-lg backdrop-blur-xl transition-all duration-300 sm:px-5 ${isScrolled
-            ? "border-white/10 bg-slate-950/95 shadow-slate-950/20"
-            : "border-white/15 bg-slate-950/70"
-            }`}
+          className={"flex min-h-16 items-center justify-between gap-3 bg-white py-2"}
         >
           <Link
             to="/"
@@ -345,13 +372,19 @@ export default function WebsiteNavbar() {
             aria-label="ILS Egypt home"
             onClick={closeMobileMenu}
           >
-            <img src={ilsLogo} alt="ILS Egypt" className="h-8 w-auto sm:h-10" />
+            <img
+  src={ilsLogo}
+  alt="ILS Egypt"
+  width={198}
+  height={132}
+  className="h-10 w-auto sm:h-11"
+/>
           </Link>
 
           {/* Desktop navigation */}
           <nav
             aria-label="Main navigation"
-            className="hidden items-center gap-1 lg:flex"
+            className="hidden min-w-0 flex-wrap items-center justify-center gap-1 lg:flex"
           >
             {displayNavGroups.map((group) => (
               <NavDropdown
@@ -365,7 +398,7 @@ export default function WebsiteNavbar() {
           {/* Desktop portal button */}
           <Link
             to={portalPath}
-            className="hidden shrink-0 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 shadow-sm transition hover:bg-slate-100 lg:inline-flex"
+            className="hidden shrink-0 rounded-none bg-brand-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-primary-hover lg:inline-flex"
           >
             My ILS
           </Link>
@@ -374,7 +407,7 @@ export default function WebsiteNavbar() {
           <div className="flex shrink-0 items-center gap-2 lg:hidden">
             <Link
               to={portalPath}
-              className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-slate-900 transition hover:bg-slate-100 sm:px-4 sm:text-sm"
+              className="rounded-none bg-brand-primary px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-primary-hover sm:px-4 sm:text-sm"
             >
               My ILS
             </Link>
@@ -382,7 +415,7 @@ export default function WebsiteNavbar() {
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen((open) => !open)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-white transition hover:bg-white/10"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-none border border-brand-border text-brand-primary transition hover:bg-brand-surface-muted"
               aria-label={isMobileMenuOpen ? "Close menu" : "Open menu"}
               aria-expanded={isMobileMenuOpen}
               aria-controls="mobile-navigation"
@@ -419,12 +452,12 @@ export default function WebsiteNavbar() {
           <nav
             id="mobile-navigation"
             aria-label="Mobile navigation"
-            className="mt-2 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl border border-white/10 bg-slate-950/95 p-3 shadow-2xl backdrop-blur-xl lg:hidden"
+            className="absolute left-4 right-4 top-full max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-none border border-brand-border bg-white p-3 shadow-xl lg:hidden"
           >
             <Link
               to="/"
               onClick={closeMobileMenu}
-              className="mb-2 block rounded-lg px-3 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
+              className="mb-2 block rounded-none px-3 py-3 text-sm font-semibold text-brand-primary transition hover:bg-brand-surface-muted"
             >
               Home
             </Link>
@@ -436,11 +469,11 @@ export default function WebsiteNavbar() {
                 .replace(/\s+/g, "-")}`;
 
               return (
-                <div key={group.label} className="border-t border-white/10">
+                <div key={group.label} className="border-t border-brand-border">
                   <button
                     type="button"
                     onClick={() => toggleMobileGroup(group.label)}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium text-white/90 transition hover:bg-white/10 hover:text-white"
+                    className="flex w-full items-center justify-between gap-3 rounded-none px-3 py-3 text-left text-sm font-medium text-brand-primary transition hover:bg-brand-surface-muted"
                     aria-expanded={isExpanded}
                     aria-controls={panelId}
                   >
@@ -456,6 +489,7 @@ export default function WebsiteNavbar() {
 
                   {isExpanded && (
                     <div id={panelId} className="space-y-1 pb-2 pl-3">
+                      {!group.links.length && <p className="px-3 py-2 text-sm text-brand-text">No pages yet.</p>}
                       {group.links.map((link) => (
                         <NavLink
                           key={link.label}

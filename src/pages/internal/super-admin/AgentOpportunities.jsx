@@ -1,10 +1,12 @@
+import { DetailSkeleton } from "../../../components/dashboard/DashboardContentSkeleton";
+import { TableSkeletonRows } from "../../../components/common/TableSkeleton";
+import { DashboardPage, DashboardPageHeader, DashboardButton, DashboardToolbar, DashboardSearchField, DashboardTableSurface, DashboardActionMenu, DashboardActionItem } from "../../../components/dashboard/DashboardUI";
+import "../../../components/dashboard/management-agent-opportunities.css";
 import { useEffect, useMemo, useState } from 'react';
 
 import {
-    Search,
     RefreshCw,
     MoreHorizontal,
-    Eye,
     X,
     MapPin,
     Users,
@@ -26,11 +28,6 @@ export default function AgentOpportunities() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
-    useEffect(() => {
-        if (!error) return;
-        const timer = setTimeout(() => setError(''), 5000);
-        return () => clearTimeout(timer);
-    }, [error]);
 
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -181,73 +178,62 @@ export default function AgentOpportunities() {
     };
 
     return (
-        <div className="min-h-full">
+        <DashboardPage className="ils-agent-opportunities">
 
             {/* Page Header */}
-            <div className="mb-5 flex items-start justify-between gap-4">
-                <div>
-                    <h1 className="text-xl font-semibold text-slate-900">
-                        Agent Opportunities
-                    </h1>
-
-                    <p className="mt-1 text-sm text-slate-500">
-                        Manage and review agent opportunity
-                        applications.
-                    </p>
-                </div>
-            </div>
+            <DashboardPageHeader title="Agent Opportunities" description="Manage and review agent opportunity applications." />
 
             {/* Statistics */}
             <div className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-3">
 
-                <div className="rounded-lg border border-slate-200 bg-white p-4">
+                <div className="ils-agent-stat p-4">
                     <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-50 text-slate-600">
+                        <div className="ils-agent-stat-icon flex h-10 w-10 items-center justify-center">
                             <Users className="h-5 w-5" />
                         </div>
 
                         <div>
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-brand-muted">
                                 Total Applications
                             </p>
 
-                            <p className="mt-1 text-lg font-semibold text-slate-900">
+                            <p className="mt-1 text-lg font-semibold text-brand-text">
                                 {totalCount}
                             </p>
                         </div>
                     </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-white p-4">
+                <div className="ils-agent-stat p-4">
                     <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-50 text-slate-600">
+                        <div className="ils-agent-stat-icon flex h-10 w-10 items-center justify-center">
                             <BriefcaseBusiness className="h-5 w-5" />
                         </div>
 
                         <div>
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-brand-muted">
                                 Current Page
                             </p>
 
-                            <p className="mt-1 text-lg font-semibold text-slate-900">
+                            <p className="mt-1 text-lg font-semibold text-brand-text">
                                 {filteredApplications.length}
                             </p>
                         </div>
                     </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-white p-4">
+                <div className="ils-agent-stat p-4">
                     <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-50 text-slate-600">
+                        <div className="ils-agent-stat-icon flex h-10 w-10 items-center justify-center">
                             <MapPin className="h-5 w-5" />
                         </div>
 
                         <div>
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-brand-muted">
                                 Page
                             </p>
 
-                            <p className="mt-1 text-lg font-semibold text-slate-900">
+                            <p className="mt-1 text-lg font-semibold text-brand-text">
                                 {pageNumber} / {totalPages}
                             </p>
                         </div>
@@ -257,49 +243,30 @@ export default function AgentOpportunities() {
             </div>
 
             {/* Main Card */}
-            <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+            <DashboardTableSurface>
 
                 {/* Toolbar */}
-                <div className="flex flex-col gap-3 border-b border-slate-200 p-3 md:flex-row md:items-center">
+                <DashboardToolbar actions={
+                    <DashboardButton icon={RefreshCw} onClick={() => loadApplications(pageNumber)} disabled={loading}>Refresh</DashboardButton>
+                }>
 
-                    <div className="relative flex-1">
-                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <DashboardSearchField
+                        value={searchTerm}
+                        onChange={(event) => setSearchTerm(event.target.value)}
+                        placeholder="Search by name, country, city, email, phone, or industry..."
+                        title="Search agent applications"
+                    />
 
-                        <input
-                            type="text"
-                            value={searchTerm}
-                            onChange={(event) =>
-                                setSearchTerm(event.target.value)
-                            }
-                            placeholder="Search by name, country, city, email, phone, or industry..." title="Search by name, country, city, email, phone, or industry"
-                            className="h-10 w-full rounded-md border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-200"
-                        />
-                    </div>
-
-                    <button
-                        type="button"
-                        onClick={() => loadApplications(pageNumber)}
-                        disabled={loading}
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
-                    >
-                        <RefreshCw
-                            className={`h-4 w-4 ${loading ? 'animate-spin' : ''
-                                }`}
-                        />
-
-                        Refresh
-                    </button>
-
-                </div>
+                </DashboardToolbar>
 
                 {/* Error */}
                 {error && (
-                    <div className="flex items-center justify-between border-b border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
+                    <div className="flex items-center justify-between border-b border-brand-danger-soft bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
                         <span>{error}</span>
                         <button
                             type="button"
                             onClick={() => setError('')}
-                            className="ml-3 text-red-500 hover:text-red-700 font-bold"
+                            className="ml-3 text-brand-danger hover:text-brand-danger font-bold"
                             title="Close"
                         >
                             ✕
@@ -312,25 +279,25 @@ export default function AgentOpportunities() {
                     <table className="min-w-full">
 
                         <thead>
-                            <tr className="border-b border-slate-200 bg-slate-50/70">
+                            <tr className="border-b border-brand-border bg-brand-surface-tint/70">
 
-                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-brand-muted">
                                     Applicant
                                 </th>
 
-                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-brand-muted">
                                     Location
                                 </th>
 
-                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-brand-muted">
                                     Contact
                                 </th>
 
-                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-brand-muted">
                                     Industry
                                 </th>
 
-                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-brand-muted">
                                     Submitted
                                 </th>
 
@@ -343,14 +310,7 @@ export default function AgentOpportunities() {
 
                             {loading ? (
 
-                                <tr>
-                                    <td
-                                        colSpan="6"
-                                        className="px-4 py-12 text-center text-sm text-slate-500"
-                                    >
-                                        Loading agent opportunities...
-                                    </td>
-                                </tr>
+                                <TableSkeletonRows columns={6} label="Loading agent opportunities..." />
 
                             ) : filteredApplications.length === 0 ? (
 
@@ -361,15 +321,15 @@ export default function AgentOpportunities() {
                                     >
                                         <div className="flex flex-col items-center">
 
-                                            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-slate-50 text-slate-400">
+                                            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-none bg-brand-surface-tint text-brand-neutral">
                                                 <BriefcaseBusiness className="h-5 w-5" />
                                             </div>
 
-                                            <p className="text-sm font-medium text-slate-700">
+                                            <p className="text-sm font-medium text-brand-text">
                                                 No applications found
                                             </p>
 
-                                            <p className="mt-1 text-xs text-slate-400">
+                                            <p className="mt-1 text-xs text-brand-neutral">
                                                 No agent opportunity
                                                 applications match your
                                                 search.
@@ -386,19 +346,19 @@ export default function AgentOpportunities() {
 
                                         <tr
                                             key={application.id}
-                                            className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/50"
+                                            className="border-b border-brand-border last:border-b-0 hover:bg-brand-surface-tint/50"
                                         >
 
                                             {/* Applicant */}
                                             <td className="px-4 py-3">
                                                 <div className="flex items-center gap-3">
 
-                                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-50 text-slate-500">
+                                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-none bg-brand-surface-tint text-brand-muted">
                                                         <Users className="h-4 w-4" />
                                                     </div>
 
                                                     <div>
-                                                        <p className="text-sm font-medium text-slate-800">
+                                                        <p className="text-sm font-medium text-brand-text">
                                                             {
                                                                 application.firstName
                                                             }{' '}
@@ -407,7 +367,7 @@ export default function AgentOpportunities() {
                                                             }
                                                         </p>
 
-                                                        <p className="mt-0.5 text-xs text-slate-400">
+                                                        <p className="mt-0.5 text-xs text-brand-neutral">
                                                             #{application.id}
                                                         </p>
                                                     </div>
@@ -419,7 +379,7 @@ export default function AgentOpportunities() {
                                             <td className="px-4 py-3">
                                                 <div>
 
-                                                    <p className="text-sm text-slate-600">
+                                                    <p className="text-sm text-brand-muted">
                                                         {
                                                             application.city
                                                         }
@@ -429,7 +389,7 @@ export default function AgentOpportunities() {
                                                         }
                                                     </p>
 
-                                                    <p className="mt-0.5 max-w-xs truncate text-xs text-slate-400">
+                                                    <p className="mt-0.5 max-w-xs truncate text-xs text-brand-neutral">
                                                         {
                                                             application.address
                                                         }
@@ -442,13 +402,13 @@ export default function AgentOpportunities() {
                                             <td className="px-4 py-3">
                                                 <div className="space-y-0.5">
 
-                                                    <p className="text-xs text-slate-600">
+                                                    <p className="text-xs text-brand-muted">
                                                         {
                                                             application.email
                                                         }
                                                     </p>
 
-                                                    <p className="text-xs text-slate-400">
+                                                    <p className="text-xs text-brand-neutral">
                                                         {formatPhone(
                                                             application
                                                         )}
@@ -459,16 +419,16 @@ export default function AgentOpportunities() {
 
                                             {/* Industry */}
                                             <td className="px-4 py-3">
-                                                <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700">
+                                                <span className="text-sm text-brand-text">
                                                     {
-                                                        application.mainIndustry
+                                                        application.mainIndustry || "—"
                                                     }
                                                 </span>
                                             </td>
 
                                             {/* Submitted */}
                                             <td className="px-4 py-3">
-                                                <p className="text-xs text-slate-600">
+                                                <p className="text-xs text-brand-muted">
                                                     {formatDate(
                                                         application.createdAtUtc
                                                     )}
@@ -477,43 +437,22 @@ export default function AgentOpportunities() {
 
                                             {/* Actions */}
                                             <td className="px-4 py-3">
-                                                <div className="relative flex justify-end">
-
+                                                <div className="flex justify-end">
                                                     <button
+                                                        id={`agent-actions-${application.id}`}
                                                         type="button"
-                                                        onClick={() =>
-                                                            setOpenActionsId(
-                                                                openActionsId ===
-                                                                    application.id
-                                                                    ? null
-                                                                    : application.id
-                                                            )
-                                                        }
-                                                        className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                                                        aria-label="Application actions"
+                                                        aria-expanded={openActionsId === application.id}
+                                                        onClick={() => setOpenActionsId(openActionsId === application.id ? null : application.id)}
+                                                        className="ils-dashboard-action-trigger"
                                                     >
                                                         <MoreHorizontal className="h-4 w-4" />
                                                     </button>
-
-                                                    {openActionsId ===
-                                                        application.id && (
-                                                            <div className="absolute right-0 top-9 z-20 w-36 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
-
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        openDetails(
-                                                                            application
-                                                                        )
-                                                                    }
-                                                                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-50"
-                                                                >
-                                                                    <Eye className="h-4 w-4" />
-                                                                    View Details
-                                                                </button>
-
-                                                            </div>
-                                                        )}
-
+                                                    {openActionsId === application.id && (
+                                                        <DashboardActionMenu anchorId={`agent-actions-${application.id}`}>
+                                                            <DashboardActionItem action="view" onClick={() => openDetails(application)} />
+                                                        </DashboardActionMenu>
+                                                    )}
                                                 </div>
                                             </td>
 
@@ -531,9 +470,9 @@ export default function AgentOpportunities() {
 
                 {/* Footer */}
                 {!loading && (
-                    <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3">
+                    <div className="flex items-center justify-between border-t border-brand-border px-4 py-3">
 
-                        <p className="text-xs text-slate-400">
+                        <p className="text-xs text-brand-neutral">
                             Showing{' '}
                             {totalCount === 0
                                 ? 0
@@ -564,12 +503,12 @@ export default function AgentOpportunities() {
                                             )
                                     )
                                 }
-                                className="rounded-md border border-slate-200 p-1.5 text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                className="rounded-none border border-brand-border p-1.5 text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
                             >
                                 <ChevronLeft className="h-4 w-4" />
                             </button>
 
-                            <span className="px-2 text-xs text-slate-500">
+                            <span className="px-2 text-xs text-brand-muted">
                                 {pageNumber} / {totalPages}
                             </span>
 
@@ -588,7 +527,7 @@ export default function AgentOpportunities() {
                                             )
                                     )
                                 }
-                                className="rounded-md border border-slate-200 p-1.5 text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                className="rounded-none border border-brand-border p-1.5 text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
                             >
                                 <ChevronRight className="h-4 w-4" />
                             </button>
@@ -597,22 +536,22 @@ export default function AgentOpportunities() {
                     </div>
                 )}
 
-            </div>
+            </DashboardTableSurface>
 
             {/* Details Modal */}
             {(selectedApplication || detailsLoading) && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+                <div className="ils-dashboard-modal-overlay">
 
-                    <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white shadow-2xl">
+                    <div className="ils-dashboard-modal-panel ils-agent-details-panel">
 
-                        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                        <div className="ils-dashboard-modal-header flex items-center justify-between">
 
                             <div>
-                                <h2 className="text-base font-semibold text-slate-900">
+                                <h2 className="text-base font-semibold text-brand-text">
                                     Agent Opportunity
                                 </h2>
 
-                                <p className="mt-0.5 text-xs text-slate-400">
+                                <p className="mt-0.5 text-xs text-brand-neutral">
                                     Application details
                                 </p>
                             </div>
@@ -621,7 +560,7 @@ export default function AgentOpportunities() {
                                 type="button"
                                 onClick={closeDetails}
                                 disabled={detailsLoading}
-                                className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+                                className="rounded-none p-1.5 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-text disabled:opacity-50"
                             >
                                 <X className="h-5 w-5" />
                             </button>
@@ -630,26 +569,24 @@ export default function AgentOpportunities() {
 
                         {detailsLoading ? (
 
-                            <div className="px-5 py-16 text-center text-sm text-slate-500">
-                                Loading application details...
-                            </div>
+                            <DetailSkeleton fields={6} label="Loading application details..." />
 
                         ) : selectedApplication ? (
 
                             <>
                                 <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
 
-                                    <div className="rounded-lg border border-slate-200 p-4">
+                                    <div className="ils-agent-detail-card p-4">
 
                                         <div className="mb-3 flex items-center gap-2">
-                                            <Users className="h-4 w-4 text-slate-500" />
+                                            <Users className="h-4 w-4 text-brand-muted" />
 
-                                            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                            <h3 className="text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                 Applicant
                                             </h3>
                                         </div>
 
-                                        <p className="text-sm font-medium text-slate-800">
+                                        <p className="text-sm font-medium text-brand-text">
                                             {
                                                 selectedApplication.firstName
                                             }{' '}
@@ -658,24 +595,24 @@ export default function AgentOpportunities() {
                                             }
                                         </p>
 
-                                        <p className="mt-1 text-xs text-slate-400">
+                                        <p className="mt-1 text-xs text-brand-neutral">
                                             Application #
                                             {selectedApplication.id}
                                         </p>
 
                                     </div>
 
-                                    <div className="rounded-lg border border-slate-200 p-4">
+                                    <div className="ils-agent-detail-card p-4">
 
                                         <div className="mb-3 flex items-center gap-2">
-                                            <BriefcaseBusiness className="h-4 w-4 text-slate-500" />
+                                            <BriefcaseBusiness className="h-4 w-4 text-brand-muted" />
 
-                                            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                            <h3 className="text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                 Industry
                                             </h3>
                                         </div>
 
-                                        <p className="text-sm text-slate-700">
+                                        <p className="text-sm text-brand-text">
                                             {
                                                 selectedApplication.mainIndustry
                                             }
@@ -683,17 +620,17 @@ export default function AgentOpportunities() {
 
                                     </div>
 
-                                    <div className="rounded-lg border border-slate-200 p-4">
+                                    <div className="ils-agent-detail-card p-4">
 
                                         <div className="mb-3 flex items-center gap-2">
-                                            <Mail className="h-4 w-4 text-slate-500" />
+                                            <Mail className="h-4 w-4 text-brand-muted" />
 
-                                            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                            <h3 className="text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                 Email
                                             </h3>
                                         </div>
 
-                                        <p className="break-all text-sm text-slate-700">
+                                        <p className="break-all text-sm text-brand-text">
                                             {
                                                 selectedApplication.email
                                             }
@@ -701,17 +638,17 @@ export default function AgentOpportunities() {
 
                                     </div>
 
-                                    <div className="rounded-lg border border-slate-200 p-4">
+                                    <div className="ils-agent-detail-card p-4">
 
                                         <div className="mb-3 flex items-center gap-2">
-                                            <Phone className="h-4 w-4 text-slate-500" />
+                                            <Phone className="h-4 w-4 text-brand-muted" />
 
-                                            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                            <h3 className="text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                 Phone
                                             </h3>
                                         </div>
 
-                                        <p className="text-sm text-slate-700">
+                                        <p className="text-sm text-brand-text">
                                             {formatPhone(
                                                 selectedApplication
                                             )}
@@ -719,17 +656,17 @@ export default function AgentOpportunities() {
 
                                     </div>
 
-                                    <div className="rounded-lg border border-slate-200 p-4 md:col-span-2">
+                                    <div className="rounded-none border border-brand-border p-4 md:col-span-2">
 
                                         <div className="mb-3 flex items-center gap-2">
-                                            <MapPin className="h-4 w-4 text-slate-500" />
+                                            <MapPin className="h-4 w-4 text-brand-muted" />
 
-                                            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                            <h3 className="text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                 Location
                                             </h3>
                                         </div>
 
-                                        <p className="text-sm text-slate-700">
+                                        <p className="text-sm text-brand-text">
                                             {
                                                 selectedApplication.city
                                             }
@@ -739,7 +676,7 @@ export default function AgentOpportunities() {
                                             }
                                         </p>
 
-                                        <p className="mt-1 text-sm text-slate-500">
+                                        <p className="mt-1 text-sm text-brand-muted">
                                             {
                                                 selectedApplication.address
                                             }
@@ -747,17 +684,17 @@ export default function AgentOpportunities() {
 
                                     </div>
 
-                                    <div className="rounded-lg border border-slate-200 p-4 md:col-span-2">
+                                    <div className="rounded-none border border-brand-border p-4 md:col-span-2">
 
                                         <div className="mb-3 flex items-center gap-2">
-                                            <CalendarDays className="h-4 w-4 text-slate-500" />
+                                            <CalendarDays className="h-4 w-4 text-brand-muted" />
 
-                                            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                            <h3 className="text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                                 Submitted
                                             </h3>
                                         </div>
 
-                                        <p className="text-sm text-slate-700">
+                                        <p className="text-sm text-brand-text">
                                             {formatDate(
                                                 selectedApplication.createdAtUtc
                                             )}
@@ -765,13 +702,13 @@ export default function AgentOpportunities() {
 
                                     </div>
 
-                                    <div className="rounded-lg border border-slate-200 p-4 md:col-span-2">
+                                    <div className="rounded-none border border-brand-border p-4 md:col-span-2">
 
-                                        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                             Message
                                         </h3>
 
-                                        <p className="whitespace-pre-wrap text-sm leading-6 text-slate-600">
+                                        <p className="whitespace-pre-wrap text-sm leading-6 text-brand-muted">
                                             {
                                                 selectedApplication.message
                                             }
@@ -781,12 +718,12 @@ export default function AgentOpportunities() {
 
                                 </div>
 
-                                <div className="flex justify-end border-t border-slate-200 bg-slate-50/50 px-5 py-4">
+                                <div className="ils-dashboard-modal-footer">
 
                                     <button
                                         type="button"
                                         onClick={closeDetails}
-                                        className="rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                                        className="ils-dashboard-button ils-dashboard-button--secondary"
                                     >
                                         Close
                                     </button>
@@ -800,6 +737,6 @@ export default function AgentOpportunities() {
                 </div>
             )}
 
-        </div>
+        </DashboardPage>
     );
 }

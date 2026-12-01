@@ -1,7 +1,16 @@
-import RichTextEditor from "./RichTextEditor";
-import ContentBlockEditor from "./ContentBlockEditor";
+import "./SharedCmsContentLayout.css";
+import "./SharedCmsImageStyles.css";
+import SharedSectionHeading from "./SharedSectionHeading";
+import SharedCmsPageHero from "./SharedCmsPageHero";
+import SharedContentSection from "./SharedContentSection";
+import SharedDynamicSection from "./SharedDynamicSection";
+import { DynamicPageRenderer, parseDynamicPage } from "./DynamicPageBuilder";
+import {
+  RichTextEditor,
+  ContentBlockEditor,
+} from "./LazyCmsEditors";
 import { useEffect, useState } from "react";
-import { cleanHtmlImages } from "../../utils/mediaUrl";
+import { cleanHtmlImages, prioritizeContentImages } from "../../utils/mediaUrl";
 
 export const ABOUT_PAGE_MARKER = "<!--ILS_ABOUT_PAGE_V1-->";
 export const ABOUT_PAGE_SCHEMA = "ils-about-page-v1";
@@ -141,27 +150,27 @@ export function StructuredAboutEditor({ value, onChange, pageTitle = "About ILS 
       closings: item.type === "closing" ? data.closings.filter((entry) => entry.id !== item.id) : data.closings,
     });
   };
-  const field = "mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100";
+  const field = "mt-1 w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2.5 text-sm focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20";
   return (
-    <div className="space-y-6 rounded-2xl border border-sky-200 bg-sky-50/30 p-4 sm:p-5">
+    <div className="space-y-6 rounded-2xl border border-brand-accent/30 bg-brand-bg/30 p-4 sm:p-5">
       <header>
-        <h3 className="text-lg font-semibold text-slate-900">
+        <h3 className="text-lg font-semibold text-brand-text">
           {pageTitle} — Structured Content
         </h3>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-sm text-brand-muted">
           Edit the page using the same ordered rich-content model as Philosophy.
           Add, remove, and reorder any section.
         </p>
       </header>
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-        <h4 className="font-semibold text-slate-900">Page Intro</h4>
-        <div><label className="mb-2 block text-sm font-medium text-slate-700">Page Intro Text (optional)</label><RichTextEditor value={data.introText || ""} onChange={(introText) => update({ introText })} /></div>
+      <section className="space-y-3 rounded-xl border border-brand-border bg-brand-surface p-4">
+        <h4 className="font-semibold text-brand-text">Page Intro</h4>
+        <div><label className="mb-2 block text-sm font-medium text-brand-primary-hover">Page Intro Text (optional)</label><RichTextEditor value={data.introText || ""} onChange={(introText) => update({ introText })} /></div>
       </section>
-      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+      <section className="space-y-4 rounded-xl border border-brand-border bg-brand-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h4 className="font-semibold text-slate-900">Page Content Order</h4>
-            <p className="mt-1 text-sm text-slate-500">
+            <h4 className="font-semibold text-brand-text">Page Content Order</h4>
+            <p className="mt-1 text-sm text-brand-muted">
               The public page follows this exact order.
             </p>
           </div>
@@ -169,28 +178,28 @@ export function StructuredAboutEditor({ value, onChange, pageTitle = "About ILS 
             <button
               type="button"
               onClick={() => add("section")}
-              className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
+              className="rounded-lg bg-brand-primary px-3 py-2 text-xs font-semibold text-brand-inverse"
             >
               + Add Section
             </button>
             <button
               type="button"
               onClick={() => add("highlight")}
-              className="rounded-lg border border-sky-300 bg-white px-3 py-2 text-xs font-semibold text-sky-800"
+              className="rounded-lg border border-brand-accent bg-brand-surface px-3 py-2 text-xs font-semibold text-brand-primary-hover"
             >
               + Page Highlight
             </button>
             <button
               type="button"
               onClick={() => add("closing")}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+              className="rounded-lg border border-brand-secondary bg-brand-surface px-3 py-2 text-xs font-semibold text-brand-primary-hover"
             >
               + Page Closing
             </button>
           </div>
         </div>
         {!data.pageOrder.length && (
-          <p className="rounded-lg border border-dashed border-slate-300 p-5 text-center text-sm text-slate-500">
+          <p className="rounded-lg border border-dashed border-brand-secondary p-5 text-center text-sm text-brand-muted">
             No content yet. Add a section, highlight, or closing.
           </p>
         )}
@@ -211,9 +220,9 @@ export function StructuredAboutEditor({ value, onChange, pageTitle = "About ILS 
           )
             return null;
           const blocks = section?.contentBlocks || [];
-          return <article key={`${item.type}-${item.id}`} className={`space-y-3 rounded-xl border p-4 ${item.type === "highlight" ? "border-sky-200 bg-white" : item.type === "closing" ? "border-slate-200 bg-white" : "border-slate-200 bg-slate-50/70"}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2"><div><span className="text-xs uppercase tracking-wide text-slate-500">Section {index + 1}</span><h5 className="font-semibold text-slate-900">{item.type === "section" ? section.title || `Section ${index + 1}` : item.type === "highlight" ? "Page Highlight" : "Page Closing"}</h5></div><div className="flex gap-1"><button type="button" disabled={index === 0} onClick={() => move(index, -1)} className="rounded border bg-white px-2 py-1 text-xs disabled:opacity-30">↑ Up</button><button type="button" disabled={index === data.pageOrder.length - 1} onClick={() => move(index, 1)} className="rounded border bg-white px-2 py-1 text-xs disabled:opacity-30">↓ Down</button><button type="button" onClick={() => remove(item)} className="rounded px-2 py-1 text-xs font-medium text-red-600">Remove</button></div></div>
-            {section ? <div className="space-y-3"><div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm font-medium text-slate-700">Section Label<input className={field} value={section.label || ""} onChange={(e) => updateSection(item.id, { label: e.target.value })} /></label><label className="block text-sm font-medium text-slate-700">Section Title <span className="text-red-600">*</span><input required aria-required="true" className={field} value={section.title || ""} onChange={(e) => updateSection(item.id, { title: e.target.value })} /></label></div><label className="block text-sm font-medium text-slate-700">Subtitle<input className={field} value={section.subtitle || ""} onChange={(e) => updateSection(item.id, { subtitle: e.target.value })} /></label><ContentBlockEditor blocks={blocks.length ? blocks : [{ id: `${section.id}-text`, type: "text", text: "" }]} onChange={(contentBlocks) => updateSection(item.id, { contentBlocks })} /></div> : <RichTextEditor value={global.text || ""} onChange={(text) => update({ [item.type === "highlight" ? "highlights" : "closings"]: (item.type === "highlight" ? data.highlights : data.closings).map((entry) => entry.id === item.id ? { ...entry, text } : entry) })} />}
+          return <article key={`${item.type}-${item.id}`} className={`space-y-3 rounded-xl border p-4 ${item.type === "highlight" ? "border-brand-accent/30 bg-brand-surface" : item.type === "closing" ? "border-brand-border bg-brand-surface" : "border-brand-border bg-brand-bg/70"}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2"><div><span className="text-xs uppercase tracking-wide text-brand-muted">Section {index + 1}</span><h5 className="font-semibold text-brand-text">{item.type === "section" ? section.title || `Section ${index + 1}` : item.type === "highlight" ? "Page Highlight" : "Page Closing"}</h5></div><div className="flex gap-1"><button type="button" disabled={index === 0} onClick={() => move(index, -1)} className="rounded border bg-brand-surface px-2 py-1 text-xs disabled:opacity-30">↑ Up</button><button type="button" disabled={index === data.pageOrder.length - 1} onClick={() => move(index, 1)} className="rounded border bg-brand-surface px-2 py-1 text-xs disabled:opacity-30">↓ Down</button><button type="button" onClick={() => remove(item)} className="rounded px-2 py-1 text-xs font-medium text-brand-accent">Remove</button></div></div>
+            {section ? <div className="space-y-3"><div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm font-medium text-brand-primary-hover">Section Label<input className={field} value={section.label || ""} onChange={(e) => updateSection(item.id, { label: e.target.value })} /></label><label className="block text-sm font-medium text-brand-primary-hover">Section Title <span className="text-brand-accent">*</span><input required aria-required="true" className={field} value={section.title || ""} onChange={(e) => updateSection(item.id, { title: e.target.value })} /></label></div><label className="block text-sm font-medium text-brand-primary-hover">Subtitle<input className={field} value={section.subtitle || ""} onChange={(e) => updateSection(item.id, { subtitle: e.target.value })} /></label><ContentBlockEditor blocks={blocks.length ? blocks : [{ id: `${section.id}-text`, type: "text", text: "" }]} onChange={(contentBlocks) => updateSection(item.id, { contentBlocks })} /></div> : <RichTextEditor value={global.text || ""} onChange={(text) => update({ [item.type === "highlight" ? "highlights" : "closings"]: (item.type === "highlight" ? data.highlights : data.closings).map((entry) => entry.id === item.id ? { ...entry, text } : entry) })} />}
           </article>;
         })}
       </section>
@@ -426,6 +435,11 @@ function pageContentOrderToPublicData(pageContentOrder, pageIntroText = "") {
 }
 
 export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
+  if (parseDynamicPage(page?.pageContentOrder)) return <DynamicPageRenderer page={page} />;
+  return <LegacyStructuredAboutRenderer page={page} styleVariant={styleVariant} />;
+}
+
+function LegacyStructuredAboutRenderer({ page, styleVariant = "about" }) {
   const orderedData = pageContentOrderToPublicData(
     page?.pageContentOrder,
     page?.pageIntroText || "",
@@ -538,7 +552,7 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
       imageCopy.setAttribute("class", "about-certificate-image");
       imageCopy.setAttribute(
         "style",
-        "display:block;width:100%;height:auto;max-width:100%;max-height:520px;object-fit:contain;object-position:center;background:#f8fafc;box-sizing:border-box;",
+        "display:block;width:100%;height:auto;max-width:100%;max-height:520px;object-fit:contain;object-position:center;background:var(--color-bg);box-sizing:border-box;",
       );
       card.appendChild(imageCopy);
 
@@ -646,7 +660,20 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
 
         image.style.width = hasCustomWidth ? `min(${widthPx}px, 100%)` : "100%";
 
+        const imageFit = image.getAttribute("data-image-fit");
+        const hasImageFit = ["fill", "cover", "contain"].includes(imageFit);
         image.style.height = "auto";
+        // Side-by-side Fill takes its height from the rendered text column.
+        // Do not set an inline !important height: it would block CSS Y-axis stretch.
+        const isSideFill = imageFit === "fill" &&
+          ["left", "right"].includes(image.getAttribute("data-image-layout"));
+        if (isSideFill) {
+          image.style.removeProperty("height");
+        } else if (imageFit === "fill" && !hasCustomHeight) {
+          image.style.setProperty("height", "320px", "important");
+        } else if (hasImageFit && hasCustomHeight) {
+          image.style.setProperty("height", `${heightPx}px`, "important");
+        }
 
         if (hasCustomWidth && hasCustomHeight) {
           image.style.aspectRatio = `${widthPx} / ${heightPx}`;
@@ -657,8 +684,8 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
         image.style.maxWidth = "100%";
         image.style.minWidth = "0";
         image.style.boxSizing = "border-box";
-        image.style.objectFit = "fill";
-        image.style.borderRadius = "12px";
+        image.style.objectFit = hasImageFit ? imageFit : "fill";
+        image.style.borderRadius = "0";
         image.style.float = "none";
 
         const alignment = image.getAttribute("data-image-align") || "left";
@@ -714,122 +741,32 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
           }
         }}
         dangerouslySetInnerHTML={{
-          __html: resolveImages(normalizedHtml),
+          __html: prioritizeContentImages(resolveImages(normalizedHtml)),
         }}
       />
     );
   };
 
-  const isSolutions = styleVariant === "solutions";
   return (
-    <main className="min-h-screen bg-white text-slate-900">
-      <section className="relative overflow-hidden bg-slate-950 px-6 pb-16 pt-32 sm:px-8 lg:px-12">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_75%_35%,rgba(14,165,233,0.22),transparent_35%)]" />
-
-        <div className="relative mx-auto max-w-7xl">
-          {data.introLabel && (
-            <p className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-sky-400">
-              {data.introLabel}
-            </p>
-          )}
-
-          <h1 className="max-w-4xl text-4xl font-semibold tracking-tight text-white sm:text-5xl lg:text-6xl">
-            {page?.title || "About ILS"}
-          </h1>
-
-          {renderRich(
-            data.introText,
-            "intro-rich mt-5 max-w-3xl text-base leading-8 #00bcff sm:text-lg",
-          )}
-        </div>
-      </section>
+    <main className="ils-shared-content min-h-screen bg-brand-surface text-brand-text">
+      <SharedCmsPageHero label={data.introLabel} title={page?.title || "About ILS"} image={page?.featuredImage || undefined}>
+        {renderRich(
+          data.introText,
+          "intro-rich mt-5 max-w-3xl ils-type-body leading-7 text-inherit sm:leading-8",
+        )}
+      </SharedCmsPageHero>
       <section className="px-4 py-10 sm:px-8 sm:py-14 lg:px-12 lg:py-16">
         <div className="mx-auto max-w-7xl space-y-6">
-          {data.pageOrder.map((item, index) => {
-            const section =
-              item.type === "section"
-                ? data.sections.find((entry) => entry.id === item.id)
-                : null;
-            const global =
-              item.type === "highlight"
-                ? data.highlights.find((entry) => entry.id === item.id)
-                : item.type === "closing"
-                  ? data.closings.find((entry) => entry.id === item.id)
-                  : null;
-            if (
-              (item.type === "section" && !section) ||
-              (item.type !== "section" && !global)
-            )
-              return null;
-
-            if (item.type === "highlight")
-              return (
-                <section
-                  key={item.id}
-                  className="rounded-2xl border border-slate-800 bg-slate-950 px-6 py-6 sm:px-8 sm:py-8 lg:px-10"
-                >
-                  <div className="max-w-6xl border-l-4 border-sky-400 pl-6 text-xl leading-8 text-sky-400 sm:text-2xl [&_ul]:my-3 [&_ul]:ml-6 [&_ul]:list-disc [&_ol]:my-3 [&_ol]:ml-6 [&_ol]:list-decimal [&_li]:mb-1 [&_p]:mb-2">
-                    {renderRich(global.text, "")}
-                  </div>
-                </section>
-              );
-
-            if (item.type === "closing")
-              return (
-                <section
-                  key={item.id}
-                  className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-xl leading-8 text-slate-600 sm:p-8 sm:text-2xl [&_ul]:my-3 [&_ul]:ml-6 [&_ul]:list-disc [&_ol]:my-3 [&_ol]:ml-6 [&_ol]:list-decimal [&_li]:mb-1 [&_p]:mb-2"
-                >
-                  {renderRich(global.text, "")}
-                </section>
-              );
-            return (
-              <article
-                key={section.id}
-                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-8 lg:p-10"
-              >
-                {section.label && (
-                  <p className="text-base font-semibold uppercase tracking-[0.2em] text-sky-600">
-                    {section.label}
-                  </p>
-                )}
-                {section.title && (
-                  <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl lg:text-5xl">
-                    {section.title}
-                  </h2>
-                )}
-                {section.subtitle && (
-                  <p className="mt-3 text-xl leading-7 text-slate-600 sm:text-2xl sm:leading-8">
-                    {section.subtitle}
-                  </p>
-                )}
-                <div className="mt-5 space-y-4">
-                  {(section.contentBlocks || []).map((block) => (
-                    <div
-                      key={block.id}
-                      className={
-                        block.type === "highlight"
-                          ? "rounded-2xl border border-slate-800 bg-slate-950 px-6 py-6 sm:px-8 sm:py-8 lg:px-10"
-                          : block.type === "closing"
-                            ? "rounded-2xl border border-slate-200 bg-slate-50 p-6 text-xl leading-8 text-slate-600 sm:p-8 sm:text-2xl [&_ul]:my-3 [&_ul]:ml-6 [&_ul]:list-disc [&_ol]:my-3 [&_ol]:ml-6 [&_ol]:list-decimal [&_li]:mb-1 [&_p]:mb-2"
-                            : "text-slate-600"
-                      }
-                    >
-                      {block.type === "highlight" ? (
-                        <div className="max-w-6xl border-l-4 border-sky-400 pl-6 text-xl leading-8 text-sky-400 sm:text-2xl [&_ul]:my-3 [&_ul]:ml-6 [&_ul]:list-disc [&_ol]:my-3 [&_ol]:ml-6 [&_ol]:list-decimal [&_li]:mb-1 [&_p]:mb-2">
-                          {renderRich(block.text, "")}
-                        </div>
-                      ) : (
-                        renderRich(block.text, "text-xl leading-8")
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </article>
-            );
-          })}
+          {data.pageOrder.map((item) => (
+            <SharedDynamicSection
+              key={`${item.type}-${item.id}`}
+              item={item}
+              data={data}
+              renderRich={renderRich}
+            />
+          ))}
           {!data.pageOrder.length && (
-            <p className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-slate-500">
+            <p className="rounded-none border border-brand-border bg-brand-surface p-8 text-center text-brand-muted">
               No content is available for this page in the CMS.
             </p>
           )}
@@ -837,11 +774,11 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
       </section>
 
       {/* Back to Home - consistent footer navigation */}
-      <section className="border-t border-slate-200 bg-slate-50 px-6 py-8 sm:px-8 lg:px-12">
+      <section className="border-t border-brand-border bg-brand-bg px-6 py-8 sm:px-8 lg:px-12">
         <div className="mx-auto flex max-w-7xl justify-center">
           <a
             href="/"
-            className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-sky-500 hover:bg-sky-50 hover:text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2"
+            className="inline-flex items-center justify-center gap-2 rounded-none border border-brand-border bg-brand-surface px-6 py-3 text-sm font-semibold text-brand-primary-hover  transition hover:border-brand-accent hover:bg-brand-bg hover:text-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-accent focus:ring-offset-2"
           >
             <span aria-hidden="true">←</span>
             Back to Home
@@ -850,24 +787,6 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
       </section>
 
       <style>{`
-  /* Intro text only */
-.about-rich.intro-rich,
-.about-rich.intro-rich p,
-.about-rich.intro-rich span,
-.about-rich.intro-rich strong,
-.about-rich.intro-rich em,
-.about-rich.intro-rich h1,
-.about-rich.intro-rich h2,
-.about-rich.intro-rich h3,
-.about-rich.intro-rich h4,
-.about-rich.intro-rich h5,
-.about-rich.intro-rich h6 {
-  color: #00bcff !important;
-}
-  .intro-rich,
-.intro-rich * {
-  color: #00bcff !important;
-}
 .about-rich {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -880,20 +799,8 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
   font-weight: 700;
 }
 
-.about-rich a {
-  color: #0369a1;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  overflow-wrap: anywhere;
-}
-
-.about-rich a:hover {
-  color: #075985;
-}
-
-
-  /* Paragraphs */
-  .about-rich h1 { font-size: 3rem; line-height: 1.2; }
+/* Paragraphs */
+  .about-rich h1 { font-size: 2rem; line-height: 1.2; }
 
 .about-rich p {
     margin: 0.8rem 0;
@@ -927,7 +834,7 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
   display: block;
   max-width: 100% !important;
   height: auto;
-  border-radius: 12px;
+  border-radius: 0;
   box-sizing: border-box;
 }
 
@@ -1013,17 +920,17 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
     min-width: 0;
     flex-direction: column;
     overflow: hidden;
-    border: 1px solid #e2e8f0;
-    border-radius: 1rem;
-    background: #fff;
+    border: 1px solid var(--color-border);
+    border-radius: 0;
+    background: var(--color-surface);
     padding: 0.75rem;
-    box-shadow: 0 8px 24px rgb(15 23 42 / 0.07);
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--color-primary) 7%, transparent);
     transition: transform 0.2s ease, box-shadow 0.2s ease;
   }
 
   .about-rich .about-certificate-card:hover {
     transform: translateY(-3px);
-    box-shadow: 0 14px 30px rgb(15 23 42 / 0.12);
+    box-shadow: 0 14px 30px color-mix(in srgb, var(--color-primary) 12%, transparent);
   }
 
   .about-rich img.about-certificate-image {
@@ -1034,8 +941,8 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
     max-height: 520px !important;
     object-fit: contain !important;
     object-position: center !important;
-    background: #f8fafc;
-    border-radius: 0.65rem;
+    background: var(--color-bg);
+    border-radius: 0;
     margin: 0;
     padding: 0.5rem;
     box-sizing: border-box;
@@ -1046,7 +953,7 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
     text-align: center;
     font-size: 0.875rem;
     font-weight: 600;
-    color: #334155;
+    color: var(--color-text);
   }
 
   /* Responsive gallery */
@@ -1083,14 +990,14 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
 
   /* Links */
   .about-rich a {
-    color: #0284c7;
+    color: var(--color-accent);
     text-decoration: underline;
     text-underline-offset: 3px;
     overflow-wrap: anywhere;
   }
 
   .about-rich a:hover {
-    color: #0369a1;
+    color: var(--color-primary-hover);
   }
     
 
@@ -1190,6 +1097,13 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
 
 
 
+  /* Hero description inherits its color from SharedCmsPageHero */
+.ils-cms-hero .about-rich.intro-rich,
+.ils-cms-hero .about-rich.intro-rich * {
+  color: inherit;
+}
+  
+
   /* Reduced motion */
   @media (prefers-reduced-motion: reduce) {
     .about-rich .about-certificate-card {
@@ -1206,7 +1120,7 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
 
       {certificateViewer && (
         <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/95 p-3 backdrop-blur-sm sm:p-6"
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-brand-primary/95 p-3 backdrop-blur-sm sm:p-6"
           onClick={() => setCertificateViewer(null)}
           role="dialog"
           aria-modal="true"
@@ -1215,7 +1129,7 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
           <button
             type="button"
             onClick={() => setCertificateViewer(null)}
-            className="absolute right-4 top-4 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-3xl text-white hover:bg-white/20"
+            className="absolute right-4 top-4 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-brand-inverse/10 text-xl text-brand-inverse hover:bg-brand-inverse/20"
             aria-label="Close image viewer"
           >
             ×
@@ -1232,7 +1146,7 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
                   current.images.length,
               }));
             }}
-            className="absolute left-2 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-3xl text-white hover:bg-white/20 sm:left-6 sm:h-14 sm:w-14"
+            className="absolute left-2 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-brand-inverse/10 text-xl text-brand-inverse hover:bg-brand-inverse/20 sm:left-6 sm:h-14 sm:w-14"
             aria-label="Previous certificate"
           >
             ‹
@@ -1249,12 +1163,12 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
             />
 
             {certificateViewer.images[certificateViewer.index].caption && (
-              <p className="mt-4 text-center text-sm font-medium text-white sm:text-base">
+              <p className="mt-4 text-center text-sm font-medium text-brand-inverse sm:text-base">
                 {certificateViewer.images[certificateViewer.index].caption}
               </p>
             )}
 
-            <p className="mt-2 text-sm text-slate-300">
+            <p className="mt-2 text-sm text-brand-secondary-l">
               {certificateViewer.index + 1} / {certificateViewer.images.length}
             </p>
           </div>
@@ -1268,7 +1182,7 @@ export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
                 index: (current.index + 1) % current.images.length,
               }));
             }}
-            className="absolute right-2 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-3xl text-white hover:bg-white/20 sm:right-6 sm:h-14 sm:w-14"
+            className="absolute right-2 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-brand-inverse/10 text-xl text-brand-inverse hover:bg-brand-inverse/20 sm:right-6 sm:h-14 sm:w-14"
             aria-label="Next certificate"
           >
             ›

@@ -1,3 +1,16 @@
+import { DetailSkeleton } from "../../../components/dashboard/DashboardContentSkeleton";
+import TableSkeleton from "../../../components/common/TableSkeleton";
+import DashboardFilterDropdown from "../../../components/dashboard/DashboardFilterDropdown";
+import { sanitizePhoneInput } from "../../../utils/phoneInput.js";
+import ApiFieldError from "../../../components/common/ApiFieldError";
+import { DashboardActionItem } from "../../../components/dashboard/DashboardUI";
+import "../../../components/dashboard/management-customers.css";
+import { DashboardActionMenu, DashboardButton, DashboardPageHeader, DashboardToolbar, DashboardSearchField } from "../../../components/dashboard/DashboardUI";
+import ManagementSearchInput from "../../../components/dashboard/ManagementSearchInput";
+import "../../../components/dashboard/management-search.css";
+import { DashboardStatusBadge } from "../../../components/dashboard/DashboardUI";
+import ManagementHeaderTitle from "../../../components/dashboard/ManagementHeaderTitle";
+import "../../../components/dashboard/management-heading.css";
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -12,6 +25,7 @@ import {
     Eye,
     Pencil,
     Ban,
+    CheckCircle2,
     Mail,
     Trash2,
     LogIn,
@@ -29,7 +43,7 @@ import {
     getCustomerOwner,
     impersonateCustomer,
 } from '../../../services/customersService';
-import { extractApiErrorMessage } from '../../../utils/errorUtils';
+import { extractApiErrorMessage, extractApiFieldErrors } from '../../../utils/errorUtils';
 
 const PAGE_SIZE = 10;
 
@@ -76,6 +90,7 @@ export default function Customers() {
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [creatingCustomer, setCreatingCustomer] = useState(false);
     const [createError, setCreateError] = useState('');
+    const [createFields, setCreateFields] = useState({});
 
     const [selectedCustomer, setSelectedCustomer] = useState(null);
     const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
@@ -85,12 +100,14 @@ export default function Customers() {
     const [editingCustomer, setEditingCustomer] = useState(null);
     const [updatingCustomer, setUpdatingCustomer] = useState(false);
     const [updateError, setUpdateError] = useState('');
+    const [updateFields, setUpdateFields] = useState({});
 
     const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
     const [emailCustomer, setEmailCustomer] = useState(null);
     const [newEmail, setNewEmail] = useState('');
     const [updatingEmail, setUpdatingEmail] = useState(false);
     const [emailError, setEmailError] = useState('');
+    const [emailFields, setEmailFields] = useState({});
 
     const [newCustomer, setNewCustomer] = useState({
         ownerName: '',
@@ -135,12 +152,6 @@ export default function Customers() {
         loadCustomers(pageNumber, debouncedSearch);
     }, [pageNumber, debouncedSearch, recordStatus]);
 
-    // Auto-clear page error after 5 seconds so it doesn't get stuck permanently
-    useEffect(() => {
-        if (!error) return;
-        const timer = setTimeout(() => setError(''), 5000);
-        return () => clearTimeout(timer);
-    }, [error]);
 
     const handleRecordStatusChange = (event) => {
         setRecordStatus(event.target.value);
@@ -184,7 +195,7 @@ export default function Customers() {
             industry: '',
         });
 
-        setCreateError('');
+        setCreateError(''); setCreateFields({});
         setIsAddModalOpen(true);
     };
 
@@ -192,7 +203,7 @@ export default function Customers() {
         if (creatingCustomer) return;
 
         setIsAddModalOpen(false);
-        setCreateError('');
+        setCreateError(''); setCreateFields({});
     };
 
     const handleCreateCustomer = async (event) => {
@@ -200,7 +211,7 @@ export default function Customers() {
 
         try {
             setCreatingCustomer(true);
-            setCreateError('');
+            setCreateError(''); setCreateFields({});
 
             await registerCustomer({
                 ownerName: newCustomer.ownerName.trim(),
@@ -216,6 +227,7 @@ export default function Customers() {
         } catch (err) {
             console.error(err);
 
+            setCreateFields(extractApiFieldErrors(err));
             setCreateError(
                 getApiErrorMessage(err, 'Failed to create customer.')
             );
@@ -287,7 +299,7 @@ export default function Customers() {
     const handleEditCustomer = async (customerId) => {
         try {
             setOpenActionsId(null);
-            setUpdateError('');
+            setUpdateError(''); setUpdateFields({});
             setEditingCustomer(null);
             setIsEditModalOpen(true);
 
@@ -326,7 +338,7 @@ export default function Customers() {
 
         setIsEditModalOpen(false);
         setEditingCustomer(null);
-        setUpdateError('');
+        setUpdateError(''); setUpdateFields({});
     };
 
     const handleUpdateCustomer = async (event) => {
@@ -336,7 +348,7 @@ export default function Customers() {
 
         try {
             setUpdatingCustomer(true);
-            setUpdateError('');
+            setUpdateError(''); setUpdateFields({});
 
             await updateCustomerProfile(editingCustomer.id, {
                 ownerName: editingCustomer.ownerName.trim(),
@@ -352,6 +364,7 @@ export default function Customers() {
         } catch (err) {
             console.error(err);
 
+            setUpdateFields(extractApiFieldErrors(err));
             setUpdateError(
                 getApiErrorMessage(err, 'Failed to update customer.')
             );
@@ -363,7 +376,7 @@ export default function Customers() {
     const handleChangeEmail = async (customerId) => {
         try {
             setOpenActionsId(null);
-            setEmailError('');
+            setEmailError(''); setEmailFields({});
             setEmailCustomer(null);
             setNewEmail('');
             setIsEmailModalOpen(true);
@@ -390,7 +403,7 @@ export default function Customers() {
         setIsEmailModalOpen(false);
         setEmailCustomer(null);
         setNewEmail('');
-        setEmailError('');
+        setEmailError(''); setEmailFields({});
     };
 
     const handleUpdateEmail = async (event) => {
@@ -400,7 +413,7 @@ export default function Customers() {
 
         try {
             setUpdatingEmail(true);
-            setEmailError('');
+            setEmailError(''); setEmailFields({});
 
             await updateCustomerEmail(
                 emailCustomer.id,
@@ -415,6 +428,7 @@ export default function Customers() {
         } catch (err) {
             console.error(err);
 
+            setEmailFields(extractApiFieldErrors(err));
             setEmailError(
                 getApiErrorMessage(
                     err,
@@ -450,11 +464,7 @@ export default function Customers() {
         } catch (err) {
             console.error('Failed to update customer status:', err);
 
-            setError(
-                err.response?.data?.error ||
-                err.response?.data?.message ||
-                'Failed to update customer status.'
-            );
+            setError(extractApiErrorMessage(err, 'Failed to update customer status.'));
         } finally {
             setLoading(false);
         }
@@ -556,122 +566,71 @@ export default function Customers() {
 
     return (
         <div
-            className="min-h-full bg-slate-50 px-4 py-4 sm:px-6"
+            className="min-h-full ils-management-customers"
             onClick={() => setOpenActionsId(null)}
         >
             <div className="w-full space-y-5">
-                {/* Page Header */}
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <div className="flex items-center gap-3">
-                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm">
-                                <span className="text-sm font-semibold">C</span>
-                            </div>
-                            <div>
-                                <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-                                    Customers
-                                </h1>
-                                <p className="mt-0.5 text-sm text-slate-500">
-                                    Manage customer accounts, access, and contact information.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    {canCreate && (
-                        <button
-                            type="button"
-                            onClick={openAddCustomerModal}
-                            className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
-                        >
-                            <Plus size={17} />
+                {/* Shared management header and toolbar — same components as Users / Roles. */}
+                <DashboardPageHeader
+                    title="Customers"
+                    description="Manage customer accounts, access, and contact information."
+                    actions={canCreate ? (
+                        <DashboardButton variant="primary" icon={Plus} onClick={openAddCustomerModal}>
                             Add Customer
-                        </button>
-                    )}
-                </div>
+                        </DashboardButton>
+                    ) : null}
+                />
 
-                {/* Toolbar */}
-                <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-                    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                        <div className="relative w-full lg:max-w-md">
-                            <Search
-                                size={17}
-                                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                <DashboardToolbar actions={
+                    <>
+                        {!isAccountManager && (
+                            <DashboardFilterDropdown
+                                label="Record status"
+                                value={recordStatus}
+                                onChange={(value) => handleRecordStatusChange({ target: { value } })}
+                                options={[
+                                    { value: "notDeleted", label: "Not Deleted" },
+                                    { value: "deleted", label: "Deleted" },
+                                    { value: "all", label: "All Records" },
+                                ]}
                             />
-                            <input
-                                type="text"
-                                value={searchTerm}
-                                onChange={(event) =>
-                                    setSearchTerm(event.target.value)
-                                }
-                                onClick={(event) => event.stopPropagation()}
-                                placeholder="Search by company, owner, email, phone, or code..." title="Search by company, owner, email, phone, or code"
-                                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-4 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-slate-300 focus:bg-white focus:ring-2 focus:ring-slate-100"
-                            />
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                            {!isAccountManager && (
-                                <select
-                                    value={recordStatus}
-                                    onChange={(event) => {
-                                        event.stopPropagation();
-                                        handleRecordStatusChange(event);
-                                    }}
-                                    onClick={(event) =>
-                                        event.stopPropagation()
-                                    }
-                                    className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 outline-none transition focus:border-slate-300 focus:ring-2 focus:ring-slate-100"
-                                >
-                                    <option value="notDeleted">
-                                        Not Deleted
-                                    </option>
-                                    <option value="deleted">
-                                        Deleted
-                                    </option>
-                                    <option value="all">
-                                        All Records
-                                    </option>
-                                </select>
-                            )}
-
-                            {canDelete &&
-                                selectedCustomerIds.length > 0 && (
-                                    <button
-                                        type="button"
-                                        onClick={(event) => {
-                                            event.stopPropagation();
-                                            openDeleteConfirmation(
-                                                selectedCustomerIds
-                                            );
-                                        }}
-                                        disabled={isDeleting}
-                                        className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3.5 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-                                    >
-                                        <Trash2 size={16} />
-                                        {isDeleting
-                                            ? 'Deleting...'
-                                            : `Delete Selected (${selectedCustomerIds.length})`}
-                                    </button>
-                                )}
-
-                            <button
-                                type="button"
+                        )}
+                        {canDelete && selectedCustomerIds.length > 0 && (
+                            <DashboardButton
+                                variant="danger"
+                                icon={Trash2}
                                 onClick={(event) => {
                                     event.stopPropagation();
-                                    handleRefresh();
+                                    openDeleteConfirmation(selectedCustomerIds);
                                 }}
-                                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                                disabled={isDeleting}
                             >
-                                <RefreshCw size={16} />
-                                Refresh
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                                {isDeleting ? 'Deleting...' : `Delete Selected (${selectedCustomerIds.length})`}
+                            </DashboardButton>
+                        )}
+                        <DashboardButton
+                            variant="secondary"
+                            icon={RefreshCw}
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                handleRefresh();
+                            }}
+                        >
+                            Refresh
+                        </DashboardButton>
+                    </>
+                }>
+                    <DashboardSearchField
+                        value={searchTerm}
+                        onChange={(event) => setSearchTerm(event.target.value)}
+                        onClick={(event) => event.stopPropagation()}
+                        placeholder="Search by company, owner, email, phone, or code..."
+                        title="Search by company, owner, email, phone, or code"
+                    />
+                </DashboardToolbar>
 
                 {deleteError && !loading && (
-                    <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    <div className="flex items-center justify-between rounded-none border border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
                         <span>{deleteError}</span>
                         <button
                             type="button"
@@ -684,22 +643,16 @@ export default function Customers() {
                 )}
 
                 {loading && (
-                    <div className="rounded-xl border border-slate-200 bg-white py-16 text-center text-sm text-slate-500 shadow-sm">
-                        <RefreshCw
-                            size={20}
-                            className="mx-auto mb-3 animate-spin text-slate-400"
-                        />
-                        Loading customers...
-                    </div>
+                    <TableSkeleton columns={isAccountManager ? 5 : 6} label="Loading customers..." />
                 )}
 
                 {!loading && error && (
-                    <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 shadow-xs transition">
+                    <div className="flex items-center justify-between rounded-none border border-brand-danger-border bg-brand-danger-soft p-4 text-sm text-brand-danger shadow-xs transition">
                         <span>{error}</span>
                         <button
                             type="button"
                             onClick={() => setError('')}
-                            className="text-red-400 hover:text-red-700 font-bold px-2 py-0.5 rounded cursor-pointer"
+                            className="text-brand-danger hover:text-brand-danger font-bold px-2 py-0.5 rounded cursor-pointer"
                             title="إغلاق"
                         >
                             ✕
@@ -710,20 +663,20 @@ export default function Customers() {
                 {!loading && !error && (
                     <>
                         {/* Customers Table */}
-                        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                            <div className="flex flex-col gap-1 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="ils-dashboard-table-surface">
+                            <div className="flex flex-col gap-1 border-b border-brand-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
-                                    <h2 className="text-sm font-semibold text-slate-900">
+                                    <h2 className="text-sm font-semibold text-brand-text">
                                         Customer Accounts
                                     </h2>
-                                    <p className="mt-0.5 text-xs text-slate-500">
+                                    <p className="mt-0.5 text-xs text-brand-muted">
                                         {totalCount} customer
                                         {totalCount === 1 ? '' : 's'} in this view
                                     </p>
                                 </div>
 
                                 {selectedCustomerIds.length > 0 && (
-                                    <span className="text-xs font-medium text-slate-500">
+                                    <span className="text-xs font-medium text-brand-muted">
                                         {selectedCustomerIds.length} selected
                                     </span>
                                 )}
@@ -731,13 +684,13 @@ export default function Customers() {
 
                             <div className="overflow-x-auto">
                                 <table className="min-w-[900px] w-full">
-                                    <thead className="border-b border-slate-200 bg-slate-50/80">
+                                    <thead className="border-b border-brand-border bg-brand-surface-tint/80">
                                         <tr>
                                             {!isAccountManager && (
                                                 <th className="w-12 px-4 py-3.5 text-left">
                                                     <input
                                                         type="checkbox"
-                                                        className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-200"
+                                                        className="h-4 w-4 rounded border-brand-border text-brand-text focus:ring-brand-border"
                                                         checked={
                                                             filteredCustomers.length >
                                                             0 &&
@@ -763,19 +716,19 @@ export default function Customers() {
                                                 </th>
                                             )}
 
-                                            <th className="px-4 py-3.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                            <th className="px-4 py-3.5 text-left text-[11px] font-semibold uppercase tracking-wider text-brand-muted">
                                                 Customer
                                             </th>
-                                            <th className="px-4 py-3.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                            <th className="px-4 py-3.5 text-left text-[11px] font-semibold uppercase tracking-wider text-brand-muted">
                                                 Contact
                                             </th>
-                                            <th className="px-4 py-3.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                            <th className="px-4 py-3.5 text-left text-[11px] font-semibold uppercase tracking-wider text-brand-muted">
                                                 Industry
                                             </th>
-                                            <th className="px-4 py-3.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                            <th className="px-4 py-3.5 text-left text-[11px] font-semibold uppercase tracking-wider text-brand-muted">
                                                 Status
                                             </th>
-                                            <th className="w-20 px-4 py-3.5 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                            <th className="w-20 px-4 py-3.5 text-right text-[11px] font-semibold uppercase tracking-wider text-brand-muted">
                                                 Actions
                                             </th>
                                         </tr>
@@ -791,16 +744,16 @@ export default function Customers() {
                                                     className="px-6 py-16 text-center"
                                                 >
                                                     <div className="mx-auto max-w-sm">
-                                                        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-slate-100">
+                                                        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-none bg-brand-surface-muted">
                                                             <Search
                                                                 size={19}
-                                                                className="text-slate-400"
+                                                                className="text-brand-neutral"
                                                             />
                                                         </div>
-                                                        <p className="mt-3 text-sm font-medium text-slate-700">
+                                                        <p className="mt-3 text-sm font-medium text-brand-text">
                                                             No customers found
                                                         </p>
-                                                        <p className="mt-1 text-xs text-slate-500">
+                                                        <p className="mt-1 text-xs text-brand-muted">
                                                             Try changing your search
                                                             or record filter.
                                                         </p>
@@ -812,13 +765,13 @@ export default function Customers() {
                                                 (customer) => (
                                                     <tr
                                                         key={customer.id}
-                                                        className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/60"
+                                                        className="border-b border-brand-border last:border-b-0 hover:bg-brand-surface-tint/60"
                                                     >
                                                         {!isAccountManager && (
                                                             <td className="px-4 py-4 align-middle">
                                                                 <input
                                                                     type="checkbox"
-                                                                    className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-200"
+                                                                    className="h-4 w-4 rounded border-brand-border text-brand-text focus:ring-brand-border"
                                                                     checked={selectedCustomerIds.includes(
                                                                         customer.id
                                                                     )}
@@ -841,7 +794,7 @@ export default function Customers() {
 
                                                         <td className="px-4 py-4">
                                                             <div className="flex min-w-0 items-center gap-3">
-                                                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-600">
+                                                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-none bg-brand-surface-muted text-xs font-semibold text-brand-muted">
                                                                     {(
                                                                         customer.companyName ||
                                                                         customer.ownerName ||
@@ -851,11 +804,11 @@ export default function Customers() {
                                                                         .toUpperCase()}
                                                                 </div>
                                                                 <div className="min-w-0">
-                                                                    <p className="truncate text-sm font-semibold text-slate-900">
+                                                                    <p className="truncate text-sm font-semibold text-brand-text">
                                                                         {customer.companyName ||
                                                                             '-'}
                                                                     </p>
-                                                                    <p className="mt-0.5 truncate text-xs text-slate-500">
+                                                                    <p className="mt-0.5 truncate text-xs text-brand-muted">
                                                                         {customer.ownerName ||
                                                                             'No owner name'}
                                                                     </p>
@@ -865,11 +818,11 @@ export default function Customers() {
 
                                                         <td className="px-4 py-4">
                                                             <div className="min-w-0">
-                                                                <p className="truncate text-sm text-slate-700">
+                                                                <p className="truncate text-sm text-brand-text">
                                                                     {customer.ownerEmail ||
                                                                         '-'}
                                                                 </p>
-                                                                <p className="mt-1 text-xs text-slate-500">
+                                                                <p className="mt-1 text-xs text-brand-muted">
                                                                     {customer.ownerPhone ||
                                                                         '-'}
                                                                 </p>
@@ -877,30 +830,15 @@ export default function Customers() {
                                                         </td>
 
                                                         <td className="px-4 py-4">
-                                                            <span className="inline-flex max-w-[180px] truncate rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                                                                {customer.industry ||
-                                                                    '—'}
+                                                            <span className="text-sm text-brand-text">
+                                                                {customer.industry || '—'}
                                                             </span>
                                                         </td>
 
                                                         <td className="px-4 py-4">
-                                                            <span
-                                                                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${customer.status?.toLowerCase() ===
-                                                                    'active'
-                                                                    ? 'bg-emerald-50 text-emerald-700'
-                                                                    : 'bg-slate-100 text-slate-600'
-                                                                    }`}
-                                                            >
-                                                                <span
-                                                                    className={`h-1.5 w-1.5 rounded-full ${customer.status?.toLowerCase() ===
-                                                                        'active'
-                                                                        ? 'bg-emerald-500'
-                                                                        : 'bg-slate-400'
-                                                                        }`}
-                                                                />
-                                                                {customer.status ||
-                                                                    'Unknown'}
-                                                            </span>
+                                                            <DashboardStatusBadge tone={!customer.status ? 'neutral' : customer.status.toLowerCase() === 'active' ? 'positive' : 'negative'}>
+                                                                {customer.status ? (customer.status.toLowerCase() === 'active' ? 'Active' : 'Inactive') : 'Unknown'}
+                                                            </DashboardStatusBadge>
                                                         </td>
 
                                                         <td className="relative px-4 py-4 text-right">
@@ -914,8 +852,11 @@ export default function Customers() {
                                                                         customer.id
                                                                     );
                                                                 }}
-                                                                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                                                                className="rounded-none p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-text"
+                                                                id={`customer-actions-${customer.id}`}
                                                                 aria-label="Customer actions"
+                                                                aria-expanded={openActionsId === customer.id}
+                                                                aria-haspopup="menu"
                                                             >
                                                                 <MoreHorizontal
                                                                     size={18}
@@ -924,8 +865,8 @@ export default function Customers() {
 
                                                             {openActionsId ===
                                                                 customer.id && (
-                                                                    <div
-                                                                        className="absolute right-4 top-12 z-30 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 text-left shadow-xl"
+                                                                    <DashboardActionMenu
+                                                                        anchorId={`customer-actions-${customer.id}`}
                                                                         onClick={(
                                                                             event
                                                                         ) =>
@@ -939,7 +880,7 @@ export default function Customers() {
                                                                                     customer.id
                                                                                 )
                                                                             }
-                                                                            className="flex w-full items-center gap-3 px-3.5 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50"
+                                                                            className="ils-dashboard-action-item ils-dashboard-action-item--neutral"
                                                                         >
                                                                             <Eye
                                                                                 size={
@@ -957,7 +898,7 @@ export default function Customers() {
                                                                                         customer.id
                                                                                     )
                                                                                 }
-                                                                                className="flex w-full items-center gap-3 px-3.5 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50"
+                                                                                className="ils-dashboard-action-item ils-dashboard-action-item--neutral"
                                                                             >
                                                                                 <LogIn
                                                                                     size={
@@ -976,14 +917,14 @@ export default function Customers() {
                                                                                         customer.id
                                                                                     )
                                                                                 }
-                                                                                className="flex w-full items-center gap-3 px-3.5 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50"
+                                                                                className="ils-dashboard-action-item ils-dashboard-action-item--neutral"
                                                                             >
                                                                                 <Pencil
                                                                                     size={
                                                                                         16
                                                                                     }
                                                                                 />
-                                                                                Edit Customer
+                                                                                Edit
                                                                             </button>
                                                                         )}
 
@@ -995,7 +936,7 @@ export default function Customers() {
                                                                                         customer.id
                                                                                     )
                                                                                 }
-                                                                                className="flex w-full items-center gap-3 px-3.5 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50"
+                                                                                className="ils-dashboard-action-item ils-dashboard-action-item--neutral"
                                                                             >
                                                                                 <Mail
                                                                                     size={
@@ -1006,49 +947,24 @@ export default function Customers() {
                                                                             </button>
                                                                         )}
 
-                                                                        {canDelete && (
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() =>
-                                                                                    openDeleteConfirmation(
-                                                                                        [
-                                                                                            customer.id,
-                                                                                        ]
-                                                                                    )
-                                                                                }
-                                                                                disabled={
-                                                                                    isDeleting
-                                                                                }
-                                                                                className="flex w-full items-center gap-3 px-3.5 py-2.5 text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50"
-                                                                            >
-                                                                                <Trash2
-                                                                                    size={
-                                                                                        16
-                                                                                    }
-                                                                                />
-                                                                                Delete Customer
-                                                                            </button>
+                                                                        {canSuspend && (
+                                                                            <DashboardActionItem
+                                                                                action={customer.status?.toLowerCase() === 'active' ? 'deactivate' : 'activate'}
+                                                                                onClick={() => handleSuspendCustomer(customer.id)}
+                                                                            />
                                                                         )}
 
-                                                                        {canSuspend && (
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() =>
-                                                                                    handleSuspendCustomer(
-                                                                                        customer.id
-                                                                                    )
-                                                                                }
-                                                                                className="flex w-full items-center gap-3 px-3.5 py-2.5 text-sm text-red-600 transition hover:bg-red-50"
-                                                                            >
-                                                                                <Ban
-                                                                                    size={
-                                                                                        16
-                                                                                    }
-                                                                                />
-                                                                                Suspend / Activate
-                                                                            </button>
+                                                                        {canDelete && (
+                                                                            <>
+                                                                                <div className="my-1 border-t border-brand-surface-muted" role="separator" />
+                                                                            <DashboardActionItem
+                                                                                action="delete"
+                                                                                onClick={() => openDeleteConfirmation([customer.id])}
+                                                                                disabled={isDeleting}
+                                                                            />
+                                                                            </>
                                                                         )}
-                                                                    </div>
+                                                                    </DashboardActionMenu>
                                                                 )}
                                                         </td>
                                                     </tr>
@@ -1062,7 +978,7 @@ export default function Customers() {
 
                         {/* Pagination */}
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-brand-muted">
                                 Showing page {pageNumber} of {totalPages} ·{' '}
                                 {totalCount} total customer
                                 {totalCount === 1 ? '' : 's'}
@@ -1073,12 +989,12 @@ export default function Customers() {
                                     type="button"
                                     onClick={handlePreviousPage}
                                     disabled={pageNumber === 1}
-                                    className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                    className="rounded-none border border-brand-border bg-brand-surface px-3.5 py-2 text-sm font-medium text-brand-text shadow-sm transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
                                 >
                                     Previous
                                 </button>
 
-                                <span className="min-w-20 text-center text-sm font-medium text-slate-600">
+                                <span className="min-w-20 text-center text-sm font-medium text-brand-muted">
                                     {pageNumber} / {totalPages}
                                 </span>
 
@@ -1086,7 +1002,7 @@ export default function Customers() {
                                     type="button"
                                     onClick={handleNextPage}
                                     disabled={pageNumber >= totalPages}
-                                    className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                    className="rounded-none border border-brand-border bg-brand-surface px-3.5 py-2 text-sm font-medium text-brand-text shadow-sm transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
                                 >
                                     Next
                                 </button>
@@ -1098,19 +1014,19 @@ export default function Customers() {
                 {/* Delete Confirmation Modal */}
                 {isDeleteModalOpen && (
                     <div
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]"
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/50 p-4 backdrop-blur-[2px]"
                         onClick={closeDeleteConfirmation}
                     >
                         <div
-                            className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl"
+                            className="ils-dashboard-dialog-panel w-full max-w-md overflow-hidden rounded-none bg-brand-surface shadow-2xl"
                             onClick={(event) => event.stopPropagation()}
                         >
-                            <div className="flex items-start justify-between border-b border-slate-200 px-6 py-5">
+                            <div className="flex items-start justify-between border-b border-brand-border px-6 py-5">
                                 <div>
-                                    <h2 className="text-lg font-semibold text-slate-900">
+                                    <h2 className="text-lg font-semibold text-brand-text">
                                         Delete Selected Customers
                                     </h2>
-                                    <p className="mt-1 text-sm text-slate-500">
+                                    <p className="mt-1 text-sm text-brand-muted">
                                         This will remove the selected customer
                                         accounts.
                                     </p>
@@ -1119,7 +1035,7 @@ export default function Customers() {
                                     type="button"
                                     onClick={closeDeleteConfirmation}
                                     disabled={isDeleting}
-                                    className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
+                                    className="rounded-none p-1.5 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:opacity-50"
                                     aria-label="Close"
                                 >
                                     <X size={20} />
@@ -1128,14 +1044,14 @@ export default function Customers() {
 
                             <div className="px-6 py-6">
                                 {deleteError && (
-                                    <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                                    <div className="mb-4 rounded-none border border-brand-danger-border bg-brand-danger-soft p-3 text-sm text-brand-danger">
                                         {deleteError}
                                     </div>
                                 )}
 
-                                <p className="text-sm text-slate-600">
+                                <p className="text-sm text-brand-muted">
                                     Are you sure you want to delete{' '}
-                                    <span className="font-semibold text-slate-900">
+                                    <span className="font-semibold text-brand-text">
                                         {pendingDeleteIds.length}
                                     </span>{' '}
                                     selected customer
@@ -1144,17 +1060,17 @@ export default function Customers() {
                                         : 's'}
                                     ?
                                 </p>
-                                <p className="mt-2 text-sm font-medium text-red-600">
+                                <p className="mt-2 text-sm font-medium text-brand-danger">
                                     This action cannot be undone.
                                 </p>
                             </div>
 
-                            <div className="flex justify-end gap-2 border-t border-slate-200 px-6 py-4">
+                            <div className="flex justify-end gap-2 border-t border-brand-border px-6 py-4">
                                 <button
                                     type="button"
                                     onClick={closeDeleteConfirmation}
                                     disabled={isDeleting}
-                                    className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                    className="rounded-none border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-text hover:bg-brand-surface-tint disabled:opacity-50"
                                 >
                                     Cancel
                                 </button>
@@ -1162,7 +1078,7 @@ export default function Customers() {
                                     type="button"
                                     onClick={handleConfirmDelete}
                                     disabled={isDeleting}
-                                    className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                                    className="rounded-none bg-brand-danger px-4 py-2.5 text-sm font-semibold text-brand-inverse hover:bg-brand-danger disabled:opacity-50"
                                 >
                                     {isDeleting
                                         ? 'Deleting...'
@@ -1175,14 +1091,14 @@ export default function Customers() {
 
                 {/* Add Customer Modal */}
                 {isAddModalOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]">
-                        <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
-                            <div className="flex items-start justify-between border-b border-slate-200 px-6 py-5">
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/50 p-4 backdrop-blur-[2px]">
+                        <div className="ils-dashboard-dialog-panel w-full max-w-lg overflow-hidden rounded-none bg-brand-surface shadow-2xl">
+                            <div className="flex items-start justify-between border-b border-brand-border px-6 py-5">
                                 <div>
-                                    <h2 className="text-lg font-semibold text-slate-900">
+                                    <h2 className="text-lg font-semibold text-brand-text">
                                         Add Customer
                                     </h2>
-                                    <p className="mt-1 text-sm text-slate-500">
+                                    <p className="mt-1 text-sm text-brand-muted">
                                         Create a new customer account.
                                     </p>
                                 </div>
@@ -1190,7 +1106,7 @@ export default function Customers() {
                                     type="button"
                                     onClick={closeAddCustomerModal}
                                     disabled={creatingCustomer}
-                                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-50"
+                                    className="rounded-none p-1.5 text-brand-neutral hover:bg-brand-surface-muted disabled:opacity-50"
                                 >
                                     <X size={20} />
                                 </button>
@@ -1201,7 +1117,7 @@ export default function Customers() {
                                 className="space-y-4 p-6"
                             >
                                 {createError && (
-                                    <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                                    <div className="rounded-none border border-brand-danger-border bg-brand-danger-soft p-3 text-sm text-brand-danger">
                                         {createError}
                                     </div>
                                 )}
@@ -1222,10 +1138,11 @@ export default function Customers() {
                                                     : ''
                                             }
                                         >
-                                            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                                            <label className="mb-1.5 block text-sm font-medium text-brand-text">
                                                 {label}
                                             </label>
                                             <input
+                                                onInput={name === 'ownerPhone' ? sanitizePhoneInput : undefined}
                                                 type={
                                                     name === 'ownerEmail'
                                                         ? 'email'
@@ -1240,26 +1157,27 @@ export default function Customers() {
                                                 }
                                                 required={name !== 'industry'}
                                                 disabled={creatingCustomer}
-                                                className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm outline-none transition focus:border-slate-300 focus:ring-2 focus:ring-slate-100 disabled:bg-slate-50"
+                                                className="w-full rounded-none border border-brand-border px-3.5 py-2.5 text-sm outline-none transition focus:border-brand-border focus:ring-2 focus:ring-brand-border disabled:bg-brand-surface-tint"
                                                 placeholder={placeholder}
                                             />
+<ApiFieldError errors={createFields} field={name} />
                                         </div>
                                     ))}
                                 </div>
 
-                                <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+                                <div className="flex justify-end gap-2 border-t border-brand-border pt-4">
                                     <button
                                         type="button"
                                         onClick={closeAddCustomerModal}
                                         disabled={creatingCustomer}
-                                        className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                        className="rounded-none border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-text hover:bg-brand-surface-tint disabled:opacity-50"
                                     >
                                         Cancel
                                     </button>
                                     <button
                                         type="submit"
                                         disabled={creatingCustomer}
-                                        className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                                        className="rounded-none bg-brand-primary px-4 py-2.5 text-sm font-semibold text-brand-inverse hover:bg-brand-primary-hover disabled:opacity-50"
                                     >
                                         {creatingCustomer
                                             ? 'Creating...'
@@ -1273,14 +1191,14 @@ export default function Customers() {
 
                 {/* Customer Details Modal */}
                 {isDetailsModalOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]">
-                        <div className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl">
-                            <div className="flex items-start justify-between border-b border-slate-200 px-6 py-5">
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/50 p-4 backdrop-blur-[2px]">
+                        <div className="ils-dashboard-dialog-panel w-full max-w-2xl overflow-hidden rounded-none bg-brand-surface shadow-2xl">
+                            <div className="flex items-start justify-between border-b border-brand-border px-6 py-5">
                                 <div>
-                                    <h2 className="text-lg font-semibold text-slate-900">
+                                    <h2 className="text-lg font-semibold text-brand-text">
                                         Customer Details
                                     </h2>
-                                    <p className="mt-1 text-sm text-slate-500">
+                                    <p className="mt-1 text-sm text-brand-muted">
                                         View customer account information.
                                     </p>
                                 </div>
@@ -1288,7 +1206,7 @@ export default function Customers() {
                                     type="button"
                                     onClick={closeDetailsModal}
                                     disabled={loadingDetails}
-                                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-50"
+                                    className="rounded-none p-1.5 text-brand-neutral hover:bg-brand-surface-muted disabled:opacity-50"
                                 >
                                     <X size={20} />
                                 </button>
@@ -1296,12 +1214,7 @@ export default function Customers() {
 
                             <div className="p-6">
                                 {loadingDetails ? (
-                                    <div className="flex items-center justify-center py-12">
-                                        <RefreshCw
-                                            size={24}
-                                            className="animate-spin text-slate-400"
-                                        />
-                                    </div>
+                                    <DetailSkeleton fields={6} label="Loading customer details..." />
                                 ) : selectedCustomer ? (
                                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         {[
@@ -1310,16 +1223,16 @@ export default function Customers() {
                                             ['Email', selectedCustomer.ownerEmail],
                                             ['Phone', selectedCustomer.ownerPhone],
                                             ['Industry', selectedCustomer.industry],
-                                            ['Status', selectedCustomer.status],
+                                            ['Status', selectedCustomer.status ? (selectedCustomer.status.toLowerCase() === 'active' ? 'Active' : 'Inactive') : 'Unknown'],
                                         ].map(([label, value]) => (
                                             <div
                                                 key={label}
-                                                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                                                className="rounded-none border border-brand-border bg-brand-surface-tint/70 p-4"
                                             >
-                                                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                                                <p className="text-xs font-medium uppercase tracking-wide text-brand-muted">
                                                     {label}
                                                 </p>
-                                                <p className="mt-1.5 break-all text-sm font-semibold text-slate-900">
+                                                <p className="mt-1.5 break-all text-sm font-semibold text-brand-text">
                                                     {value || '-'}
                                                 </p>
                                             </div>
@@ -1327,18 +1240,18 @@ export default function Customers() {
 
                                     </div>
                                 ) : (
-                                    <div className="py-10 text-center text-sm text-slate-500">
+                                    <div className="py-10 text-center text-sm text-brand-muted">
                                         No customer details found.
                                     </div>
                                 )}
                             </div>
 
-                            <div className="flex justify-end border-t border-slate-200 px-6 py-4">
+                            <div className="flex justify-end border-t border-brand-border px-6 py-4">
                                 <button
                                     type="button"
                                     onClick={closeDetailsModal}
                                     disabled={loadingDetails}
-                                    className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                                    className="rounded-none bg-brand-primary px-4 py-2.5 text-sm font-semibold text-brand-inverse hover:bg-brand-primary-hover disabled:opacity-50"
                                 >
                                     Close
                                 </button>
@@ -1349,14 +1262,14 @@ export default function Customers() {
 
                 {/* Edit Customer Modal */}
                 {isEditModalOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]">
-                        <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
-                            <div className="flex items-start justify-between border-b border-slate-200 px-6 py-5">
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/50 p-4 backdrop-blur-[2px]">
+                        <div className="ils-dashboard-dialog-panel w-full max-w-lg overflow-hidden rounded-none bg-brand-surface shadow-2xl">
+                            <div className="flex items-start justify-between border-b border-brand-border px-6 py-5">
                                 <div>
-                                    <h2 className="text-lg font-semibold text-slate-900">
+                                    <h2 className="text-lg font-semibold text-brand-text">
                                         Edit Customer
                                     </h2>
-                                    <p className="mt-1 text-sm text-slate-500">
+                                    <p className="mt-1 text-sm text-brand-muted">
                                         Update customer information.
                                     </p>
                                 </div>
@@ -1364,7 +1277,7 @@ export default function Customers() {
                                     type="button"
                                     onClick={closeEditModal}
                                     disabled={updatingCustomer}
-                                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-50"
+                                    className="rounded-none p-1.5 text-brand-neutral hover:bg-brand-surface-muted disabled:opacity-50"
                                 >
                                     <X size={20} />
                                 </button>
@@ -1375,18 +1288,13 @@ export default function Customers() {
                                 className="space-y-4 p-6"
                             >
                                 {updateError && (
-                                    <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                                    <div className="rounded-none border border-brand-danger-border bg-brand-danger-soft p-3 text-sm text-brand-danger">
                                         {updateError}
                                     </div>
                                 )}
 
                                 {!editingCustomer && !updateError ? (
-                                    <div className="flex items-center justify-center py-10">
-                                        <RefreshCw
-                                            size={24}
-                                            className="animate-spin text-slate-400"
-                                        />
-                                    </div>
+                                    <DetailSkeleton fields={4} label="Loading customer information..." />
                                 ) : (
                                     editingCustomer && (
                                         <>
@@ -1403,10 +1311,11 @@ export default function Customers() {
                                                         placeholder,
                                                     ]) => (
                                                         <div key={name}>
-                                                            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                                                            <label className="mb-1.5 block text-sm font-medium text-brand-text">
                                                                 {label}
                                                             </label>
                                                             <input
+                                                onInput={name === 'ownerPhone' ? sanitizePhoneInput : undefined}
                                                                 type={
                                                                     name ===
                                                                         'ownerPhone'
@@ -1429,24 +1338,25 @@ export default function Customers() {
                                                                 disabled={
                                                                     updatingCustomer
                                                                 }
-                                                                className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-slate-300 focus:ring-2 focus:ring-slate-100 disabled:bg-slate-50"
+                                                                className="w-full rounded-none border border-brand-border px-3.5 py-2.5 text-sm outline-none focus:border-brand-border focus:ring-2 focus:ring-brand-border disabled:bg-brand-surface-tint"
                                                                 placeholder={
                                                                     placeholder
                                                                 }
                                                             />
+<ApiFieldError errors={updateFields} field={name} />
                                                         </div>
                                                     )
                                                 )}
                                             </div>
 
-                                            <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+                                            <div className="flex justify-end gap-2 border-t border-brand-border pt-4">
                                                 <button
                                                     type="button"
                                                     onClick={closeEditModal}
                                                     disabled={
                                                         updatingCustomer
                                                     }
-                                                    className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                                    className="rounded-none border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-text hover:bg-brand-surface-tint disabled:opacity-50"
                                                 >
                                                     Cancel
                                                 </button>
@@ -1455,7 +1365,7 @@ export default function Customers() {
                                                     disabled={
                                                         updatingCustomer
                                                     }
-                                                    className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                                                    className="rounded-none bg-brand-primary px-4 py-2.5 text-sm font-semibold text-brand-inverse hover:bg-brand-primary-hover disabled:opacity-50"
                                                 >
                                                     {updatingCustomer
                                                         ? 'Saving...'
@@ -1472,14 +1382,14 @@ export default function Customers() {
 
                 {/* Change Email Modal */}
                 {isEmailModalOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]">
-                        <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
-                            <div className="flex items-start justify-between border-b border-slate-200 px-6 py-5">
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/50 p-4 backdrop-blur-[2px]">
+                        <div className="ils-dashboard-dialog-panel w-full max-w-lg overflow-hidden rounded-none bg-brand-surface shadow-2xl">
+                            <div className="flex items-start justify-between border-b border-brand-border px-6 py-5">
                                 <div>
-                                    <h2 className="text-lg font-semibold text-slate-900">
+                                    <h2 className="text-lg font-semibold text-brand-text">
                                         Change Customer Email
                                     </h2>
-                                    <p className="mt-1 text-sm text-slate-500">
+                                    <p className="mt-1 text-sm text-brand-muted">
                                         Update the email address associated with
                                         this customer.
                                     </p>
@@ -1488,7 +1398,7 @@ export default function Customers() {
                                     type="button"
                                     onClick={closeEmailModal}
                                     disabled={updatingEmail}
-                                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-50"
+                                    className="rounded-none p-1.5 text-brand-neutral hover:bg-brand-surface-muted disabled:opacity-50"
                                 >
                                     <X size={20} />
                                 </button>
@@ -1499,22 +1409,17 @@ export default function Customers() {
                                 className="space-y-4 p-6"
                             >
                                 {emailError && (
-                                    <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                                    <div className="rounded-none border border-brand-danger-border bg-brand-danger-soft p-3 text-sm text-brand-danger">
                                         {emailError}
                                     </div>
                                 )}
 
                                 {!emailCustomer && !emailError ? (
-                                    <div className="flex items-center justify-center py-10">
-                                        <RefreshCw
-                                            size={24}
-                                            className="animate-spin text-slate-400"
-                                        />
-                                    </div>
+                                    <DetailSkeleton fields={2} label="Loading customer email..." />
                                 ) : (
                                     <>
                                         <div>
-                                            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                                            <label className="mb-1.5 block text-sm font-medium text-brand-text">
                                                 Customer
                                             </label>
                                             <input
@@ -1524,12 +1429,12 @@ export default function Customers() {
                                                     ''
                                                 }
                                                 disabled
-                                                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-500 outline-none"
+                                                className="w-full rounded-none border border-brand-border bg-brand-surface-tint px-3.5 py-2.5 text-sm text-brand-muted outline-none"
                                             />
                                         </div>
 
                                         <div>
-                                            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                                            <label className="mb-1.5 block text-sm font-medium text-brand-text">
                                                 New Email
                                             </label>
                                             <input
@@ -1542,24 +1447,26 @@ export default function Customers() {
                                                 }
                                                 required
                                                 disabled={updatingEmail}
-                                                className="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-slate-300 focus:ring-2 focus:ring-slate-100 disabled:bg-slate-50"
+                                                className="w-full rounded-none border border-brand-border px-3.5 py-2.5 text-sm outline-none focus:border-brand-border focus:ring-2 focus:ring-brand-border disabled:bg-brand-surface-tint"
                                                 placeholder="Enter new email address"
                                             />
+<ApiFieldError errors={emailFields} field="email" />
+<ApiFieldError errors={emailFields} field="ownerEmail" />
                                         </div>
 
-                                        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+                                        <div className="flex justify-end gap-2 border-t border-brand-border pt-4">
                                             <button
                                                 type="button"
                                                 onClick={closeEmailModal}
                                                 disabled={updatingEmail}
-                                                className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                                className="rounded-none border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-text hover:bg-brand-surface-tint disabled:opacity-50"
                                             >
                                                 Cancel
                                             </button>
                                             <button
                                                 type="submit"
                                                 disabled={updatingEmail}
-                                                className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                                                className="rounded-none bg-brand-primary px-4 py-2.5 text-sm font-semibold text-brand-inverse hover:bg-brand-primary-hover disabled:opacity-50"
                                             >
                                                 {updatingEmail
                                                     ? 'Saving...'

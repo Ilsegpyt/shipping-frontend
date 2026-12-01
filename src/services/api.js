@@ -108,7 +108,8 @@ api.interceptors.response.use(
             error.response?.status !== 401 ||
             !originalRequest ||
             originalRequest._retry ||
-            originalRequest.url?.includes('/api/auth/refresh')
+            originalRequest.url?.includes('/api/auth/refresh') ||
+            originalRequest.url?.includes('/api/auth/login')
         ) {
             return Promise.reject(error);
         }

@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 
@@ -6,6 +7,24 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ILS Egypt</title>
+
+  <script id="home-early-preload">
+    if (window.location.pathname === "/") {
+      // Priority 1: Hero Poster
+      const poster = document.createElement("link");
+
+      poster.rel = "preload";
+      poster.as = "image";
+      poster.href = window.matchMedia(
+  "(max-width: 767px) and (max-aspect-ratio: 9/16)"
+).matches
+  ? "/hero/ilsvideo-poster-mobile.webp"
+  : "/hero/ilsvideo-poster.webp";
+      poster.setAttribute("fetchpriority", "high");
+
+      document.head.appendChild(poster);
+    }
+  </script>
 </head>
 
 <body>

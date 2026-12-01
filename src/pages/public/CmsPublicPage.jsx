@@ -1,6 +1,8 @@
+import PageSkeleton from "../../components/common/PageSkeleton";
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import contentService from "../../services/contentService";
+import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
+import { collectCmsPages, resolveCmsRecordLink } from "../../utils/cmsPageRoutes";
+import contentService from "../../services/publicContentService";
 import { StructuredAboutRenderer } from "../../components/common/StructuredAboutContent";
 
 const getTypeName = (type) =>
@@ -8,8 +10,25 @@ const getTypeName = (type) =>
     ? type
     : ({ 1: "Category", 2: "Page", 3: "Post", 4: "Link" }[type] || "");
 
+// Keep the Certificates CMS data intact, but do not publish its page.
+// Remove this guard when Certificates should become publicly visible again.
+const isHiddenCertificatesPage = (content) => {
+  const normalize = (value) =>
+    String(value ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+
+  return [content?.title, content?.slug].some(
+    (value) => normalize(value) === "certificates",
+  );
+};
+
 export default function CmsPublicPage() {
   const { contentId } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [page, setPage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -20,15 +39,65 @@ export default function CmsPublicPage() {
     async function loadPage() {
       try {
         setLoading(true);
+        setPage(null);
         setError("");
-        const response = await contentService.getById(contentId);
-        const content = response?.data;
+const requestedPath = decodeURI(location.pathname)
+  .replace(/\/$/, "")
+  .toLowerCase();
+
+let allPages = await collectCmsPages(
+  contentService,
+  true,
+  contentId ? "" : requestedPath
+);
+
+let matched = contentId
+  ? allPages.find(
+      (item) => String(item.id) === String(contentId)
+    )
+  : allPages.find(
+      (item) => item.publicPath.toLowerCase() === requestedPath
+    );
+
+// Preserve the original full lookup for missing pages
+// and CMS links that may point to another category.
+if (
+  !contentId &&
+  (!matched || getTypeName(matched.type) === "Link")
+) {
+  allPages = await collectCmsPages(contentService, true);
+
+  matched = allPages.find(
+    (item) => item.publicPath.toLowerCase() === requestedPath
+  );
+}
+        if (!matched) throw new Error("This CMS page could not be found.");
+        const content = matched; // collectCmsPages retains the complete ContentDto.
+
+        if (getTypeName(content.type) === "Link") {
+          if (isHiddenCertificatesPage(content)) {
+            if (active) navigate("/", { replace: true });
+            return;
+          }
+          const destination = resolveCmsRecordLink(content, allPages);
+          if (!destination) throw new Error("This CMS link has an invalid or circular destination.");
+          if (active) {
+            if (destination.href) window.location.replace(destination.href);
+            else navigate(destination.to, { replace: true });
+          }
+          return;
+        }
 
         if (!content || getTypeName(content.type) !== "Page") {
           throw new Error("This CMS page could not be found.");
         }
 
-        if (active) setPage(content);
+        if (active) {
+          setPage(content);
+          if (contentId && matched.publicPath.startsWith("/pages/")) {
+            navigate(matched.publicPath, { replace: true });
+          }
+        }
       } catch (err) {
         if (active) {
           setError(
@@ -43,11 +112,11 @@ export default function CmsPublicPage() {
       }
     }
 
-    if (contentId) loadPage();
+    loadPage();
     return () => { active = false; };
-  }, [contentId]);
+  }, [contentId, location.pathname, navigate]);
 
-  if (loading) return <main className="min-h-[60vh] bg-slate-50" />;
+  if (loading) return <PageSkeleton />;
 
   if (error || !page) {
     return (
@@ -55,6 +124,10 @@ export default function CmsPublicPage() {
         <p className="text-center text-red-600">{error || "Page not found."}</p>
       </main>
     );
+  }
+
+  if (isHiddenCertificatesPage(page)) {
+    return <Navigate to="/" replace />;
   }
 
   return <StructuredAboutRenderer page={page} styleVariant="default" />;

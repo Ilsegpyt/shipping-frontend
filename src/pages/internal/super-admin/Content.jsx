@@ -1,18 +1,42 @@
+import { ListSkeleton } from "../../../components/dashboard/DashboardContentSkeleton";
+import { resolveStaticLinkUrl, getSafeCmsLink } from "../../../utils/staticLinkPages";
+import ApiFieldError from "../../../components/common/ApiFieldError";
+import { DashboardPage, DashboardPageHeader, DashboardButton, DashboardTableSurface, DashboardStatusBadge, DashboardActionMenu, DashboardActionItem } from "../../../components/dashboard/DashboardUI";
+import { Plus, ChevronDown, ChevronRight, Ellipsis } from "lucide-react";
+import "../../../components/dashboard/content-management.css";
 import { useEffect, useState } from "react";
 
 import contentService from "../../../services/contentService";
 
 import RichTextEditor from "../../../components/common/RichTextEditor";
+import { DynamicPageBuilder, createEmptyDynamicPage, parseDynamicPage } from "../../../components/common/DynamicPageBuilder";
 
 import RepeatableSection from "../../../components/common/RepeatableSection";
 import ContentBlockEditor from "../../../components/common/ContentBlockEditor";
 import { createEmptyAboutPage, parseAboutPage, serializeAboutPage, StructuredAboutEditor } from "../../../components/common/StructuredAboutContent";
 import { cleanImageUrl } from "../../../utils/mediaUrl";
-import { extractApiErrorMessage } from "../../../utils/errorUtils";
+import { extractApiErrorMessage, extractApiFieldErrors } from "../../../utils/errorUtils";
 
 const PHILOSOPHY_SCHEMA = "ils-philosophy-v2";
 const PHILOSOPHY_MARKER = "<!--ILS_PHILOSOPHY_V1-->";
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
+// const HERO_LINK_PATHS = new Set([
+//   "/join-ils/agent-opportunity", "/join-ils/recruitment",
+//   "/contact-ils/locations", "/contact-ils/get-a-quote",
+//   "/resources/nafeza-platform", "/resources/cbm-calculator",
+//   "/resources/customs-duties-calculator",
+// ]);
+// const normalizeHeroLinkPath = (url) => {
+//   try { return new URL(String(url || ""), window.location.origin).pathname.toLowerCase().replace(/\/$/, "") || "/"; }
+//   catch { return ""; }
+// };
+// const HERO_LINK_TITLES = new Set([
+//   "agent opportunity", "join our team", "recruitment", "ils branches", "get a quote",
+//   "nafeza", "nafeza platform", "cbm calculator", "customs duties calculator",
+// ]);
+// const normalizeHeroTitle = (value) => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+const supportsHeroUpload = (type) =>
+  type === "Page" || type === "Post" || type === "Link";
 
 const createEmptyCard = (id = `card-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`) => ({
   id,
@@ -440,6 +464,7 @@ function legacyPageBodyToAboutPage(body = "") {
 export default function Content() {
 
   const [contents, setContents] = useState([]);
+  const [openActionMenu, setOpenActionMenu] = useState(null);
 
   const [children, setChildren] = useState({});
 
@@ -458,26 +483,13 @@ export default function Content() {
   const [savingContent, setSavingContent] = useState(false);
 
   const [saveError, setSaveError] = useState("");
+    const [saveFields, setSaveFields] = useState({});
 
   const [deleteError, setDeleteError] = useState("");
 
-  useEffect(() => {
-    if (!error) return;
-    const timer = setTimeout(() => setError(""), 5000);
-    return () => clearTimeout(timer);
-  }, [error]);
 
-  useEffect(() => {
-    if (!saveError) return;
-    const timer = setTimeout(() => setSaveError(""), 5000);
-    return () => clearTimeout(timer);
-  }, [saveError]);
 
-  useEffect(() => {
-    if (!deleteError) return;
-    const timer = setTimeout(() => setDeleteError(""), 5000);
-    return () => clearTimeout(timer);
-  }, [deleteError]);
+
 
   const [deleteConfirm, setDeleteConfirm] = useState({
 
@@ -522,6 +534,10 @@ export default function Content() {
   const [isPhilosophyPage, setIsPhilosophyPage] = useState(false);
   const [isStructuredAboutPage, setIsStructuredAboutPage] = useState(false);
   const [aboutPageForm, setAboutPageForm] = useState(createEmptyAboutPage());
+  // V1 editor switch (disabled; retained for reference):
+  // const [pageEditorMode, setPageEditorMode] = useState("legacy");
+  const [legacyPageNeedsMigration, setLegacyPageNeedsMigration] = useState(false);
+  const [dynamicPage, setDynamicPage] = useState(createEmptyDynamicPage());
 
   useEffect(() => {
 
@@ -641,8 +657,12 @@ export default function Content() {
     setIsPhilosophyPage(false);
     setIsStructuredAboutPage(type === "Page");
     setAboutPageForm(createEmptyAboutPage());
+    // V1 mode reset (disabled):
+    // setPageEditorMode("legacy");
+    setLegacyPageNeedsMigration(false);
+    setDynamicPage(createEmptyDynamicPage());
     setPhilosophyForm(createEmptyPhilosophyContent());
-    setSaveError("");
+    setSaveError(""); setSaveFields({});
 
   };
 
@@ -660,7 +680,7 @@ export default function Content() {
 
       setUploadingImage(true);
 
-      setSaveError("");
+      setSaveError(""); setSaveFields({});
 
       const response = await contentService.uploadImage(file);
 
@@ -684,7 +704,7 @@ export default function Content() {
 
   const handleSaveContent = async () => {
 
-    setSaveError("");
+    setSaveError(""); setSaveFields({});
 
     if (!form.title.trim()) {
 
@@ -694,7 +714,9 @@ export default function Content() {
 
     }
 
-    if (form.type === "Page") {
+    /*
+      V1 page validation (disabled; retained for reference):
+    if (form.type === "Page" && pageEditorMode === "legacy") {
       const sections = Array.isArray(aboutPageForm.sections)
         ? aboutPageForm.sections
         : [];
@@ -714,6 +736,13 @@ export default function Content() {
         );
         return;
       }
+    }
+    */
+
+    // Do not overwrite a previously saved V1 page with an empty V2 structure.
+    if (form.type === "Page" && legacyPageNeedsMigration) {
+      setSaveError("This page contains V1 content. Convert it to V2 before saving to avoid losing its existing content.");
+      return;
     }
 
     if (form.type === "Post" && !(form.body || "").trim()) {
@@ -745,7 +774,9 @@ export default function Content() {
 
     }
 
-    if (form.type === "Link" && !form.linkUrl.trim()) {
+    const automaticLinkUrl = resolveStaticLinkUrl(form.title, form.linkUrl);
+    const linkUrl = automaticLinkUrl || form.linkUrl.trim();
+    if (form.type === "Link" && !linkUrl) {
 
       setSaveError("Link URL is required.");
 
@@ -753,8 +784,20 @@ export default function Content() {
 
     }
 
+    if (form.type === "Link" && !getSafeCmsLink(linkUrl)) {
+      setSaveError("Enter a valid website path (e.g. /resources/cbm-calculator) or an HTTP(S) URL.");
+      return;
+    }
+
+    /*
+      V1/V2 save-mode selection (disabled):
     const pageContentOrder =
-      form.type === "Page" ? aboutPageToPageContentOrder(aboutPageForm) : null;
+      form.type === "Page"
+        ? (pageEditorMode === "dynamic" ? JSON.stringify(dynamicPage) : aboutPageToPageContentOrder(aboutPageForm))
+        : null;
+    */
+    const pageContentOrder =
+      form.type === "Page" ? JSON.stringify(dynamicPage) : null;
 
     const payload = {
       parentId: form.parentId || null,
@@ -765,17 +808,17 @@ export default function Content() {
         form.type === "Post"
           ? form.body || null
           : form.type === "Page"
-            ? aboutPageForm.introText?.trim() || pageContentOrder
+            ? null
             : null,
 
       pageIntroText:
-        form.type === "Page" ? aboutPageForm.introText || null : null,
+        null,
 
       pageContentOrder,
 
-      featuredImage: form.type === "Post" ? form.featuredImage || null : null,
+      featuredImage: supportsHeroUpload(form.type, form.linkUrl, form.title) ? form.featuredImage || null : null,
 
-      linkUrl: form.type === "Link" ? form.linkUrl || null : null,
+      linkUrl: form.type === "Link" ? linkUrl : null,
 
       category: form.type === "Post" ? form.category.trim() || null : null,
 
@@ -796,6 +839,7 @@ export default function Content() {
       setIsPhilosophyPage(false);
       setIsStructuredAboutPage(false);
       setAboutPageForm(createEmptyAboutPage());
+      setLegacyPageNeedsMigration(false);
 
       setPhilosophyForm(createEmptyPhilosophyContent());
 
@@ -829,7 +873,8 @@ export default function Content() {
         "Failed to save content:",
         err,
       );
-      setSaveError(extractApiErrorMessage(err, "Failed to save content."));
+      setSaveFields(extractApiFieldErrors(err));
+            setSaveError(extractApiErrorMessage(err, "Failed to save content."));
     } finally {
       setSavingContent(false);
     }
@@ -861,6 +906,7 @@ export default function Content() {
     );
 
   };
+
 
   const findContentInLoadedTree = (contentId) => {
 
@@ -896,7 +942,7 @@ export default function Content() {
 
     try {
 
-      setSaveError("");
+      setSaveError(""); setSaveFields({});
 
       let content = findContentInLoadedTree(contentId);
 
@@ -971,6 +1017,12 @@ export default function Content() {
       setIsPhilosophyPage(false);
       setIsStructuredAboutPage(type === "Page");
       setAboutPageForm(pageData);
+      const existingDynamic = type === "Page" ? parseDynamicPage(content.pageContentOrder) : null;
+      // V1 auto-selection (disabled):
+      // setPageEditorMode(existingDynamic ? "dynamic" : "legacy");
+      setLegacyPageNeedsMigration(type === "Page" && !existingDynamic &&
+        Boolean(content.pageContentOrder || content.body || content.pageIntroText));
+      setDynamicPage(existingDynamic || createEmptyDynamicPage());
       setPhilosophyForm(createEmptyPhilosophyContent());
 
       setEditingContentId(contentId);
@@ -1082,21 +1134,9 @@ export default function Content() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Content Management
-          </h1>
-
-          <p className="mt-1 text-sm text-slate-500">
-            Manage website content and pages.
-          </p>
-        </div>
-
-        <button
+    <DashboardPage className="ils-content-management">
+      <DashboardPageHeader title="Content Management" description="Manage website content and pages." actions={
+        <DashboardButton variant="primary" icon={Plus}
           type="button"
           onClick={() => {
             setEditingContentId(null);
@@ -1119,29 +1159,34 @@ export default function Content() {
               publishedAt: "",
             });
 
+            // V1 mode reset (disabled):
+            // setPageEditorMode("legacy");
+            setLegacyPageNeedsMigration(false);
+            setAboutPageForm(createEmptyAboutPage());
+            setDynamicPage(createEmptyDynamicPage());
             setShowAddForm(true);
 
-            setSaveError("");
+            setSaveError(""); setSaveFields({});
           }}
-          className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
         >
-          + Add Content
-        </button>
-      </div>
+          Add Content
+        </DashboardButton>
+      } />
+
 
       {/* Add Content Form */}
 
       {showAddForm && (
-        <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="ils-content-editor border border-brand-border bg-brand-surface shadow-sm">
           {/* Form Header */}
 
-          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <div className="flex items-center justify-between border-b border-brand-border px-5 py-4">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-brand-text">
                 {editingContentId ? "Edit Content" : "Add Content"}
               </h2>
 
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-brand-muted">
                 {editingContentId
                   ? "Edit website content."
                   : "Create a new website content item."}
@@ -1155,9 +1200,9 @@ export default function Content() {
 
                 setEditingContentId(null);
 
-                setSaveError("");
+                setSaveError(""); setSaveFields({});
               }}
-              className="text-sm text-slate-400 hover:text-slate-700"
+              className="text-sm text-brand-neutral hover:text-brand-text"
             >
               ✕
             </button>
@@ -1169,7 +1214,7 @@ export default function Content() {
             {/* Title */}
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label className="mb-2 block text-sm font-medium text-brand-text">
                 Title
               </label>
 
@@ -1179,14 +1224,15 @@ export default function Content() {
                 value={form.title}
                 onChange={handleFormChange}
                 placeholder="Enter title"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+                className="w-full rounded-lg border border-brand-border px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
               />
+<ApiFieldError errors={saveFields} field={"title"} />
             </div>
 
             {/* Type */}
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label className="mb-2 block text-sm font-medium text-brand-text">
                 Type
               </label>
 
@@ -1194,7 +1240,7 @@ export default function Content() {
                 name="type"
                 value={form.type}
                 onChange={handleTypeChange}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+                className="w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
               >
                 <option value="Category">Category</option>
 
@@ -1204,12 +1250,13 @@ export default function Content() {
 
                 <option value="Link">Link</option>
               </select>
+<ApiFieldError errors={saveFields} field="type" />
             </div>
 
             {/* Parent Content */}
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label className="mb-2 block text-sm font-medium text-brand-text">
                 Parent Content
               </label>
 
@@ -1217,7 +1264,7 @@ export default function Content() {
                 name="parentId"
                 value={form.parentId}
                 onChange={handleFormChange}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+                className="w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
               >
                 <option value="">No Parent (Root Content)</option>
 
@@ -1227,6 +1274,7 @@ export default function Content() {
                   </option>
                 ))}
               </select>
+<ApiFieldError errors={saveFields} field="parentId" />
             </div>
 
             {/* Page / Post Body */}
@@ -1234,14 +1282,34 @@ export default function Content() {
             {(form.type === "Page" || form.type === "Post") && (
               <div className="md:col-span-2 space-y-5">
                 {form.type === "Page" ? (
-                  <StructuredAboutEditor
-                    value={aboutPageForm}
-                    onChange={handleAboutPageChange}
-                    pageTitle={form.title || "Page"}
-                  />
+                  <div className="space-y-4">
+                    {/*
+                      V1 editor and mode switch (disabled; retained for reference):
+
+                      <div className="flex flex-wrap gap-3 items-center">
+                        <label htmlFor="page-editor-mode">Page editor</label>
+                        <select value={pageEditorMode} onChange={(event) => setPageEditorMode(event.target.value)}>
+                          <option value="legacy">Existing CMS (v1)</option>
+                          <option value="dynamic">Grid & Card Builder (v2)</option>
+                        </select>
+                      </div>
+
+                      {pageEditorMode === "dynamic"
+                        ? <DynamicPageBuilder value={dynamicPage} onChange={setDynamicPage} />
+                        : <StructuredAboutEditor value={aboutPageForm} onChange={handleAboutPageChange} pageTitle={form.title || "Page"} />}
+                    */}
+
+                    {legacyPageNeedsMigration && (
+                      <p className="border border-brand-warning-border bg-brand-warning-soft p-3 text-sm text-brand-warning">
+                        This page has existing V1 content. V2 cannot edit it safely until the content is converted.
+                        Saving is disabled to protect the original content.
+                      </p>
+                    )}
+                    <DynamicPageBuilder value={dynamicPage} onChange={setDynamicPage} />
+                  </div>
                 ) : (
                   <>
-                    <label className="mb-2 block text-sm font-medium text-slate-700">
+                    <label className="mb-2 block text-sm font-medium text-brand-text">
                       Body
                     </label>
                     <RichTextEditor
@@ -1260,7 +1328,7 @@ export default function Content() {
             {form.type === "Post" && (
               <>
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-slate-700">
+                  <label className="mb-2 block text-sm font-medium text-brand-text">
                     Category
                   </label>
 
@@ -1270,12 +1338,13 @@ export default function Content() {
                     value={form.category}
                     onChange={handleFormChange}
                     placeholder="e.g. Company News"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+                    className="w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
                   />
+<ApiFieldError errors={saveFields} field={"category"} />
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-slate-700">
+                  <label className="mb-2 block text-sm font-medium text-brand-text">
                     Published Date
                   </label>
 
@@ -1284,18 +1353,19 @@ export default function Content() {
                     name="publishedAt"
                     value={form.publishedAt}
                     onChange={handleFormChange}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+                    className="w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
                   />
+<ApiFieldError errors={saveFields} field={"publishedAt"} />
                 </div>
               </>
             )}
 
             {/* Post Featured Image */}
 
-            {form.type === "Post" && (
+            {supportsHeroUpload(form.type, form.linkUrl, form.title) && (
               <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Featured Image
+                <label className="mb-2 block text-sm font-medium text-brand-text">
+                  {form.type === "Post" ? "Featured Image" : "Hero Image (optional — uses default when empty)"}
                 </label>
 
                 <input
@@ -1303,11 +1373,11 @@ export default function Content() {
                   accept="image/*"
                   onChange={handleFeaturedImageChange}
                   disabled={uploadingImage}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+                  className="w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
                 />
 
                 {uploadingImage && (
-                  <p className="mt-2 text-xs text-slate-500">
+                  <p className="mt-2 text-xs text-brand-muted">
                     Uploading image...
                   </p>
                 )}
@@ -1316,8 +1386,8 @@ export default function Content() {
                   <div className="relative mt-3 w-fit">
                     <img
                       src={cleanImageUrl(form.featuredImage, API_BASE_URL)}
-                      alt="Featured preview"
-                      className="h-32 w-48 rounded-lg border border-slate-200 object-cover"
+                      alt="Hero / featured image preview"
+                      className="h-32 w-48 rounded-none border border-brand-border object-cover"
                     />
 
 
@@ -1330,7 +1400,7 @@ export default function Content() {
                           featuredImage: "",
                         }))
                       }
-                      className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-xs font-bold text-white shadow hover:bg-red-600"
+                      className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-none bg-brand-danger text-xs font-bold text-brand-inverse shadow hover:bg-brand-danger"
                     >
                       ×
                     </button>
@@ -1339,22 +1409,23 @@ export default function Content() {
               </div>
             )}
 
-            {/* Link URL */}
+            {/* Manual URL only for links without a known static route */}
 
-            {form.type === "Link" && (
+            {form.type === "Link" && !resolveStaticLinkUrl(form.title, form.linkUrl) && (
               <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
+                <label className="mb-2 block text-sm font-medium text-brand-text">
                   Link URL
                 </label>
 
                 <input
-                  type="url"
+                  type="text"
                   name="linkUrl"
                   value={form.linkUrl}
                   onChange={handleFormChange}
-                  placeholder="https\\://example.com"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+                  placeholder="/resources/example or https://example.com"
+                  className="w-full rounded-lg border border-brand-border px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
                 />
+<ApiFieldError errors={saveFields} field={"linkUrl"} />
               </div>
             )}
           </div>
@@ -1362,12 +1433,12 @@ export default function Content() {
           {/* Save Error */}
 
           {saveError && (
-            <div className="mx-5 mb-4 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+            <div className="mx-5 mb-4 flex items-center justify-between rounded-lg border border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
               <span>{saveError}</span>
               <button
                 type="button"
                 onClick={() => setSaveError("")}
-                className="ml-3 font-bold text-red-500 hover:text-red-700"
+                className="ml-3 font-bold text-brand-danger hover:text-brand-danger"
                 title="Close"
               >
                 ✕
@@ -1377,7 +1448,7 @@ export default function Content() {
 
           {/* Form Actions */}
 
-          <div className="flex justify-end gap-3 border-t border-slate-200 px-5 py-4">
+          <div className="flex justify-end gap-3 border-t border-brand-border px-5 py-4">
             <button
               type="button"
               onClick={() => {
@@ -1385,10 +1456,10 @@ export default function Content() {
 
                 setEditingContentId(null);
 
-                setSaveError("");
+                setSaveError(""); setSaveFields({});
               }}
               disabled={savingContent}
-              className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="ils-dashboard-button ils-dashboard-button--secondary"
             >
               Cancel
             </button>
@@ -1397,7 +1468,7 @@ export default function Content() {
               type="button"
               onClick={handleSaveContent}
               disabled={savingContent}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="ils-dashboard-button ils-dashboard-button--primary"
             >
               {savingContent
                 ? "Saving..."
@@ -1410,20 +1481,20 @@ export default function Content() {
       )}
 
       {deleteConfirm.open && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 px-4">
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl">
-            <div className="border-b border-red-100 px-6 py-5">
+        <div className="ils-dashboard-modal-overlay fixed inset-0 z-[100] flex items-center justify-center px-4">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="content-delete-title" className="ils-dashboard-dialog ils-dashboard-modal-panel ils-dashboard-modal-panel--confirm w-full bg-brand-surface shadow-2xl">
+            <div className="border-b border-brand-danger-soft px-6 py-5">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-50 text-red-600">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-danger-soft text-brand-danger">
                   <span className="text-lg font-bold">!</span>
                 </div>
 
                 <div>
-                  <h3 className="text-lg font-semibold text-slate-900">
+                  <h3 id="content-delete-title" className="text-lg font-semibold text-brand-text">
                     Delete Content
                   </h3>
 
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="mt-1 text-sm text-brand-muted">
                     This action cannot be undone.
                   </p>
                 </div>
@@ -1431,16 +1502,16 @@ export default function Content() {
             </div>
 
             <div className="px-6 py-5">
-              <p className="text-sm leading-6 text-slate-600">
+              <p className="text-sm leading-6 text-brand-muted">
                 Are you sure you want to delete{" "}
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-brand-text">
                   {deleteConfirm.title || "this content"}
                 </span>
                 ?
               </p>
             </div>
 
-            <div className="flex justify-end gap-3 border-t border-slate-100 px-6 py-4">
+            <div className="flex justify-end gap-3 border-t border-brand-border px-6 py-4">
               <button
                 type="button"
                 onClick={() =>
@@ -1454,7 +1525,7 @@ export default function Content() {
                     title: "",
                   })
                 }
-                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                className="ils-dashboard-button ils-dashboard-button--secondary"
               >
                 Cancel
               </button>
@@ -1462,7 +1533,7 @@ export default function Content() {
               <button
                 type="button"
                 onClick={confirmDeleteContent}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700"
+                className="ils-dashboard-button ils-dashboard-button--danger"
               >
                 Delete
               </button>
@@ -1474,12 +1545,12 @@ export default function Content() {
       {/* Delete Error */}
 
       {deleteError && (
-        <div className="flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+        <div className="flex items-center justify-between rounded-lg border border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
           <span>{deleteError}</span>
           <button
             type="button"
             onClick={() => setDeleteError("")}
-            className="ml-3 font-bold text-red-500 hover:text-red-700"
+            className="ml-3 font-bold text-brand-danger hover:text-brand-danger"
             title="Close"
           >
             ✕
@@ -1489,26 +1560,24 @@ export default function Content() {
 
       {/* Content List */}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 px-5 py-4">
-          <h2 className="text-sm font-semibold text-slate-900">
+      <div className="overflow-hidden rounded-xl border border-brand-border bg-brand-surface shadow-sm">
+        <div className="border-b border-brand-border px-5 py-4">
+          <h2 className="text-sm font-semibold text-brand-text">
             Website Content
           </h2>
         </div>
 
         {loading && (
-          <div className="px-5 py-8 text-center text-sm text-slate-500">
-            Loading content...
-          </div>
+          <ListSkeleton rows={5} label="Loading content..." />
         )}
 
         {!loading && error && (
-          <div className="flex items-center justify-between px-5 py-4 text-sm text-red-600 bg-red-50 border-b border-red-100">
+          <div className="flex items-center justify-between px-5 py-4 text-sm text-brand-danger bg-brand-danger-soft border-b border-brand-danger-soft">
             <span>{error}</span>
             <button
               type="button"
               onClick={() => setError("")}
-              className="ml-3 font-bold text-red-500 hover:text-red-700"
+              className="ml-3 font-bold text-brand-danger hover:text-brand-danger"
               title="Close"
             >
               ✕
@@ -1517,13 +1586,13 @@ export default function Content() {
         )}
 
         {!loading && !error && contents.length === 0 && (
-          <div className="px-5 py-8 text-center text-sm text-slate-500">
+          <div className="px-5 py-8 text-center text-sm text-brand-muted">
             No content found.
           </div>
         )}
 
         {!loading && !error && contents.length > 0 && (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-brand-border">
             {contents.map((content) => {
               const isExpanded = expandedId === content.id;
 
@@ -1531,107 +1600,82 @@ export default function Content() {
 
               return (
                 <div key={content.id}>
-                  <div className="flex items-center justify-between px-5 py-4">
-                    <button
+                  <div className="flex items-center justify-between gap-3 px-5 py-4">
+                    <div className="flex items-center w-60 justify-between gap-3">
+                      <button
                       type="button"
                       onClick={() => handleExpand(content.id)}
-                      className="flex items-center gap-3 text-left"
+                      className="flex min-w-2 items-center gap-3 text-left"
                     >
-                      <span className="text-slate-400">
-                        {isExpanded ? "▼" : "▶"}
-                      </span>
-
+                      {isExpanded ? <ChevronDown size={17} aria-hidden="true" /> : <ChevronRight size={17} aria-hidden="true" />}
+                      
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-900">
+                          <span className="font-semibold text-brand-text">
                             {content.title}
                           </span>
 
-                          <span className="rounded-full bg-sky-50 px-2 py-1 text-xs font-medium text-sky-600">
+                        </div>
+                        <p className="mt-1 text-xs text-brand-neutral">
+                          Root Content
+                        </p>
+                        </div>
+                    </button>
+                          <span className={`ils-dashboard-status ils-content-type-badge ils-content-type-badge--${String(getTypeName(content.type)).toLowerCase()}`}>
                             {content.type}
                           </span>
                         </div>
 
-                        <p className="mt-1 text-xs text-slate-400">
-                          Root Content
-                        </p>
-                      </div>
-                    </button>
-
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleEditContent(content.id)}
-                        className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                      >
-                        Edit
+                    <div className="relative shrink-0">
+                      <button type="button" id={`content-actions-${content.id}`} className="ils-content-action-trigger" aria-label={`Actions for ${content.title}`} aria-expanded={openActionMenu === `root-${content.id}`} onClick={() => setOpenActionMenu((current) => current === `root-${content.id}` ? null : `root-${content.id}`)}>
+                        <Ellipsis size={19} />
                       </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteContent(content.id)}
-                        className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
-                      >
-                        Delete
-                      </button>
+                      {openActionMenu === `root-${content.id}` && <DashboardActionMenu anchorId={`content-actions-${content.id}`}>
+                        <DashboardActionItem action="edit" onClick={() => { setOpenActionMenu(null); handleEditContent(content.id); }} />
+                        <DashboardActionItem action="delete" onClick={() => { setOpenActionMenu(null); handleDeleteContent(content.id, null, content.title); }} />
+                      </DashboardActionMenu>}
                     </div>
                   </div>
 
                   {isExpanded && (
-                    <div className="border-t border-slate-100 bg-slate-50 px-5 py-4">
+                    <div className="border-t border-brand-border bg-brand-surface-tint px-5 py-4">
                       {loadingChildren === content.id && (
-                        <div className="py-3 text-sm text-slate-500">
-                          Loading children...
-                        </div>
+                        <ListSkeleton rows={3} label="Loading children..." />
                       )}
 
                       {loadingChildren !== content.id &&
                         contentChildren.length === 0 && (
-                          <div className="py-3 text-sm text-slate-500">
+                          <div className="py-3 text-sm text-brand-muted">
                             No children found.
                           </div>
                         )}
 
                       {loadingChildren !== content.id &&
                         contentChildren.length > 0 && (
-                          <div className="ml-8 space-y-2 border-l border-slate-200 pl-4">
+                          <div className="ml-8 space-y-2 border-l border-brand-border pl-4">
                             {contentChildren.map((child) => (
                               <div
                                 key={child.id}
-                                className="flex items-center justify-between rounded-lg bg-white px-4 py-3"
+                                className="flex items-center justify-between gap-3 border border-brand-border bg-brand-surface px-4 py-3"
                               >
-                                <div className="flex items-center gap-2">
-                                  <span className="text-sm font-medium text-slate-700">
+                                <div className="flex items-center w-64 justify-between gap-2">
+                                  <span className="text-sm font-medium text-brand-text">
                                     {child.title}
                                   </span>
 
-                                  <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-500">
+                                  <span className={`ils-dashboard-status ils-content-type-badge ils-content-type-badge--${String(getTypeName(child.type)).toLowerCase()}`}>
                                     {child.type}
                                   </span>
                                 </div>
 
-                                <div className="flex gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleEditContent(child.id)}
-                                    className="text-xs font-medium text-sky-600 hover:text-sky-700"
-                                  >
-                                    Edit
+                                <div className="relative shrink-0">
+                                  <button type="button" id={`content-actions-${child.id}`} className="ils-content-action-trigger" aria-label={`Actions for ${child.title}`} aria-expanded={openActionMenu === `child-${child.id}`} onClick={() => setOpenActionMenu((current) => current === `child-${child.id}` ? null : `child-${child.id}`)}>
+                                    <Ellipsis size={19} />
                                   </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleDeleteContent(
-                                        child.id,
-
-                                        content.id,
-                                      )
-                                    }
-                                    className="text-xs font-medium text-red-500 hover:text-red-600"
-                                  >
-                                    Delete
-                                  </button>
+                                  {openActionMenu === `child-${child.id}` && <DashboardActionMenu anchorId={`content-actions-${child.id}`}>
+                                    <DashboardActionItem action="edit" onClick={() => { setOpenActionMenu(null); handleEditContent(child.id); }} />
+                                    <DashboardActionItem action="delete" onClick={() => { setOpenActionMenu(null); handleDeleteContent(child.id, content.id, child.title); }} />
+                                  </DashboardActionMenu>}
                                 </div>
                               </div>
                             ))}
@@ -1645,7 +1689,7 @@ export default function Content() {
           </div>
         )}
       </div>
-    </div>
+    </DashboardPage>
   );
 
 }

@@ -1,13 +1,16 @@
+import { TableSkeletonRows } from "../../../components/common/TableSkeleton";
+import ApiFieldError from '../../../components/common/ApiFieldError';
+import { DashboardPage, DashboardPageHeader, DashboardButton, DashboardToolbar, DashboardSearchField, DashboardTableSurface, DashboardStatusBadge, DashboardActionMenu, DashboardActionItem } from "../../../components/dashboard/DashboardUI";
+import "../../../components/dashboard/management-locations.css";
+import ManagementHeaderTitle from "../../../components/dashboard/ManagementHeaderTitle";
+import "../../../components/dashboard/management-heading.css";
 import { useEffect, useMemo, useState } from 'react';
 
 import {
     Plus,
-    Search,
     RefreshCw,
     MoreHorizontal,
-    Pencil,
     Ban,
-    RotateCcw,
     MapPin,
     Building2,
     CheckCircle2,
@@ -17,7 +20,7 @@ import {
 } from 'lucide-react';
 
 import api from '../../../services/api';
-import { extractApiErrorMessage } from '../../../utils/errorUtils';
+import { extractApiErrorMessage, extractApiFieldErrors } from '../../../utils/errorUtils';
 
 const EMPTY_FORM = {
     name: '',
@@ -83,21 +86,13 @@ export default function Locations() {
 
     const [saving, setSaving] = useState(false);
     const [formError, setFormError] = useState('');
+    const [formErrorFields, setFormErrorFields] = useState({});
 
     const [deactivateLocation, setDeactivateLocation] = useState(null);
     const [deactivating, setDeactivating] = useState(false);
 
-    useEffect(() => {
-        if (!error) return;
-        const timer = setTimeout(() => setError(''), 5000);
-        return () => clearTimeout(timer);
-    }, [error]);
 
-    useEffect(() => {
-        if (!formError) return;
-        const timer = setTimeout(() => setFormError(''), 5000);
-        return () => clearTimeout(timer);
-    }, [formError]);
+
 
     const loadLocations = async () => {
         try {
@@ -174,6 +169,7 @@ export default function Locations() {
         setEditingLocation(null);
         setForm(EMPTY_FORM);
         setFormError('');
+        setFormErrorFields({});
         setIsModalOpen(true);
         setOpenActionsId(null);
     };
@@ -181,6 +177,7 @@ export default function Locations() {
     const openEditModal = async (location) => {
         try {
             setFormError('');
+            setFormErrorFields({});
             setOpenActionsId(null);
 
             const response = await api.get(
@@ -221,9 +218,11 @@ export default function Locations() {
         setEditingLocation(null);
         setForm(EMPTY_FORM);
         setFormError('');
+        setFormErrorFields({});
     };
 
     const handleChange = (event) => {
+        setFormErrorFields(current => { const next = { ...current }; delete next[event.target.name.toLowerCase()]; return next; });
         const { name, value, type, checked } = event.target;
 
         setForm((current) => ({
@@ -238,6 +237,7 @@ export default function Locations() {
         try {
             setSaving(true);
             setFormError('');
+            setFormErrorFields({});
 
             const payload = {
                 name: form.name.trim(),
@@ -266,6 +266,7 @@ export default function Locations() {
             await loadLocations();
         } catch (err) {
             console.error('Failed to save location:', err);
+            setFormErrorFields(extractApiFieldErrors(err));
             setFormError(extractApiErrorMessage(err, 'Failed to save location.'));
         } finally {
             setSaving(false);
@@ -328,79 +329,61 @@ export default function Locations() {
     };
 
     return (
-        <div className="min-h-full">
-            {/* Page Header */}
-            <div className="mb-5 flex items-start justify-between gap-4">
-                <div>
-                    <h1 className="text-xl font-semibold text-slate-900">
-                        Locations
-                    </h1>
-
-                    <p className="mt-1 text-sm text-slate-500">
-                        Manage ILS branches and office locations.
-                    </p>
-                </div>
-
-                <button
-                    type="button"
-                    onClick={openCreateModal}
-                    className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
-                >
-                    <Plus className="h-4 w-4" />
-                    Add Location
-                </button>
-            </div>
+        <DashboardPage className="ils-locations-page">
+            <DashboardPageHeader title="Locations" description="Manage ILS branches and office locations." actions={
+                <DashboardButton variant="primary" icon={Plus} onClick={openCreateModal}>Add Location</DashboardButton>
+            } />
 
             {/* Statistics */}
-            <div className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-3">
-                <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <div className="ils-locations-stats mb-5 grid grid-cols-1 gap-3 md:grid-cols-3">
+                <div className="rounded-lg border border-brand-border bg-brand-surface p-4">
                     <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-50 text-slate-600">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-surface-tint text-brand-muted">
                             <MapPin className="h-5 w-5" />
                         </div>
 
                         <div>
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-brand-muted">
                                 Total Locations
                             </p>
 
-                            <p className="mt-1 text-lg font-semibold text-slate-900">
+                            <p className="mt-1 text-lg font-semibold text-brand-text">
                                 {locations.length}
                             </p>
                         </div>
                     </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-white p-4">
+                <div className="rounded-lg border border-brand-border bg-brand-surface p-4">
                     <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-50 text-slate-600">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-surface-tint text-brand-muted">
                             <CheckCircle2 className="h-5 w-5" />
                         </div>
 
                         <div>
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-brand-muted">
                                 Active Locations
                             </p>
 
-                            <p className="mt-1 text-lg font-semibold text-slate-900">
+                            <p className="mt-1 text-lg font-semibold text-brand-text">
                                 {activeLocations.length}
                             </p>
                         </div>
                     </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-white p-4">
+                <div className="rounded-lg border border-brand-border bg-brand-surface p-4">
                     <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-50 text-slate-600">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-surface-tint text-brand-muted">
                             <XCircle className="h-5 w-5" />
                         </div>
 
                         <div>
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-brand-muted">
                                 Inactive Locations
                             </p>
 
-                            <p className="mt-1 text-lg font-semibold text-slate-900">
+                            <p className="mt-1 text-lg font-semibold text-brand-text">
                                 {inactiveLocations.length}
                             </p>
                         </div>
@@ -409,12 +392,10 @@ export default function Locations() {
             </div>
 
             {/* Main Card */}
-            <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+            <DashboardTableSurface>
                 {/* Toolbar */}
-                <div className="flex flex-col gap-3 border-b border-slate-200 p-3 md:flex-row md:items-center">
-                    <div className="relative flex-1">
-                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-
+                <div className="ils-locations-toolbar ils-dashboard-toolbar">
+                    <div className="ils-locations-search">
                         <input
                             type="text"
                             value={searchTerm}
@@ -422,18 +403,18 @@ export default function Locations() {
                                 setSearchTerm(event.target.value)
                             }
                             placeholder="Search locations..."
-                            className="h-10 w-full rounded-md border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-1 focus:ring-slate-200"
+                            className="ils-locations-search-input"
                         />
                     </div>
 
-                    <label className="flex h-10 cursor-pointer items-center gap-2 rounded-md border border-slate-200 px-3 text-sm text-slate-600">
+                    <label className="ils-locations-filter">
                         <input
                             type="checkbox"
                             checked={showInactive}
                             onChange={(event) =>
                                 setShowInactive(event.target.checked)
                             }
-                            className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-400"
+                            className="h-4 w-4 rounded border-brand-border text-brand-text focus:ring-brand-neutral"
                         />
 
                         Show inactive
@@ -443,7 +424,7 @@ export default function Locations() {
                         type="button"
                         onClick={loadLocations}
                         disabled={loading}
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="ils-locations-refresh"
                     >
                         <RefreshCw
                             className={`h-4 w-4 ${loading ? 'animate-spin' : ''
@@ -456,12 +437,12 @@ export default function Locations() {
 
                 {/* Error */}
                 {error && (
-                    <div className="flex items-center justify-between border-b border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
+                    <div className="flex items-center justify-between border-b border-brand-danger-soft bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
                         <span>{error}</span>
                         <button
                             type="button"
                             onClick={() => setError('')}
-                            className="ml-3 text-red-500 hover:text-red-700 font-bold"
+                            className="ml-3 text-brand-danger hover:text-brand-danger font-bold"
                             title="Close"
                         >
                             ✕
@@ -471,22 +452,22 @@ export default function Locations() {
 
                 {/* Table */}
                 <div className="overflow-x-auto">
-                    <table className="min-w-full">
+                    <table className="min-w-full ils-locations-data-table">
                         <thead>
-                            <tr className="border-b border-slate-200 bg-slate-50/70">
-                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                            <tr className="border-b border-brand-border bg-brand-surface-tint/70">
+                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-brand-muted">
                                     Location
                                 </th>
 
-                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-brand-muted">
                                     Address
                                 </th>
 
-                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-brand-muted">
                                     Management
                                 </th>
 
-                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-brand-muted">
                                     Status
                                 </th>
 
@@ -496,14 +477,7 @@ export default function Locations() {
 
                         <tbody>
                             {loading ? (
-                                <tr>
-                                    <td
-                                        colSpan="5"
-                                        className="px-4 py-12 text-center text-sm text-slate-500"
-                                    >
-                                        Loading locations...
-                                    </td>
-                                </tr>
+                                <TableSkeletonRows columns={5} label="Loading locations..." />
                             ) : filteredLocations.length === 0 ? (
                                 <tr>
                                     <td
@@ -511,15 +485,15 @@ export default function Locations() {
                                         className="px-4 py-12 text-center"
                                     >
                                         <div className="flex flex-col items-center">
-                                            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-slate-50 text-slate-400">
+                                            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-brand-surface-tint text-brand-neutral">
                                                 <MapPin className="h-5 w-5" />
                                             </div>
 
-                                            <p className="text-sm font-medium text-slate-700">
+                                            <p className="text-sm font-medium text-brand-text">
                                                 No locations found
                                             </p>
 
-                                            <p className="mt-1 text-xs text-slate-400">
+                                            <p className="mt-1 text-xs text-brand-neutral">
                                                 Try changing your search or add
                                                 a new location.
                                             </p>
@@ -534,20 +508,20 @@ export default function Locations() {
                                     return (
                                         <tr
                                             key={location.id}
-                                            className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/50"
+                                            className="border-b border-brand-border last:border-b-0 hover:bg-brand-surface-tint/50"
                                         >
                                             <td className="px-4 py-3">
                                                 <div className="flex items-center gap-3">
-                                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-50 text-slate-500">
+                                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand-surface-tint text-brand-muted">
                                                         <Building2 className="h-4 w-4" />
                                                     </div>
 
                                                     <div>
-                                                        <p className="text-sm font-medium text-slate-800">
+                                                        <p className="text-sm font-medium text-brand-text">
                                                             {location.name}
                                                         </p>
 
-                                                        <p className="mt-0.5 text-xs text-slate-400">
+                                                        <p className="mt-0.5 text-xs text-brand-neutral">
                                                             {
                                                                 location.latitude
                                                             }
@@ -561,19 +535,19 @@ export default function Locations() {
                                             </td>
 
                                             <td className="max-w-md px-4 py-3">
-                                                <p className="truncate text-sm text-slate-600">
+                                                <p className="truncate text-sm text-brand-muted">
                                                     {location.address || '—'}
                                                 </p>
                                             </td>
 
                                             <td className="px-4 py-3">
                                                 <div className="space-y-0.5">
-                                                    <p className="text-xs text-slate-600">
+                                                    <p className="text-xs text-brand-muted">
                                                         {location.branchManagerName ||
                                                             'No branch manager'}
                                                     </p>
 
-                                                    <p className="text-xs text-slate-400">
+                                                    <p className="text-xs text-brand-neutral">
                                                         {location.branchManagerEmail ||
                                                             '—'}
                                                     </p>
@@ -581,21 +555,17 @@ export default function Locations() {
                                             </td>
 
                                             <td className="px-4 py-3">
-                                                <span
-                                                    className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${active
-                                                            ? 'bg-slate-100 text-slate-700'
-                                                            : 'bg-red-50 text-red-600'
-                                                        }`}
-                                                >
-                                                    {active
-                                                        ? 'Active'
-                                                        : 'Inactive'}
-                                                </span>
+                                                <DashboardStatusBadge tone={active ? 'positive' : 'negative'}>
+                                                    {active ? 'Active' : 'Inactive'}
+                                                </DashboardStatusBadge>
                                             </td>
 
                                             <td className="px-4 py-3">
                                                 <div className="relative flex justify-end">
                                                     <button
+                                                        id={`location-actions-${location.id}`}
+                                                        aria-label={`Actions for ${location.name}`}
+                                                        aria-expanded={openActionsId === location.id}
                                                         type="button"
                                                         onClick={() =>
                                                             setOpenActionsId(
@@ -605,55 +575,21 @@ export default function Locations() {
                                                                     : location.id
                                                             )
                                                         }
-                                                        className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                                                        className="ils-locations-actions-trigger"
                                                     >
                                                         <MoreHorizontal className="h-4 w-4" />
                                                     </button>
 
                                                     {openActionsId ===
                                                         location.id && (
-                                                            <div className="absolute right-0 top-9 z-20 w-40 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        openEditModal(
-                                                                            location
-                                                                        )
-                                                                    }
-                                                                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-50"
-                                                                >
-                                                                    <Pencil className="h-4 w-4" />
-                                                                    Edit
-                                                                </button>
-
+                                                            <DashboardActionMenu anchorId={`location-actions-${location.id}`} width={224}>
+                                                                <DashboardActionItem action="edit" onClick={() => openEditModal(location)} />
                                                                 {active ? (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            openDeactivateModal(
-                                                                                location
-                                                                            )
-                                                                        }
-                                                                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"
-                                                                    >
-                                                                        <Ban className="h-4 w-4" />
-                                                                        Deactivate
-                                                                    </button>
+                                                                    <DashboardActionItem action="deactivate" onClick={() => openDeactivateModal(location)} />
                                                                 ) : (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            handleRestore(
-                                                                                location
-                                                                            )
-                                                                        }
-                                                                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-50"
-                                                                    >
-                                                                        <RotateCcw className="h-4 w-4" />
-                                                                        Restore
-                                                                    </button>
+                                                                    <DashboardActionItem action="activate" onClick={() => handleRestore(location)} />
                                                                 )}
-                                                            </div>
+                                                            </DashboardActionMenu>
                                                         )}
                                                 </div>
                                             </td>
@@ -667,8 +603,8 @@ export default function Locations() {
 
                 {/* Footer */}
                 {!loading && (
-                    <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3">
-                        <p className="text-xs text-slate-400">
+                    <div className="flex items-center justify-between border-t border-brand-border px-4 py-3">
+                        <p className="text-xs text-brand-neutral">
                             Showing {filteredLocations.length} of{' '}
                             {showInactive
                                 ? locations.length
@@ -677,235 +613,234 @@ export default function Locations() {
                         </p>
                     </div>
                 )}
-            </div>
+            </DashboardTableSurface>
 
-            {/* Add / Edit Modal */}
+            {/* Add / Edit Modal — shared dashboard visual system */}
             {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-                    <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white shadow-xl">
-                        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-                            <div>
-                                <h2 className="text-base font-semibold text-slate-900">
-                                    {editingLocation
-                                        ? 'Edit Location'
-                                        : 'Add Location'}
-                                </h2>
-
-                                <p className="mt-0.5 text-xs text-slate-400">
-                                    {editingLocation
-                                        ? 'Update branch information.'
-                                        : 'Add a new ILS branch or office.'}
-                                </p>
+                <div className="ils-dashboard-modal-overlay ils-locations-modal-overlay" role="presentation">
+                    <div className="ils-dashboard-modal-panel ils-locations-form-modal" role="dialog" aria-modal="true" aria-labelledby="ils-location-dialog-title">
+                        <div className="ils-dashboard-modal-header ils-locations-dialog-header">
+                            <div className="ils-locations-dialog-heading">
+                                <div className="ils-locations-dialog-icon"><MapPin size={19} aria-hidden="true" /></div>
+                                <div>
+                                    <h2 id="ils-location-dialog-title" className="ils-locations-dialog-title">
+                                        {editingLocation ? 'Edit Location' : 'Add Location'}
+                                    </h2>
+                                    <p className="ils-locations-dialog-subtitle">
+                                        {editingLocation ? 'Update branch information.' : 'Add a new ILS branch or office.'}
+                                    </p>
+                                </div>
                             </div>
-
-                            <button
-                                type="button"
-                                onClick={closeModal}
-                                className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                            >
-                                <X className="h-5 w-5" />
+                            <button type="button" onClick={closeModal} className="ils-locations-dialog-close" aria-label="Close location form">
+                                <X size={19} aria-hidden="true" />
                             </button>
                         </div>
-
-                        <form onSubmit={handleSubmit}>
-                            <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
+                        <form onSubmit={handleSubmit} className="ils-locations-dialog-form">
+                            <div className="ils-locations-dialog-scroll">
+                                <div className="ils-locations-form-grid">
                                 <div className="md:col-span-2">
-                                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                                    <label className="ils-locations-label">
                                         Location Name
                                     </label>
 
                                     <input
-                                        name="name"
+                                        aria-invalid={Boolean(formErrorFields["name"]?.length)}
+                                    name="name"
                                         value={form.name}
                                         onChange={handleChange}
                                         required
-                                        className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-200"
+                                        className="ils-locations-field"
                                     />
+                                <ApiFieldError errors={formErrorFields} field="name" />
                                 </div>
 
                                 <div className="md:col-span-2">
-                                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                                    <label className="ils-locations-label">
                                         Address
                                     </label>
 
                                     <textarea
-                                        name="address"
+                                        aria-invalid={Boolean(formErrorFields["address"]?.length)}
+                                    name="address"
                                         value={form.address}
                                         onChange={handleChange}
                                         required
                                         rows={3}
-                                        className="w-full resize-none rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-200"
+                                        className="ils-locations-field ils-locations-textarea"
                                     />
+                                <ApiFieldError errors={formErrorFields} field="address" />
                                 </div>
 
                                 <div>
-                                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                                    <label className="ils-locations-label">
                                         Latitude
                                     </label>
 
                                     <input
-                                        name="latitude"
+                                        aria-invalid={Boolean(formErrorFields["latitude"]?.length)}
+                                    name="latitude"
                                         type="number"
                                         step="any"
                                         value={form.latitude}
                                         onChange={handleChange}
                                         required
-                                        className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-200"
+                                        className="ils-locations-field"
                                     />
+                                <ApiFieldError errors={formErrorFields} field="latitude" />
                                 </div>
 
                                 <div>
-                                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                                    <label className="ils-locations-label">
                                         Longitude
                                     </label>
 
                                     <input
-                                        name="longitude"
+                                        aria-invalid={Boolean(formErrorFields["longitude"]?.length)}
+                                    name="longitude"
                                         type="number"
                                         step="any"
                                         value={form.longitude}
                                         onChange={handleChange}
                                         required
-                                        className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-200"
+                                        className="ils-locations-field"
                                     />
+                                <ApiFieldError errors={formErrorFields} field="longitude" />
                                 </div>
 
-                                <div className="border-t border-slate-100 pt-4 md:col-span-2">
-                                    <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                <div className="ils-locations-section-divider md:col-span-2">
+                                    <p className="ils-locations-section-title">
                                         Management
                                     </p>
                                 </div>
 
                                 <div>
-                                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                                    <label className="ils-locations-label">
                                         CEO Name
                                     </label>
 
                                     <input
-                                        name="ceoName"
+                                        aria-invalid={Boolean(formErrorFields["ceoname"]?.length)}
+                                    name="ceoName"
                                         value={form.ceoName}
                                         onChange={handleChange}
-                                        className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-200"
+                                        className="ils-locations-field"
                                     />
+                                <ApiFieldError errors={formErrorFields} field="ceoName" />
                                 </div>
 
                                 <div>
-                                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                                    <label className="ils-locations-label">
                                         CEO Email
                                     </label>
 
                                     <input
-                                        name="ceoEmail"
+                                        aria-invalid={Boolean(formErrorFields["ceoemail"]?.length)}
+                                    name="ceoEmail"
                                         type="email"
                                         value={form.ceoEmail}
                                         onChange={handleChange}
-                                        className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-200"
+                                        className="ils-locations-field"
                                     />
+                                <ApiFieldError errors={formErrorFields} field="ceoEmail" />
                                 </div>
 
                                 <div>
-                                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                                    <label className="ils-locations-label">
                                         GM Name
                                     </label>
 
                                     <input
-                                        name="gmName"
+                                        aria-invalid={Boolean(formErrorFields["gmname"]?.length)}
+                                    name="gmName"
                                         value={form.gmName}
                                         onChange={handleChange}
-                                        className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-200"
+                                        className="ils-locations-field"
                                     />
+                                <ApiFieldError errors={formErrorFields} field="gmName" />
                                 </div>
 
                                 <div>
-                                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                                    <label className="ils-locations-label">
                                         GM Email
                                     </label>
 
                                     <input
-                                        name="gmEmail"
+                                        aria-invalid={Boolean(formErrorFields["gmemail"]?.length)}
+                                    name="gmEmail"
                                         type="email"
                                         value={form.gmEmail}
                                         onChange={handleChange}
-                                        className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-200"
+                                        className="ils-locations-field"
                                     />
+                                <ApiFieldError errors={formErrorFields} field="gmEmail" />
                                 </div>
 
                                 <div>
-                                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                                    <label className="ils-locations-label">
                                         Branch Manager Name
                                     </label>
 
                                     <input
-                                        name="branchManagerName"
+                                        aria-invalid={Boolean(formErrorFields["branchmanagername"]?.length)}
+                                    name="branchManagerName"
                                         value={form.branchManagerName}
                                         onChange={handleChange}
-                                        className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-200"
+                                        className="ils-locations-field"
                                     />
+                                <ApiFieldError errors={formErrorFields} field="branchManagerName" />
                                 </div>
 
                                 <div>
-                                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                                    <label className="ils-locations-label">
                                         Branch Manager Email
                                     </label>
 
                                     <input
-                                        name="branchManagerEmail"
+                                        aria-invalid={Boolean(formErrorFields["branchmanageremail"]?.length)}
+                                    name="branchManagerEmail"
                                         type="email"
                                         value={form.branchManagerEmail}
                                         onChange={handleChange}
-                                        className="w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-200"
+                                        className="ils-locations-field"
                                     />
+                                <ApiFieldError errors={formErrorFields} field="branchManagerEmail" />
                                 </div>
 
-                                <label className="flex items-center gap-2 md:col-span-2">
+                                <label className="ils-locations-checkbox-row md:col-span-2">
                                     <input
                                         type="checkbox"
-                                        name="isActive"
+                                        aria-invalid={Boolean(formErrorFields["isactive"]?.length)}
+                                    name="isActive"
                                         checked={form.isActive}
                                         onChange={handleChange}
-                                        className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-400"
+                                        className="ils-locations-checkbox"
                                     />
+                                <ApiFieldError errors={formErrorFields} field="isActive" />
 
-                                    <span className="text-sm text-slate-600">
+                                    <span className="ils-locations-checkbox-text">
                                         Active location
                                     </span>
                                 </label>
 
                                 {formError && (
-                                    <div className="flex items-center justify-between rounded-md border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-600 md:col-span-2">
+                                    <div className="ils-locations-form-error md:col-span-2">
                                         <span>{formError}</span>
                                         <button
                                             type="button"
                                             onClick={() => setFormError('')}
-                                            className="ml-3 text-red-500 hover:text-red-700 font-bold"
+                                            className="ml-3 text-brand-danger hover:text-brand-danger font-bold"
                                             title="Close"
                                         >
                                             ✕
                                         </button>
                                     </div>
                                 )}
+                                </div>
                             </div>
-
-                            <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50/50 px-5 py-4">
-                                <button
-                                    type="button"
-                                    onClick={closeModal}
-                                    disabled={saving}
-                                    className="rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-                                >
-                                    Cancel
-                                </button>
-
-                                <button
-                                    type="submit"
-                                    disabled={saving}
-                                    className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                    {saving
-                                        ? 'Saving...'
-                                        : editingLocation
-                                            ? 'Save Changes'
-                                            : 'Create Location'}
+                            <div className="ils-dashboard-modal-footer ils-locations-dialog-footer">
+                                <button type="button" onClick={closeModal} disabled={saving} className="ils-locations-btn ils-locations-btn--secondary">Cancel</button>
+                                <button type="submit" disabled={saving} className="ils-locations-btn ils-locations-btn--primary">
+                                    {saving ? 'Saving...' : editingLocation ? 'Save Changes' : 'Create Location'}
                                 </button>
                             </div>
                         </form>
@@ -915,28 +850,28 @@ export default function Locations() {
 
             {/* Deactivate Confirmation Modal */}
             {deactivateLocation && (
-                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4">
-                    <div className="w-full max-w-md rounded-xl bg-white shadow-2xl">
+                <div className="ils-dashboard-modal-overlay ils-locations-modal-overlay ils-locations-confirm-overlay">
+                    <div className="ils-dashboard-modal-panel ils-locations-confirm-modal">
                         <div className="p-6">
                             <div className="flex items-start gap-4">
-                                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
+                                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-danger-soft text-brand-danger">
                                     <AlertTriangle className="h-5 w-5" />
                                 </div>
 
                                 <div className="flex-1">
-                                    <h2 className="text-base font-semibold text-slate-900">
+                                    <h2 className="text-base font-semibold text-brand-text">
                                         Deactivate Location
                                     </h2>
 
-                                    <p className="mt-2 text-sm leading-6 text-slate-500">
+                                    <p className="mt-2 text-sm leading-6 text-brand-muted">
                                         Are you sure you want to deactivate{' '}
-                                        <span className="font-semibold text-slate-800">
+                                        <span className="font-semibold text-brand-text">
                                             "{deactivateLocation.name}"
                                         </span>
                                         ?
                                     </p>
 
-                                    <p className="mt-2 text-xs leading-5 text-red-600">
+                                    <p className="mt-2 text-xs leading-5 text-brand-danger">
                                         This location will no longer appear
                                         among active locations.
                                     </p>
@@ -946,19 +881,19 @@ export default function Locations() {
                                     type="button"
                                     onClick={closeDeactivateModal}
                                     disabled={deactivating}
-                                    className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+                                    className="rounded-md p-1.5 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-text disabled:opacity-50"
                                 >
                                     <X className="h-5 w-5" />
                                 </button>
                             </div>
                         </div>
 
-                        <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50/50 px-6 py-4">
+                        <div className="ils-dashboard-modal-footer">
                             <button
                                 type="button"
                                 onClick={closeDeactivateModal}
                                 disabled={deactivating}
-                                className="rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                                className="rounded-md border border-brand-border bg-brand-surface px-4 py-2 text-sm font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:opacity-50"
                             >
                                 Cancel
                             </button>
@@ -967,7 +902,7 @@ export default function Locations() {
                                 type="button"
                                 onClick={handleDeactivate}
                                 disabled={deactivating}
-                                className="inline-flex items-center gap-2 rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="inline-flex items-center gap-2 rounded-md bg-brand-danger px-4 py-2 text-sm font-medium text-brand-inverse transition hover:bg-brand-danger disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 <Ban className="h-4 w-4" />
 
@@ -979,6 +914,6 @@ export default function Locations() {
                     </div>
                 </div>
             )}
-        </div>
+        </DashboardPage>
     );
 }

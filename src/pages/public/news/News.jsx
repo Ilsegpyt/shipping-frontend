@@ -1,13 +1,17 @@
+import { CardSkeleton } from "../../../components/common/PageSkeleton";
 import { useEffect, useMemo, useState } from "react";
 
 import { Link, useSearchParams } from "react-router-dom";
 
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import SharedCmsPageHero from "../../../components/common/SharedCmsPageHero";
+import newsHeroImage from "../../../assets/website/news/06deaf3c-354a-4853-a3d6-9a2e79884141.webp";
 
-import contentService from "../../../services/contentService";
+import contentService from "../../../services/publicContentService";
 import { cleanImageUrl } from "../../../utils/mediaUrl";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:5250";
 
 const getImageUrl = (image) => cleanImageUrl(image, API_BASE_URL);
 
@@ -80,16 +84,14 @@ const formatDate = (date) => {
     .replace(/ /g, "-");
 };
 
-let cachedPosts = null;
-
 export default function News() {
   const [searchParams] = useSearchParams();
 
   const selectedCategory = searchParams.get("category")?.trim() || "";
 
-  const [allPosts, setAllPosts] = useState(cachedPosts || []);
+  const [allPosts, setAllPosts] = useState([]);
 
-  const [loading, setLoading] = useState(!cachedPosts);
+  const [loading, setLoading] = useState(true);
 
   const [error, setError] = useState("");
 
@@ -102,9 +104,7 @@ export default function News() {
 
     const loadNews = async () => {
       try {
-        if (!cachedPosts) {
-          setLoading(true);
-        }
+        setLoading(true);
 
         setError("");
 
@@ -134,6 +134,8 @@ export default function News() {
               visited.add(item.id);
 
               allContent.push(item);
+
+              if (!["Category", "Page"].includes(getContentTypeName(item.type))) return;
 
               try {
                 const childrenResponse = await contentService.getChildren(
@@ -194,7 +196,6 @@ export default function News() {
             to: `/news/${item.id}`,
           }));
 
-        cachedPosts = posts;
 
         if (isMounted) {
           setAllPosts(posts);
@@ -202,7 +203,7 @@ export default function News() {
       } catch (err) {
         console.error("Failed to load news:", err);
 
-        if (isMounted && !cachedPosts) {
+        if (isMounted) {
           setError(err?.message || "Failed to load news.");
         }
       } finally {
@@ -230,44 +231,15 @@ export default function News() {
   }, [allPosts, selectedCategory]);
 
   return (
-    <main className="min-h-screen bg-white">
-      {/**\\\*** ==================== Hero ==================== **\\\***/}
+    <main className="min-h-screen bg-brand-surface">
+      <SharedCmsPageHero label="Media Room" title="Latest from ILS" image={newsHeroImage}>
+        Discover the latest news, industry insights and milestones from ILS Egypt.
+      </SharedCmsPageHero>
 
-      <section className="relative overflow-hidden bg-slate-950">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_75%\\\_35%,rgba(14,165,233,0.22),transparent_35%)]" />
-
-        <div className="absolute inset-y-0 right-0 w-1/2 bg-gradient-to-l from-sky-500/10 to-transparent" />
-
-        <div className="relative mx-auto max-w-7xl px-6 pb-20 pt-10 lg:px-8 lg:pb-24">
-          <div className="mt-16 max-w-3xl">
-            <div className="inline-flex items-center gap-3 rounded-full border border-sky-400/20 bg-sky-400/10 px-4 py-2">
-              <span className="h-2 w-2 rounded-full bg-sky-400" />
-
-              <span className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-300">
-                Media Room
-              </span>
-            </div>
-
-            <h1 className="mt-6 text-4xl font-semibold tracking-tight text-white sm:text-5xl lg:text-6xl">
-              Latest from ILS
-            </h1>
-
-            <p className="mt-6 max-w-2xl text-base leading-7 text-sky-400 sm:text-lg">
-              Discover the latest news, industry insights and milestones from
-              ILS Egypt.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/**\\\*** ==================== News ==================== **\\\***/}
-
-      <section className="bg-white py-20 sm:py-24">
+      <section className="bg-brand-surface py-20 sm:py-24">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           {loading && (
-            <div className="py-16 text-center text-sm text-slate-500">
-              Loading news...
-            </div>
+            <CardSkeleton label="Loading news..." />
           )}
 
           {!loading && error && (
@@ -277,66 +249,66 @@ export default function News() {
           )}
 
           {!loading && !error && newsItems.length === 0 && (
-            <div className="py-16 text-center text-sm text-slate-500">
+            <div className="py-16 text-center text-sm text-brand-muted">
               No news available.
             </div>
           )}
 
           {!loading && !error && newsItems.length > 0 && (
-            <div className="grid gap-7 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
               {newsItems.map((item) => (
                 <article
                   key={item.id}
-                  className="group flex h-full flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-sky-200 hover:shadow-xl hover:shadow-slate-200/60"
+                  className="group flex h-full flex-col overflow-hidden border border-brand-primary-hover bg-brand-surface transition duration-300 hover:border-brand-accent hover:shadow-lg"
                 >
                   <Link
                     to={item.to}
-                    className="relative block aspect-[16/10] overflow-hidden bg-slate-100"
+                    className="relative block aspect-[16/10] overflow-hidden bg-brand-surface"
                   >
                     {item.image ? (
-                      <img
+                      <img loading="lazy" fetchPriority="low" decoding="async"
                         src={item.image}
                         alt={item.title}
                         className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-slate-100 text-sm text-slate-400">
+                      <div className="flex h-full w-full items-center justify-center bg-brand-surface text-sm text-brand-muted">
                         No image
                       </div>
                     )}
 
-                    <div className="absolute left-5 top-5 rounded-full bg-slate-950/80 px-3 py-1.5 backdrop-blur-sm">
-                      <span className="text-xs font-semibold text-white">
+                    <div className="absolute left-4 top-4 bg-brand-primary/90 px-3 py-1.5">
+                      <span className="text-xs font-semibold text-brand-surface">
                         {item.category}
                       </span>
                     </div>
                   </Link>
 
-                  <div className="flex flex-1 flex-col p-6 sm:p-7">
-                    <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
+                  <div className="flex flex-1 flex-col p-5 sm:p-6">
+                    <div className="flex items-center gap-2 text-xs font-medium text-brand-muted">
                       <span>{item.date}</span>
 
-                      <span className="h-1 w-1 rounded-full bg-slate-300" />
+                      <span className="h-1 w-1 rounded-full bg-brand-border" />
 
                       <span>{item.category}</span>
                     </div>
 
-                    <h2 className="mt-4 text-xl font-semibold leading-7 text-slate-900">
+                    <h2 className="mt-4 text-base font-semibold leading-7 text-brand-primary">
                       <Link
                         to={item.to}
-                        className="transition hover:text-sky-600"
+                        className="transition hover:text-brand-accent"
                       >
                         {item.title}
                       </Link>
                     </h2>
 
-                    <p className="mt-4 flex-1 text-sm leading-6 text-slate-600">
+                    <p className="mt-4 flex-1 text-sm leading-6 text-brand-muted">
                       {item.excerpt}
                     </p>
 
                     <Link
                       to={item.to}
-                      className="mt-6 inline-flex w-fit items-center gap-2 text-sm font-semibold text-slate-900 transition hover:text-sky-600"
+                      className="mt-6 inline-flex w-fit items-center gap-2 text-sm font-semibold text-brand-primary transition hover:text-brand-accent"
                     >
                       Read more
                       <ArrowUpRight

@@ -1,5 +1,12 @@
+import "./SharedCmsContentLayout.css";
+import "./SharedCmsImageStyles.css";
+import SharedSectionHeading from "./SharedSectionHeading";
+import SharedCmsPageHero from "./SharedCmsPageHero";
+import { DynamicPageRenderer, parseDynamicPage } from "./DynamicPageBuilder";
+import SharedContentSection from "./SharedContentSection";
 import RichTextEditor from "./RichTextEditor";
-import { cleanHtmlImages } from "../../utils/mediaUrl";
+import { cleanHtmlImages, prioritizeContentImages } from "../../utils/mediaUrl";
+
 
 export const STRUCTURED_PAGE_MARKER = "<!--ILS_STRUCTURED_PAGE_V1-->";
 export const STRUCTURED_PAGE_SCHEMA = "ils-structured-page-v1";
@@ -60,17 +67,17 @@ export function StructuredPageEditor({ value, onChange }) {
     if (target < 0 || target >= data.sections.length) return;
     const sections = [...data.sections]; [sections[index], sections[target]] = [sections[target], sections[index]]; update({ sections });
   };
-  const inputClass = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100";
+  const inputClass = "w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2.5 text-sm focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-bg";
   return (
     <div className="space-y-5">
-      <section className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/40 p-4">
+      <section className="space-y-3 rounded-2xl border border-brand-accent bg-brand-bg/40 p-4">
         <div>
-          <h3 className="font-semibold text-sky-800">Shared Page Intro</h3>
-          <p className="mt-1 text-sm text-slate-500">
+          <h3 className="font-semibold text-brand-primary-hover">Shared Page Intro</h3>
+          <p className="mt-1 text-sm text-brand-muted">
             This common editor is used by About ILS pages.
           </p>
         </div>
-        <label className="block text-sm font-medium text-sky-800">
+        <label className="block text-sm font-medium text-brand-primary-hover">
           Intro Label
           <input
             className={`${inputClass} mt-1`}
@@ -79,7 +86,7 @@ export function StructuredPageEditor({ value, onChange }) {
             placeholder="e.g. About ILS"
           />
         </label>
-        <label className="block text-sm font-medium text-sky-800">
+        <label className="block text-sm font-medium text-brand-primary-hover">
           Intro Title
           <input
             className={`${inputClass} mt-1`}
@@ -89,7 +96,7 @@ export function StructuredPageEditor({ value, onChange }) {
           />
         </label>
         <div>
-          <label className="mb-2 block text-sm font-medium text-sky-800">
+          <label className="mb-2 block text-sm font-medium text-brand-primary-hover">
             Intro Content
           </label>
           <RichTextEditor
@@ -101,10 +108,10 @@ export function StructuredPageEditor({ value, onChange }) {
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="font-semibold text-sky-800">
+            <h3 className="font-semibold text-brand-primary-hover">
               Ordered Page Sections
             </h3>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-brand-muted">
               Add, edit, remove, and reorder content. Changes are saved in the
               CMS body.
             </p>
@@ -112,20 +119,20 @@ export function StructuredPageEditor({ value, onChange }) {
           <button
             type="button"
             onClick={addSection}
-            className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+            className="rounded-lg bg-brand-primary px-4 py-2.5 text-sm font-semibold text-brand-inverse hover:bg-brand-primary-hover"
           >
             + Add Section
           </button>
         </div>
         {!data.sections.length && (
-          <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+          <p className="rounded-xl border border-dashed border-brand-border p-6 text-center text-sm text-brand-muted">
             No sections yet. Add a section to begin.
           </p>
         )}
         {data.sections.map((section, index) => (
           <article
             key={section.id || index}
-            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
+            className="space-y-3 rounded-2xl border border-brand-border bg-brand-surface p-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="font-semibold text-slate-800">
@@ -162,7 +169,7 @@ export function StructuredPageEditor({ value, onChange }) {
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm font-medium text-sky-800">
+              <label className="block text-sm font-medium text-brand-primary-hover">
                 Label
                 <input
                   className={`${inputClass} mt-1`}
@@ -173,7 +180,7 @@ export function StructuredPageEditor({ value, onChange }) {
                   placeholder="Optional small label"
                 />
               </label>
-              <label className="block text-sm font-medium text-sky-800">
+              <label className="block text-sm font-medium text-brand-primary-hover">
                 Section Title
                 <input
                   className={`${inputClass} mt-1`}
@@ -185,7 +192,7 @@ export function StructuredPageEditor({ value, onChange }) {
                 />
               </label>
             </div>
-            <label className="block text-sm font-medium text-sky-800">
+            <label className="block text-sm font-medium text-brand-primary-hover">
               Subtitle
               <input
                 className={`${inputClass} mt-1`}
@@ -197,7 +204,7 @@ export function StructuredPageEditor({ value, onChange }) {
               />
             </label>
             <div>
-              <label className="mb-2 block text-sm font-medium text-sky-800">
+              <label className="mb-2 block text-sm font-medium text-brand-primary-hover">
                 Rich Content
               </label>
               <RichTextEditor
@@ -212,72 +219,103 @@ export function StructuredPageEditor({ value, onChange }) {
   );
 }
 
+// Public presentation only: preserve stored CMS HTML and image attributes.
+// Match the image/text wrapper used by StructuredAboutRenderer.
+function prepareStructuredRichHtml(html = "") {
+  const cleaned = cleanHtmlImages(html);
+  if (!cleaned || typeof DOMParser === "undefined") return cleaned;
+  const doc = new DOMParser().parseFromString(cleaned, "text/html");
+
+  doc.querySelectorAll('img[data-image-layout="left"], img[data-image-layout="right"]').forEach((image) => {
+    const imageBlock = image.parentElement?.tagName === "P" ? image.parentElement : image;
+    const textBlock = imageBlock.nextElementSibling;
+    if (!imageBlock.parentNode || !textBlock || textBlock.querySelector("img")) return;
+
+    const wrapper = doc.createElement("div");
+    wrapper.className = "about-image-layout";
+    wrapper.setAttribute("data-image-layout", image.getAttribute("data-image-layout") || "left");
+    wrapper.setAttribute("data-image-align", image.getAttribute("data-image-align") || "center");
+    const imageColumn = doc.createElement("div");
+    imageColumn.className = "about-image-layout__image";
+    const textColumn = doc.createElement("div");
+    textColumn.className = "about-image-layout__text";
+    imageBlock.parentNode.insertBefore(wrapper, imageBlock);
+    wrapper.append(imageColumn, textColumn);
+    imageColumn.appendChild(imageBlock);
+    textColumn.appendChild(textBlock);
+  });
+
+  doc.querySelectorAll("img").forEach((image) => {
+    const width = Number.parseFloat(image.getAttribute("data-image-width"));
+    const height = Number.parseFloat(image.getAttribute("data-image-height"));
+    const hasWidth = Number.isFinite(width) && width > 0;
+    const hasHeight = Number.isFinite(height) && height > 0;
+    if (hasWidth) image.style.width = `min(${width}px, 100%)`;
+    image.style.maxWidth = "100%";
+    const fit = image.getAttribute("data-image-fit");
+    const hasFit = ["fill", "cover", "contain"].includes(fit);
+    image.style.height = "auto";
+    if (hasFit) {
+      image.style.objectFit = fit;
+      // A side-by-side Fill image must inherit its rendered column height.
+      // Inline !important pixel heights prevent stretching on the Y-axis.
+      const isSideFill = fit === "fill" &&
+        ["left", "right"].includes(image.getAttribute("data-image-layout"));
+      if (isSideFill) image.style.removeProperty("height");
+      else if (fit === "fill" && !hasHeight) image.style.setProperty("height", "320px", "important");
+      else if (hasHeight) image.style.setProperty("height", `${height}px`, "important");
+    }
+    if (hasWidth && hasHeight) image.style.aspectRatio = `${width} / ${height}`;
+    image.style.borderRadius = "0";
+    image.style.float = "none";
+    const layout = image.getAttribute("data-image-layout") || "above";
+    const align = image.getAttribute("data-image-align") || "left";
+    if (layout === "left" || layout === "right") {
+      image.style.margin = "0";
+    } else {
+      image.style.marginLeft = align === "center" || align === "right" ? "auto" : "0";
+      image.style.marginRight = align === "center" || align === "left" ? "auto" : "0";
+    }
+  });
+  return doc.body.innerHTML;
+}
+
 export function StructuredPageRenderer({ page, parentTitle = "About ILS" }) {
+  if (parseDynamicPage(page?.pageContentOrder)) return <DynamicPageRenderer page={page} parentTitle={parentTitle} />;
   const body = page?.body || "";
   let data;
   try { data = body.startsWith(STRUCTURED_PAGE_MARKER) ? JSON.parse(body.slice(STRUCTURED_PAGE_MARKER.length)) : parseStructuredPage(body); }
   catch { data = parseStructuredPage(body); }
   const hasIntro = Boolean(data.introLabel || data.introTitle || data.introText);
   return (
-    <main className="min-h-screen bg-slate-50 text-sky-800">
-      <section className="bg-slate-950 px-6 pb-14 pt-32 sm:px-8 lg:px-12">
-        <div className="mx-auto max-w-7xl">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-400">
-            {data.introLabel || parentTitle}
-          </p>
-          <h1 className="mt-4 text-4xl font-semibold tracking-tight text-white sm:text-5xl">
-            {data.introTitle || page?.title || "About ILS"}
-          </h1>
-          {data.introText && (
-            <div
-              className="structured-rich mt-6 max-w-3xl text-base leading-8 text-slate-100 sm:text-lg"
-              dangerouslySetInnerHTML={{ __html: cleanHtmlImages(data.introText) }}
-            />
-          )}
-          {/* <a
-            href="/"
-            className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-sky-400 hover:text-sky-300"
-          >
-            ← Back to Home
-          </a> */}
-        </div>
-      </section>
+    <main className="ils-shared-content min-h-screen bg-brand-bg text-brand-primary-hover">
+      <SharedCmsPageHero label={data.introLabel || parentTitle} title={data.introTitle || page?.title || "About ILS"} image={page?.featuredImage || undefined}>
+        {data.introText && (
+          <div
+            className="structured-rich mt-5 max-w-3xl ils-type-body leading-7 text-brand-inverse sm:leading-8"
+            dangerouslySetInnerHTML={{ __html: prioritizeContentImages(prepareStructuredRichHtml(data.introText)) }}
+          />
+        )}
+      </SharedCmsPageHero>
       <section className="px-6 py-12 sm:px-8 sm:py-16 lg:px-12">
         <div className="mx-auto max-w-7xl space-y-6">
           {!hasIntro && !data.sections?.length && (
-            <p className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sky-800">
+            <p className="rounded-none border border-brand-border bg-brand-surface p-8 text-center text-brand-primary">
               No content is available for this page in the CMS.
             </p>
           )}
           {(data.sections || []).map((section, index) => (
-            <article
-              key={section.id || index}
-              className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
-            >
+            <SharedContentSection key={section.id || index}>
               <div className="p-6 sm:p-8 lg:p-10">
-                {section.label && (
-                  <p className="text-base font-semibold uppercase tracking-[0.2em] text-sky-600">
-                    {section.label}
-                  </p>
-                )}
-                {section.title && (
-                  <h2 className="mt-2 text-3xl font-semibold tracking-tight text-sky-800 sm:text-5xl">
-                    {section.title}
-                  </h2>
-                )}
-                {section.subtitle && (
-                  <p className="mt-3 text-2xl leading-7 text-sky-800">
-                    {section.subtitle}
-                  </p>
-                )}
+                <SharedSectionHeading label={section.label} title={section.title} subtitle={section.subtitle} />
                 {section.content && (
                   <div
-                    className="structured-rich mt-5 text-xl leading-8 text-sky-800"
-                    dangerouslySetInnerHTML={{ __html: cleanHtmlImages(section.content) }}
+                    className="structured-rich mt-5 text-base leading-8 text-brand-primary"
+                    dangerouslySetInnerHTML={{ __html: prioritizeContentImages(prepareStructuredRichHtml(section.content)) }}
                   />
                 )}
               </div>
-            </article>
+            </SharedContentSection>
           ))}
         </div>
       </section>
@@ -298,21 +336,12 @@ export function StructuredPageRenderer({ page, parentTitle = "About ILS" }) {
     margin:.45rem 0
     }
     .structured-rich img{
-    max-width:100%;height:auto;border-radius:1rem;margin:1rem 0
+    max-width:100%;height:auto;border-radius:0;margin:1rem 0
     }
     
-/* Image beside text — regular CMS images */
-.structured-rich img[data-image-layout="left"] {
-  float: left;
-  display: block;
-  margin: 0.25rem 1rem 0.75rem 0;
-}
-
-.structured-rich img[data-image-layout="right"] {
-  float: right;
-  display: block;
-  margin: 0.25rem 0 0.75rem 1rem;
-}
+/* Side-by-side CMS images use the shared .about-image-layout wrapper. */
+.structured-rich img[data-image-layout="left"],
+.structured-rich img[data-image-layout="right"] { float: none; display: block; }
 
 /* Vertical layout */
 .structured-rich img[data-image-layout="above"],

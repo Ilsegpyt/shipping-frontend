@@ -1,6 +1,7 @@
+import PageSkeleton from "../../../components/common/PageSkeleton";
 
 import { useEffect, useState } from "react";
-import contentService from "../../../services/contentService";
+import contentService from "../../../services/publicContentService";
 
 import { StructuredAboutRenderer } from "../../../components/common/StructuredAboutContent";
 
@@ -86,14 +87,15 @@ export default function StructuredAboutPage({
           );
         }
 
-        const fullResponse = await contentService.getById(summary.id);
+        // Children already returns the full ContentDto.
+        const fullResponse = summary;
 
-        if (!fullResponse?.data) {
+        if (!fullResponse) {
           throw new Error(`Could not load "${pageTitle}" from CMS.`);
         }
 
         if (active) {
-          setPage(fullResponse.data);
+          setPage(fullResponse);
           setParentTitle(category.title || parentCategoryTitle);
         }
       } catch (err) {
@@ -112,7 +114,7 @@ export default function StructuredAboutPage({
   return (
     <>
       {loading ? (
-        <main className="min-h-screen bg-slate-50" />
+        <PageSkeleton />
       ) : error ? (
         <main className="flex min-h-[60vh] items-center justify-center px-6">
           <p className="text-center text-red-600">{error}</p>

@@ -1,10 +1,13 @@
+import { DetailSkeleton } from "../../../components/dashboard/DashboardContentSkeleton";
+import { TableSkeletonRows } from "../../../components/common/TableSkeleton";
+import { DashboardPage, DashboardPageHeader, DashboardButton, DashboardToolbar, DashboardSearchField, DashboardTableSurface, DashboardActionMenu, DashboardActionItem } from '../../../components/dashboard/DashboardUI';
+import '../../../components/dashboard/management-contact.css';
 import { useEffect, useMemo, useState } from 'react';
 import {
-    Eye,
+    Ellipsis,
     Mail,
     Phone,
     RefreshCw,
-    Search,
     X,
 } from 'lucide-react';
 
@@ -14,10 +17,11 @@ import { extractApiErrorMessage } from '../../../utils/errorUtils';
 export default function ContactInquiries() {
     const [inquiries, setInquiries] = useState([]);
     const [selectedInquiry, setSelectedInquiry] = useState(null);
+    const [openActionId, setOpenActionId] = useState(null);
 
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [detailsLoading, setDetailsLoading] = useState(false);
     const [error, setError] = useState('');
 
@@ -32,11 +36,6 @@ export default function ContactInquiries() {
         setPage(1);
     }, [debouncedSearch]);
 
-    useEffect(() => {
-        if (!error) return;
-        const timer = setTimeout(() => setError(''), 5000);
-        return () => clearTimeout(timer);
-    }, [error]);
 
     const [page, setPage] = useState(1);
     const [pageSize] = useState(10);
@@ -147,102 +146,64 @@ export default function ContactInquiries() {
     };
 
     return (
-        <div className="space-y-6">
-            {/* Header */}
-            <div>
-                <h1 className="text-2xl font-semibold text-slate-900">
-                    Contact Us
-                </h1>
-
-                <p className="mt-1 text-sm text-slate-500">
-                    Review and manage contact inquiries
-                    submitted through the website.
-                </p>
-            </div>
+        <DashboardPage className="ils-contact-page">
+            <DashboardPageHeader title="Contact Us" description="Review and manage contact inquiries submitted through the website." />
 
             {/* Stats */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="rounded-xl border border-slate-200 bg-white p-5">
-                    <p className="text-sm font-medium text-slate-500">
+                <div className="ils-contact-stat">
+                    <p className="text-sm font-medium text-brand-muted">
                         Total Inquiries
                     </p>
 
-                    <p className="mt-2 text-2xl font-semibold text-slate-900">
+                    <p className="mt-2 text-2xl font-semibold text-brand-text">
                         {totalCount}
                     </p>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 bg-white p-5">
-                    <p className="text-sm font-medium text-slate-500">
+                <div className="ils-contact-stat">
+                    <p className="text-sm font-medium text-brand-muted">
                         Current Page
                     </p>
 
-                    <p className="mt-2 text-2xl font-semibold text-slate-900">
+                    <p className="mt-2 text-2xl font-semibold text-brand-text">
                         {filteredInquiries.length}
                     </p>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 bg-white p-5">
-                    <p className="text-sm font-medium text-slate-500">
+                <div className="ils-contact-stat">
+                    <p className="text-sm font-medium text-brand-muted">
                         Page
                     </p>
 
-                    <p className="mt-2 text-2xl font-semibold text-slate-900">
+                    <p className="mt-2 text-2xl font-semibold text-brand-text">
                         {page} / {totalPages}
                     </p>
                 </div>
             </div>
 
             {/* Toolbar */}
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                    <div className="relative w-full md:max-w-md">
-                        <Search
-                            size={18}
-                            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                        />
-
-                        <input
-                            type="text"
-                            value={searchTerm}
-                            onChange={(event) => {
-                                setSearchTerm(
-                                    event.target.value
-                                );
-                            }}
-                            placeholder="Search by name, company, email, phone, or service..." title="Search by name, company, email, phone, or service"
-                            className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
-                        />
-                    </div>
-
-                    <button
-                        type="button"
-                        onClick={handleRefresh}
-                        disabled={loading}
-                        className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                        <RefreshCw
-                            size={16}
-                            className={
-                                loading
-                                    ? 'animate-spin'
-                                    : ''
-                            }
-                        />
-
-                        Refresh
-                    </button>
-                </div>
-            </div>
+            <DashboardToolbar actions={
+                <DashboardButton onClick={handleRefresh} disabled={loading} icon={RefreshCw}>
+                    Refresh
+                </DashboardButton>
+            }>
+                <DashboardSearchField
+                    value={searchTerm}
+                    onChange={(event) => setSearchTerm(event.target.value)}
+                    placeholder="Search inquiries..."
+                    title="Search by name, company, email, phone, or service"
+                />
+            </DashboardToolbar>
 
             {/* Error Banner */}
             {error && (
-                <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                <div className="flex items-center justify-between rounded-xl border border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
                     <span>{error}</span>
                     <button
                         type="button"
                         onClick={() => setError('')}
-                        className="ml-3 font-bold text-red-500 hover:text-red-700"
+                        className="ml-3 font-bold text-brand-danger hover:text-brand-danger"
                         title="Close"
                     >
                         ✕
@@ -251,52 +212,45 @@ export default function ContactInquiries() {
             )}
 
             {/* Table */}
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <DashboardTableSurface>
                 <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-slate-200">
-                        <thead className="bg-slate-50">
+                    <table className="min-w-full divide-y divide-brand-border">
+                        <thead className="bg-brand-surface-tint">
                             <tr>
-                                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                     Contact
                                 </th>
 
-                                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                     Company
                                 </th>
 
-                                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                     Contact Info
                                 </th>
 
-                                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                     Service
                                 </th>
 
-                                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                     Submitted
                                 </th>
 
-                                <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wide text-brand-muted">
                                     Actions
                                 </th>
                             </tr>
                         </thead>
 
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-brand-border">
                             {loading ? (
-                                <tr>
-                                    <td
-                                        colSpan="6"
-                                        className="px-6 py-12 text-center text-sm text-slate-500"
-                                    >
-                                        Loading inquiries...
-                                    </td>
-                                </tr>
+                                <TableSkeletonRows columns={6} label="Loading inquiries..." />
                             ) : filteredInquiries.length === 0 ? (
                                 <tr>
                                     <td
                                         colSpan="6"
-                                        className="px-6 py-12 text-center text-sm text-slate-500"
+                                        className="px-6 py-12 text-center text-sm text-brand-muted"
                                     >
                                         No contact inquiries
                                         found.
@@ -307,29 +261,29 @@ export default function ContactInquiries() {
                                     (inquiry) => (
                                         <tr
                                             key={inquiry.id}
-                                            className="transition hover:bg-slate-50"
+                                            className="transition hover:bg-brand-surface-tint"
                                         >
                                             <td className="whitespace-nowrap px-6 py-4">
-                                                <div className="font-medium text-slate-900">
+                                                <div className="font-medium text-brand-text">
                                                     {inquiry.fullName ||
                                                         '—'}
                                                 </div>
 
-                                                <div className="mt-1 text-xs text-slate-500">
+                                                <div className="mt-1 text-xs text-brand-muted">
                                                     #{inquiry.id}
                                                 </div>
                                             </td>
 
-                                            <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-700">
+                                            <td className="whitespace-nowrap px-6 py-4 text-sm text-brand-text">
                                                 {inquiry.company ||
                                                     '—'}
                                             </td>
 
                                             <td className="px-6 py-4">
-                                                <div className="flex items-center gap-2 text-sm text-slate-700">
+                                                <div className="flex items-center gap-2 text-sm text-brand-text">
                                                     <Mail
                                                         size={14}
-                                                        className="shrink-0 text-slate-400"
+                                                        className="shrink-0 text-brand-neutral"
                                                     />
 
                                                     <span>
@@ -338,10 +292,10 @@ export default function ContactInquiries() {
                                                     </span>
                                                 </div>
 
-                                                <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
+                                                <div className="mt-1 flex items-center gap-2 text-xs text-brand-muted">
                                                     <Phone
                                                         size={13}
-                                                        className="shrink-0 text-slate-400"
+                                                        className="shrink-0 text-brand-neutral"
                                                     />
 
                                                     <span>
@@ -351,12 +305,12 @@ export default function ContactInquiries() {
                                                 </div>
                                             </td>
 
-                                            <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-700">
+                                            <td className="whitespace-nowrap px-6 py-4 text-sm text-brand-text">
                                                 {inquiry.service ||
                                                     '—'}
                                             </td>
 
-                                            <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-500">
+                                            <td className="whitespace-nowrap px-6 py-4 text-sm text-brand-muted">
                                                 {formatDate(
                                                     inquiry.createdAtUtc
                                                 )}
@@ -364,20 +318,23 @@ export default function ContactInquiries() {
 
                                             <td className="whitespace-nowrap px-6 py-4 text-right">
                                                 <button
+                                                    id={`contact-action-${inquiry.id}`}
                                                     type="button"
-                                                    onClick={() =>
-                                                        handleViewDetails(
-                                                            inquiry
-                                                        )
-                                                    }
-                                                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                                                    aria-label={`Actions for ${inquiry.fullName || 'inquiry'}`}
+                                                    aria-expanded={openActionId === inquiry.id}
+                                                    onClick={() => setOpenActionId((current) => current === inquiry.id ? null : inquiry.id)}
+                                                    className="ils-dashboard-action-trigger"
                                                 >
-                                                    <Eye
-                                                        size={16}
-                                                    />
-
-                                                    View Details
+                                                    <Ellipsis size={20} />
                                                 </button>
+                                                {openActionId === inquiry.id && (
+                                                    <>
+                                                        <button type="button" className="ils-contact-menu-backdrop" aria-label="Close actions" onClick={() => setOpenActionId(null)} />
+                                                        <DashboardActionMenu anchorId={`contact-action-${inquiry.id}`}>
+                                                            <DashboardActionItem action="view" onClick={() => { setOpenActionId(null); handleViewDetails(inquiry); }} />
+                                                        </DashboardActionMenu>
+                                                    </>
+                                                )}
                                             </td>
                                         </tr>
                                     )
@@ -389,8 +346,8 @@ export default function ContactInquiries() {
 
                 {/* Pagination */}
                 {totalCount > 0 && (
-                    <div className="flex items-center justify-between border-t border-slate-200 px-6 py-4">
-                        <p className="text-sm text-slate-500">
+                    <div className="flex items-center justify-between border-t border-brand-border px-6 py-4">
+                        <p className="text-sm text-brand-muted">
                             Page {page} of {totalPages}
                         </p>
 
@@ -409,7 +366,7 @@ export default function ContactInquiries() {
                                     page === 1 ||
                                     loading
                                 }
-                                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="rounded-lg border border-brand-border bg-brand-surface px-3 py-2 text-sm font-medium text-brand-text transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 Previous
                             </button>
@@ -428,27 +385,27 @@ export default function ContactInquiries() {
                                     page === totalPages ||
                                     loading
                                 }
-                                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="rounded-lg border border-brand-border bg-brand-surface px-3 py-2 text-sm font-medium text-brand-text transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 Next
                             </button>
                         </div>
                     </div>
                 )}
-            </div>
+            </DashboardTableSurface>
 
             {/* Details Modal */}
             {selectedInquiry && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-                    <div className="max-h-[90vh] w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+                <div className="ils-dashboard-modal-overlay">
+                    <div className="ils-dashboard-modal-panel ils-contact-modal" role="dialog" aria-modal="true" aria-label="Contact Inquiry">
                         {/* Modal Header */}
-                        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
+                        <div className="ils-dashboard-modal-header flex items-center justify-between">
                             <div>
-                                <h2 className="text-lg font-semibold text-slate-900">
+                                <h2 className="text-lg font-semibold text-brand-text">
                                     Contact Inquiry
                                 </h2>
 
-                                <p className="mt-1 text-sm text-slate-500">
+                                <p className="mt-1 text-sm text-brand-muted">
                                     Inquiry #
                                     {selectedInquiry.id}
                                 </p>
@@ -459,82 +416,80 @@ export default function ContactInquiries() {
                                 onClick={() =>
                                     setSelectedInquiry(null)
                                 }
-                                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                                className="rounded-lg p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-text"
                             >
                                 <X size={20} />
                             </button>
                         </div>
 
                         {/* Modal Body */}
-                        <div className="max-h-[calc(90vh-150px)] overflow-y-auto px-6 py-6">
+                        <div className="ils-dashboard-modal-body ils-contact-modal-body">
                             {detailsLoading ? (
-                                <div className="py-12 text-center text-sm text-slate-500">
-                                    Loading inquiry details...
-                                </div>
+                                <DetailSkeleton fields={6} label="Loading inquiry details..." />
                             ) : (
                                 <div className="space-y-6">
                                     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                                         <div>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
                                                 Full Name
                                             </p>
 
-                                            <p className="mt-1 text-sm font-medium text-slate-900">
+                                            <p className="mt-1 text-sm font-medium text-brand-text">
                                                 {selectedInquiry.fullName ||
                                                     '—'}
                                             </p>
                                         </div>
 
                                         <div>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
                                                 Company
                                             </p>
 
-                                            <p className="mt-1 text-sm font-medium text-slate-900">
+                                            <p className="mt-1 text-sm font-medium text-brand-text">
                                                 {selectedInquiry.company ||
                                                     '—'}
                                             </p>
                                         </div>
 
                                         <div>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
                                                 Email
                                             </p>
 
-                                            <p className="mt-1 break-all text-sm font-medium text-slate-900">
+                                            <p className="mt-1 break-all text-sm font-medium text-brand-text">
                                                 {selectedInquiry.email ||
                                                     '—'}
                                             </p>
                                         </div>
 
                                         <div>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
                                                 Phone
                                             </p>
 
-                                            <p className="mt-1 text-sm font-medium text-slate-900">
+                                            <p className="mt-1 text-sm font-medium text-brand-text">
                                                 {selectedInquiry.phone ||
                                                     '—'}
                                             </p>
                                         </div>
 
                                         <div>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
                                                 Service
                                             </p>
 
-                                            <p className="mt-1 text-sm font-medium text-slate-900">
+                                            <p className="mt-1 text-sm font-medium text-brand-text">
                                                 {selectedInquiry.service ||
                                                     '—'}
                                             </p>
                                         </div>
 
                                         <div>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
                                                 Submitted
                                             </p>
 
-                                            <p className="mt-1 text-sm font-medium text-slate-900">
+                                            <p className="mt-1 text-sm font-medium text-brand-text">
                                                 {formatDate(
                                                     selectedInquiry.createdAtUtc
                                                 )}
@@ -543,12 +498,12 @@ export default function ContactInquiries() {
                                     </div>
 
                                     <div>
-                                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                        <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
                                             Message
                                         </p>
 
-                                        <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                                            <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                                        <div className="ils-contact-message">
+                                            <p className="whitespace-pre-wrap text-sm leading-6 text-brand-text">
                                                 {selectedInquiry.message ||
                                                     'No message provided.'}
                                             </p>
@@ -559,13 +514,13 @@ export default function ContactInquiries() {
                         </div>
 
                         {/* Modal Footer */}
-                        <div className="flex justify-end border-t border-slate-200 px-6 py-4">
+                        <div className="ils-dashboard-modal-footer">
                             <button
                                 type="button"
                                 onClick={() =>
                                     setSelectedInquiry(null)
                                 }
-                                className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
+                                className="ils-dashboard-button ils-dashboard-button--primary"
                             >
                                 Close
                             </button>
@@ -573,6 +528,6 @@ export default function ContactInquiries() {
                     </div>
                 </div>
             )}
-        </div>
+        </DashboardPage>
     );
 }
