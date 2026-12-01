@@ -1763,21 +1763,31 @@ export default function DataEntryTab({
     user?.role === 'SuperAdmin' ||
     user?.permissions?.includes('operations.create')
   );
+  // Temporary: Customs Suggestions tab is restricted to Super Admin only.
+  const canViewCustomsSuggestions = Boolean(
+    user?.isSuperAdmin ||
+    user?.role === 'SuperAdmin' ||
+    user?.roleName === 'Super Admin'
+  );
 
   // FCL "Customs Suggestions" tab badge (pending Ocean Import shipments from Customs Clearance).
   const [customsSuggestionsCount, setCustomsSuggestionsCount] = useState(0);
   useEffect(() => {
+    if (!canViewCustomsSuggestions) {
+      setCustomsSuggestionsCount(0);
+      return undefined;
+    }
     let cancelled = false;
     getCustomsSuggestionsCount()
       .then((n) => { if (!cancelled) setCustomsSuggestionsCount(Number(n) || 0); })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, []);
+  }, [canViewCustomsSuggestions]);
   const handleCustomsOperationCreated = useCallback(() => {
     clearTabPagesCache();
     if (onRefreshDeleted) onRefreshDeleted();
   }, [clearTabPagesCache, onRefreshDeleted]);
-  const isFclSideTab = currentDir === 'FCL' || currentDir === 'CustomsSuggestions';
+  const isFclSideTab = currentDir === 'FCL' || (canViewCustomsSuggestions && currentDir === 'CustomsSuggestions');
   const isExecutiveMaritime = Boolean(
     user?.roleName === 'Executive Maritime Transportation' ||
     user?.roleName === 'Ocean Operations Specialist' ||
@@ -4273,18 +4283,20 @@ export default function DataEntryTab({
           </button>
 
           {/* Customs Suggestions Button (Ocean Import shipments suggested by Customs Clearance) */}
-          <button
-            type="button"
-            onClick={() => handleTabClick('CustomsSuggestions')}
-            className={`etab ${currentDir === 'CustomsSuggestions' ? 'on bg-teal-600 text-white border-teal-600 shadow-sm' : 'border-teal-200 hover:border-teal-300 text-teal-700 bg-teal-50/70'}`}
-            title={lang === 'ar' ? 'اقتراحات التخليص' : 'Customs Suggestions'}
-          >
-            <ClipboardCheck size={13} className={currentDir === 'CustomsSuggestions' ? 'text-white' : 'text-teal-600'} />
-            <span>{lang === 'ar' ? 'اقتراحات التخليص' : 'Customs Suggestions'}</span>
-            <span className={`cnt ${currentDir === 'CustomsSuggestions' ? 'bg-teal-700 text-white border-teal-700' : 'bg-teal-100 text-teal-700 border-teal-200'}`}>
-              {customsSuggestionsCount}
-            </span>
-          </button>
+          {canViewCustomsSuggestions && (
+            <button
+              type="button"
+              onClick={() => handleTabClick('CustomsSuggestions')}
+              className={`etab ${currentDir === 'CustomsSuggestions' ? 'on bg-teal-600 text-white border-teal-600 shadow-sm' : 'border-teal-200 hover:border-teal-300 text-teal-700 bg-teal-50/70'}`}
+              title={lang === 'ar' ? 'اقتراحات التخليص' : 'Customs Suggestions'}
+            >
+              <ClipboardCheck size={13} className={currentDir === 'CustomsSuggestions' ? 'text-white' : 'text-teal-600'} />
+              <span>{lang === 'ar' ? 'اقتراحات التخليص' : 'Customs Suggestions'}</span>
+              <span className={`cnt ${currentDir === 'CustomsSuggestions' ? 'bg-teal-700 text-white border-teal-700' : 'bg-teal-100 text-teal-700 border-teal-200'}`}>
+                {customsSuggestionsCount}
+              </span>
+            </button>
+          )}
         </div>
 
         <div className="espacer" />
@@ -4781,7 +4793,7 @@ export default function DataEntryTab({
             />
           )}
         </div>
-      ) : currentDir === 'CustomsSuggestions' ? (
+      ) : canViewCustomsSuggestions && currentDir === 'CustomsSuggestions' ? (
         <div className="my-2">
           <CustomsSuggestionsTab
             lookups={lookups}
