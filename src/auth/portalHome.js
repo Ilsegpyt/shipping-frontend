@@ -2,7 +2,7 @@
 // so a user never passes through a page they cannot open.
 
 /**
- * Only Super Admin and FTL Operation Executive (with FTL view permission)
+ * Only Super Admin and Supervisor FTL Operation (with FTL view permission)
  * are allowed to view or open the FTL Dashboard.
  */
 export function canViewFtlDashboard(user) {
@@ -11,7 +11,7 @@ export function canViewFtlDashboard(user) {
         user?.role === 'SuperAdmin' ||
         user?.roleName === 'Super Admin' ||
         (
-            (user?.roleName === 'FTL Operation Executive' || user?.role === 'FTL Operation Executive') &&
+            (user?.roleName === 'Supervisor FTL Operation' || user?.role === 'Supervisor FTL Operation') &&
             user?.permissions?.includes('operations.ftl.view')
         )
     );
