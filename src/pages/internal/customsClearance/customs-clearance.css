@@ -1202,3 +1202,9 @@
 .ccl-root[data-theme="dark"] .act-btn.locked,.ccl-root[data-theme="dark"] .draft-pill{background:#3b2f12;color:#fcd34d}
 .ccl-root[data-theme="dark"] .draft-pill button{color:#fcd34d}
 .ccl-root #eTable .actions-cell .cbox{flex-wrap:wrap}
+/* Open Data Entry: read-only "Operation / entered" card (mirrors FCL DataEntryTab) */
+.ccl-root #eTable th.op-entered-head > span{display:block;width:180px;min-width:180px;text-align:center;white-space:nowrap}
+.ccl-root #eTable td.op-entered-cell .cbox.op-entered-card{--gc:#8fa3b4;width:180px;min-width:180px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6px 10px;min-height:54px;gap:2px;white-space:normal;line-height:1.25}
+.ccl-root #eTable td.op-entered-cell .op-entered-ref{font-size:12px;font-weight:600;color:var(--ink);letter-spacing:-.01em;opacity:.85}
+.ccl-root #eTable td.op-entered-cell .op-entered-date{font-size:10px;font-weight:500;color:var(--steel);font-variant-numeric:tabular-nums}
+.ccl-root #eTable td.op-entered-cell .op-entered-user{font-size:12px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}

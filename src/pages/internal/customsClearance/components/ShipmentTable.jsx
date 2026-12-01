@@ -12,6 +12,7 @@ import ContainerCell from "./ContainerCell.jsx";
 import ActiveDetailsDrawer from "./ActiveDetailsDrawer.jsx";
 import { closeShipmentDialog, deactivateShipmentDialog } from "./dialogs/TableDialogs.jsx";
 import { FOCUS_ROW_EVENT, alertBadge, alertTone, alertTooltip } from "../lib/alertText.js";
+import { cairoStamp } from "../lib/drawerHelpers.js";
 
 // Alert 2 (free time end) and Alert 3 (D/O date): errors on these fields stay on the row until fixed or cancelled.
 const ARRIVAL_KEYS = ["dateOfFreeTimeEnd", "doDate"];
@@ -76,8 +77,9 @@ function updatePayload(k, draft) {
 /* ---------- table ---------- */
 export default function ShipmentTable({ scope }) {
   const app = useApp();
-  const { fmt, tables, scopeKind, filters, selections, setSelection, setUpdatesCtx, updateShipment, toast, alertsSummary, reload, replaceRow, alertFilter } = app;
+  const { lang, fmt, tables, scopeKind, filters, selections, setSelection, setUpdatesCtx, updateShipment, toast, alertsSummary, reload, replaceRow, alertFilter } = app;
   const { t, label, display, typeLabel, statusName } = fmt;
+  const ar = lang === "ar";
   const { user } = useAuth();
   const canEdit = hasPermission(user, CUSTOMS_PERMISSIONS.edit);
   const canClose = hasPermission(user, CUSTOMS_PERMISSIONS.close);
@@ -471,6 +473,11 @@ export default function ShipmentTable({ scope }) {
                 <span>{t("Actions", "الإجراءات")}</span>
               </th>
             )}
+            {showActions && (
+              <th className="op-entered-head" style={{ "--w": "180px" }}>
+                <span>{t("Operation / entered", "العملية والمُدخل")}</span>
+              </th>
+            )}
             <th className="selection-head" style={{ "--w": "60px" }}>
               <span>
                 <input
@@ -680,6 +687,19 @@ export default function ShipmentTable({ scope }) {
                     </div>
                   </td>
                 )}
+                {showActions && (
+                  <td className="op-entered-cell" style={{ "--w": "180px" }}>
+                    <div
+                      className={"cbox op-entered-card" + (canOpenDetails ? " cbox-details" : "")}
+                      title={canOpenDetails ? detailsHint : undefined}
+                      onClick={canOpenDetails ? (e) => openDetails(e, r) : undefined}
+                    >
+                      <span className="op-entered-ref">{r.id ? `CCL-${String(r.id).slice(0, 8).toUpperCase()}` : "—"}</span>
+                      <span className="op-entered-date">{cairoStamp(r.createdAtUtc, ar)}</span>
+                      <span className="op-entered-user">{r.createdByName || "—"}</span>
+                    </div>
+                  </td>
+                )}
                 <td className="selection-cell" style={{ "--w": "60px" }}>
                   <div className="cbox checkcell">
                     <input
@@ -694,7 +714,7 @@ export default function ShipmentTable({ scope }) {
               </tr>
               {errorLines.length > 0 && (
                 <tr className="row-errors">
-                  <td colSpan={fs.length + (showActions ? 3 : 2)}>
+                  <td colSpan={fs.length + (showActions ? 4 : 2)}>
                     <div className="ccl-row-errors" role="alert">
                       <b>{t("Cannot save this row:", "مش هينفع حفظ الصف ده:")}</b>
                       <ul>
