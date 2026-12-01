@@ -24,6 +24,7 @@ import {
     canViewCustomsFinance,
     hasPermission,
 } from "../../services/customsClearanceService";
+import { canViewFtlDashboard } from "../../auth/portalHome";
 
 export const getInternalNavigation = (user) => [
     {
@@ -70,12 +71,7 @@ export const getInternalNavigation = (user) => [
                         label: "FTL Dashboard",
                         path: "/ftl/dashboard",
                         permission: "operations.ftl.view",
-                        isVisible: (user) => Boolean(
-                            user?.isSuperAdmin ||
-                            user?.role === "SuperAdmin" ||
-                            user?.roleName === "Super Admin" ||
-                            user?.permissions?.includes("operations.ftl.view")
-                        ),
+                        isVisible: canViewFtlDashboard,
                         icon: LayoutDashboard,
                     },
                     {

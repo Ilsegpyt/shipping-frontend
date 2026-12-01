@@ -3,7 +3,7 @@ import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import ProtectedRoute from "../auth/ProtectedRoute";
 import LoadingScreen from "../components/common/LoadingScreen";
-import { getPortalHome } from "../auth/portalHome";
+import { canViewFtlDashboard, getPortalHome } from "../auth/portalHome";
 import {
   CUSTOMS_PERMISSIONS,
   canViewCustomsDashboard,
@@ -310,7 +310,12 @@ export default function AppRoutes() {
           </Route>
           <Route
             path="/ftl/dashboard"
-            element={<ProtectedRoute requiredPermission="operations.ftl.view" />}
+            element={
+              <ProtectedRoute
+                requiredPermission="operations.ftl.view"
+                customCheck={canViewFtlDashboard}
+              />
+            }
           >
             <Route index element={<FtlAirportPage defaultView="dashboard" />} />
           </Route>
@@ -322,7 +327,12 @@ export default function AppRoutes() {
           </Route>
           <Route
             path="/ftl"
-            element={<ProtectedRoute requiredPermission="operations.ftl.view" />}
+            element={
+              <ProtectedRoute
+                requiredPermission="operations.ftl.view"
+                customCheck={canViewFtlDashboard}
+              />
+            }
           >
             <Route index element={<FtlAirportPage defaultView="dashboard" />} />
           </Route>

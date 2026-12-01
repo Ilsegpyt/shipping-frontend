@@ -1,5 +1,22 @@
 // Landing page per portal, shared by ProtectedRoute (redirects) and Login (post-login navigation),
 // so a user never passes through a page they cannot open.
+
+/**
+ * Only Super Admin and FTL Operation Executive (with FTL view permission)
+ * are allowed to view or open the FTL Dashboard.
+ */
+export function canViewFtlDashboard(user) {
+    return Boolean(
+        user?.isSuperAdmin ||
+        user?.role === 'SuperAdmin' ||
+        user?.roleName === 'Super Admin' ||
+        (
+            (user?.roleName === 'FTL Operation Executive' || user?.role === 'FTL Operation Executive') &&
+            user?.permissions?.includes('operations.ftl.view')
+        )
+    );
+}
+
 export function getPortalHome(tokenType, user) {
     switch (tokenType?.toLowerCase()) {
         case 'internal':
@@ -8,7 +25,7 @@ export function getPortalHome(tokenType, user) {
                 !user?.permissions?.includes('reports.view') &&
                 !user?.permissions?.includes('operations.view')
             ) {
-                return '/ftl/dashboard';
+                return canViewFtlDashboard(user) ? '/ftl/dashboard' : '/ftl/entry';
             }
             if (
                 user?.permissions?.includes('operations.view') &&
