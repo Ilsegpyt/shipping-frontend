@@ -85,7 +85,7 @@ const getClientPortalPath = () => {
   }
 };
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5250";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
 const getImageUrl = (image) => cleanImageUrl(image, API_BASE_URL);
 

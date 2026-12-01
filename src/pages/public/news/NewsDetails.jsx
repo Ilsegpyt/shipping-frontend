@@ -8,8 +8,7 @@ import newsHeroImage from '../../../assets/website/news/06deaf3c-354a-4853-a3d6-
 import contentService from '../../../services/publicContentService';
 import { cleanImageUrl, cleanHtmlImages, prioritizeContentImages } from '../../../utils/mediaUrl';
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5250";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
 function createSlug(title = '') {
     return title
