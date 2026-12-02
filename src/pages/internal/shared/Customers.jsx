@@ -6,11 +6,8 @@ import ApiFieldError from "../../../components/common/ApiFieldError";
 import { DashboardActionItem } from "../../../components/dashboard/DashboardUI";
 import "../../../components/dashboard/management-customers.css";
 import { DashboardActionMenu, DashboardButton, DashboardPageHeader, DashboardToolbar, DashboardSearchField } from "../../../components/dashboard/DashboardUI";
-import ManagementSearchInput from "../../../components/dashboard/ManagementSearchInput";
-import "../../../components/dashboard/management-search.css";
 import { DashboardStatusBadge } from "../../../components/dashboard/DashboardUI";
 import ManagementHeaderTitle from "../../../components/dashboard/ManagementHeaderTitle";
-import "../../../components/dashboard/management-heading.css";
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 

@@ -5,7 +5,6 @@
 .ils-locations-table-wrapper { overflow: hidden; border: 1px solid var(--color-border); border-radius: 0; background: var(--color-surface); }
 .ils-locations-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .85rem 1rem; border-bottom: 1px solid var(--color-border); }
 .ils-locations-search { flex: 1 1 250px; min-width: 0; }
-.ils-locations-search-input { width: 100%; min-height: 2.5rem; padding: .5rem .8rem; border: 1px solid var(--color-border); border-radius: 0; background: var(--color-surface); color: var(--color-text); font-size: .875rem; outline-offset: 2px; }
 .ils-locations-filter, .ils-locations-refresh { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.5rem; padding: .5rem .8rem; border: 1px solid var(--color-border); border-radius: 0; background: var(--color-surface); color: var(--color-text); font-size: .875rem; }
 .ils-locations-refresh { font-weight: 600; }
 .ils-locations-refresh:hover:not(:disabled), .ils-locations-filter:hover { background: var(--color-surface-muted); }

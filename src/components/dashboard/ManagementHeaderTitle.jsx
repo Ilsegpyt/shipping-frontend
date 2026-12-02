@@ -1,7 +1,6 @@
 import { useLocation } from "react-router-dom";
 import { getInternalNavigation } from "../navigation/internalNavigation";
-import "./management-heading.css";
-import { UserRound } from "lucide-react";
+import "./dashboard-ui.css";import { UserRound } from "lucide-react";
 import { customerNavigation, subaccountNavigation, customerProfileLink, subaccountProfileLink } from "../navigation/portalNavigation";
 
 // Use the exact icon component configured for each route in the internal sidebar.

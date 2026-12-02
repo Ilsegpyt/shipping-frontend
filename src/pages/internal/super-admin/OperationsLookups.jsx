@@ -1,6 +1,5 @@
 import ApiFieldError from "../../../components/common/ApiFieldError";
-import { DashboardStatusBadge, DashboardPage, DashboardPageHeader, DashboardButton, DashboardTableSurface, DashboardActionMenu, DashboardActionItem } from "../../../components/dashboard/DashboardUI";
-import "../../../components/dashboard/management-heading.css";
+import { DashboardStatusBadge, DashboardPage, DashboardPageHeader, DashboardButton, DashboardTableSurface, DashboardActionMenu, DashboardActionItem, DashboardSearchField } from "../../../components/dashboard/DashboardUI";
 import "../../../components/dashboard/management-operations-lookups.css";
 import { useEffect, useState } from 'react';
 import {
@@ -642,11 +641,10 @@ export default function OperationsLookups() {
               <button
                 type="button"
                 onClick={() => handleSubTypeChange('fcl')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${
-                  subType === 'fcl'
+                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${subType === 'fcl'
                     ? 'bg-brand-primary text-brand-inverse font-bold shadow-xs'
                     : 'text-brand-muted hover:text-brand-primary-hover hover:bg-brand-surface-tint'
-                }`}
+                  }`}
               >
                 <span>🚢</span>
                 <span>{currentTabObj.fclLabel}</span>
@@ -654,11 +652,10 @@ export default function OperationsLookups() {
               <button
                 type="button"
                 onClick={() => handleSubTypeChange('ftl')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${
-                  subType === 'ftl'
+                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${subType === 'ftl'
                     ? 'bg-brand-primary text-brand-inverse font-bold shadow-xs'
                     : 'text-brand-muted hover:text-brand-primary-hover hover:bg-brand-surface-tint'
-                }`}
+                  }`}
               >
                 <span>✈️ / 🚚</span>
                 <span>{currentTabObj.ftlLabel}</span>
@@ -698,17 +695,14 @@ export default function OperationsLookups() {
 
       {/* Filters & Actions Bar */}
       <div className="ils-ops-toolbar flex flex-col gap-3 border bg-brand-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-neutral" />
-          <input
-            type="text"
+        <div className="ils-dashboard-toolbar-search">
+          <DashboardSearchField
             placeholder={`Search ${currentEntityTitle}...`}
             value={searchTerm}
             onChange={handleSearchChange}
-            className="w-full rounded-lg border border-brand-border pl-9 pr-4 py-2 text-sm text-brand-text placeholder-brand-neutral focus:border-brand-accent focus:outline-none focus:ring-1 focus:ring-brand-accent"
+            title={`Search ${currentEntityTitle}`}
           />
         </div>
-
         <div className="flex flex-wrap items-center gap-2">
           {/* Status Buttons ("Active" / "Inactive" / "All") */}
           <div className="inline-flex rounded-lg border border-brand-border bg-brand-surface-tint p-1 text-xs font-semibold">
@@ -782,219 +776,219 @@ export default function OperationsLookups() {
 
       {/* Table */}
       <DashboardTableSurface>
-      <div className="ils-ops-table-wrapper">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-brand-muted">
-            <thead className="border-b border-brand-border bg-brand-surface-tint text-xs font-semibold uppercase tracking-wider text-brand-muted">
-              <tr>
-                {activeTab === 'ports' && (
-                  subType === 'ftl' ? (
-                    <>
-                      <th className="px-6 py-3.5">Airport Name</th>
-                      <th className="px-6 py-3.5">IATA / Airport Code</th>
-                    </>
-                  ) : (
-                    <>
-                      <th className="px-6 py-3.5">Sea Port Name</th>
-                      <th className="px-6 py-3.5">Port Code</th>
-                    </>
-                  )
-                )}
-                {activeTab === 'destinations' && <th className="px-6 py-3.5">Destination Name</th>}
-                {activeTab === 'terminals' && (
-                  subType === 'ftl' ? (
-                    <th className="px-6 py-3.5">Terminal Name</th>
-                  ) : (
-                    <>
-                      <th className="px-6 py-3.5">Sea Port</th>
+        <div className="ils-ops-table-wrapper">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm text-brand-muted">
+              <thead className="border-b border-brand-border bg-brand-surface-tint text-xs font-semibold uppercase tracking-wider text-brand-muted">
+                <tr>
+                  {activeTab === 'ports' && (
+                    subType === 'ftl' ? (
+                      <>
+                        <th className="px-6 py-3.5">Airport Name</th>
+                        <th className="px-6 py-3.5">IATA / Airport Code</th>
+                      </>
+                    ) : (
+                      <>
+                        <th className="px-6 py-3.5">Sea Port Name</th>
+                        <th className="px-6 py-3.5">Port Code</th>
+                      </>
+                    )
+                  )}
+                  {activeTab === 'destinations' && <th className="px-6 py-3.5">Destination Name</th>}
+                  {activeTab === 'terminals' && (
+                    subType === 'ftl' ? (
                       <th className="px-6 py-3.5">Terminal Name</th>
-                      <th className="px-6 py-3.5">Code</th>
-                      <th className="px-6 py-3.5">Arabic Name</th>
-                    </>
-                  )
-                )}
-                {activeTab === 'drivers' && (
-                  subType === 'ftl' ? (
-                    <>
-                      <th className="px-6 py-3.5">Driver Name</th>
-                      <th className="px-6 py-3.5">Driver #</th>
-                      <th className="px-6 py-3.5">Mobile Number</th>
-                    </>
-                  ) : (
-                    <>
-                      <th className="px-6 py-3.5">Driver #</th>
-                      <th className="px-6 py-3.5">Driver Name</th>
-                      <th className="px-6 py-3.5">Mobile Number</th>
-                    </>
-                  )
-                )}
-                {activeTab === 'lines' && (
-                  <>
-                    <th className="px-6 py-3.5">Abbreviation</th>
-                    <th className="px-6 py-3.5">Shipping Line Name</th>
-                  </>
-                )}
-                {activeTab === 'transporters' && (
-                  <th className="px-6 py-3.5">Transporter Name</th>
-                )}
-                {activeTab === 'vehicles' && (
-                  subType === 'ftl' ? (
-                    <>
-                      <th className="px-6 py-3.5">Plate Number</th>
-                      <th className="px-6 py-3.5">Truck Type</th>
-                      <th className="px-6 py-3.5">Transporter</th>
-                    </>
-                  ) : (
-                    <th className="px-6 py-3.5">Car Number / Plate</th>
-                  )
-                )}
-
-                <th className="px-6 py-3.5">Status</th>
-                <th className="px-6 py-3.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-brand-border">
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-brand-neutral">
-                    <RefreshCw className="mx-auto h-6 w-6 animate-spin text-brand-primary mb-2" />
-                    Loading {currentEntityTitle}...
-                  </td>
-                </tr>
-              ) : data.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-brand-neutral">
-                    No {statusFilter === 'active' ? 'active ' : statusFilter === 'inactive' ? 'inactive ' : ''}
-                    {currentEntityTitle} found.
-                  </td>
-                </tr>
-              ) : (
-                data.map((item) => (
-                  <tr key={item.id} className="hover:bg-brand-surface-tint/80 transition">
-                    {activeTab === 'ports' && (
+                    ) : (
                       <>
-                        <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                        <td className="px-6 py-3.5 font-mono text-xs text-brand-primary-hover font-bold">{item.code || '-'}</td>
+                        <th className="px-6 py-3.5">Sea Port</th>
+                        <th className="px-6 py-3.5">Terminal Name</th>
+                        <th className="px-6 py-3.5">Code</th>
+                        <th className="px-6 py-3.5">Arabic Name</th>
                       </>
-                    )}
-                    {activeTab === 'destinations' && (
-                      <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                    )}
-                    {activeTab === 'terminals' && (
-                      subType === 'ftl' ? (
-                        <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                      ) : (
-                        <>
-                          <td className="px-6 py-3.5 text-brand-text">
-                            <span className="font-medium text-brand-text">{item.portName || '-'}</span>
-                            {item.portCode ? (
-                              <span className="ml-1.5 font-mono text-xs text-brand-primary-hover font-bold">({item.portCode})</span>
-                            ) : null}
-                          </td>
-                          <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                          <td className="px-6 py-3.5 font-mono text-xs text-brand-primary-hover font-bold">{item.code || '-'}</td>
-                          <td className="px-6 py-3.5 text-brand-muted" dir="rtl">{item.arabicName || '-'}</td>
-                        </>
-                      )
-                    )}
-                    {activeTab === 'drivers' && (
-                      subType === 'ftl' ? (
-                        <>
-                          <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                          <td className="px-6 py-3.5 font-mono text-xs text-brand-text">{item.driverNumber || '-'}</td>
-                          <td className="px-6 py-3.5 text-brand-muted">{item.mobileNumber || '-'}</td>
-                        </>
-                      ) : (
-                        <>
-                          <td className="px-6 py-3.5 font-mono text-xs text-brand-text">{item.driverNumber}</td>
-                          <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                          <td className="px-6 py-3.5 text-brand-muted">{item.mobileNumber || '-'}</td>
-                        </>
-                      )
-                    )}
-                    {activeTab === 'lines' && (
+                    )
+                  )}
+                  {activeTab === 'drivers' && (
+                    subType === 'ftl' ? (
                       <>
-                        <td className="px-6 py-3.5 font-mono text-xs font-bold text-brand-primary-hover">{item.abbreviation || '-'}</td>
-                        <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                        <th className="px-6 py-3.5">Driver Name</th>
+                        <th className="px-6 py-3.5">Driver #</th>
+                        <th className="px-6 py-3.5">Mobile Number</th>
                       </>
-                    )}
-                    {activeTab === 'transporters' && (
-                      <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                    )}
-                    {activeTab === 'vehicles' && (
-                      subType === 'ftl' ? (
-                        <>
-                          <td className="px-6 py-3.5 font-bold text-brand-text tracking-wide">{item.plateNumber}</td>
-                          <td className="px-6 py-3.5">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-brand-surface-blue text-brand-primary-hover border border-brand-border">
-                              {item.truckType || 'Jambo 6m'}
-                            </span>
-                          </td>
-                          <td className="px-6 py-3.5 text-brand-text font-medium">{item.transporterName || '-'}</td>
-                        </>
-                      ) : (
-                        <td className="px-6 py-3.5 font-bold text-brand-text tracking-wide">{item.carNumber}</td>
-                      )
-                    )}
+                    ) : (
+                      <>
+                        <th className="px-6 py-3.5">Driver #</th>
+                        <th className="px-6 py-3.5">Driver Name</th>
+                        <th className="px-6 py-3.5">Mobile Number</th>
+                      </>
+                    )
+                  )}
+                  {activeTab === 'lines' && (
+                    <>
+                      <th className="px-6 py-3.5">Abbreviation</th>
+                      <th className="px-6 py-3.5">Shipping Line Name</th>
+                    </>
+                  )}
+                  {activeTab === 'transporters' && (
+                    <th className="px-6 py-3.5">Transporter Name</th>
+                  )}
+                  {activeTab === 'vehicles' && (
+                    subType === 'ftl' ? (
+                      <>
+                        <th className="px-6 py-3.5">Plate Number</th>
+                        <th className="px-6 py-3.5">Truck Type</th>
+                        <th className="px-6 py-3.5">Transporter</th>
+                      </>
+                    ) : (
+                      <th className="px-6 py-3.5">Car Number / Plate</th>
+                    )
+                  )}
 
-                    <td className="px-6 py-3.5">
-                      {(() => {
-                        const isItemActive = item.isActive !== false && !item.isDeleted;
-                        return (
-                          <DashboardStatusBadge tone={isItemActive ? 'positive' : 'negative'}>
-                            {isItemActive ? 'Active' : 'Inactive'}
-                          </DashboardStatusBadge>
-                        );
-                      })()}
-                    </td>
-
-                    <td className="px-6 py-3.5 text-right">
-                      {(() => {
-                        const isItemActive = item.isActive !== false && !item.isDeleted;
-                        const canDeactivate = isItemActive && !isDestinationsOnly;
-                        return (
-                          <div className="relative inline-flex justify-end">
-                            <button
-                              type="button"
-                              id={`ops-actions-${activeTab}-${subType}-${item.id}`}
-                              className="ils-dashboard-action-trigger"
-                              aria-label={`Actions for ${item.name || item.plateNumber || item.carNumber || item.driverNumber || 'item'}`}
-                              aria-expanded={openActionId === item.id}
-                              onClick={() => setOpenActionId((current) => current === item.id ? null : item.id)}
-                            >
-                              <Ellipsis size={19} />
-                            </button>
-                            {openActionId === item.id && (
-                              <>
-                                <button type="button" className="fixed inset-0 z-[999] cursor-default" aria-label="Close actions" onClick={() => setOpenActionId(null)} />
-                                <DashboardActionMenu anchorId={`ops-actions-${activeTab}-${subType}-${item.id}`}>
-                                  <DashboardActionItem action="edit" onClick={() => { setOpenActionId(null); handleOpenEdit(item); }} />
-                                  {canDeactivate && (
-                                    <>
-                                      <div className="ils-dashboard-action-separator" />
-                                      <DashboardActionItem action="deactivate" onClick={() => { setOpenActionId(null); handleOpenDelete(item); }} />
-                                    </>
-                                  )}
-                                  {!isItemActive && (
-                                    <>
-                                      <div className="ils-dashboard-action-separator" />
-                                      <DashboardActionItem action="activate" disabled={submitting} onClick={() => { setOpenActionId(null); handleDirectActivate(item); }} />
-                                    </>
-                                  )}
-                                </DashboardActionMenu>
-                              </>
-                            )}
-                          </div>
-                        );
-                      })()}
+                  <th className="px-6 py-3.5">Status</th>
+                  <th className="px-6 py-3.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-brand-border">
+                {loading ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-12 text-center text-brand-neutral">
+                      <RefreshCw className="mx-auto h-6 w-6 animate-spin text-brand-primary mb-2" />
+                      Loading {currentEntityTitle}...
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : data.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-12 text-center text-brand-neutral">
+                      No {statusFilter === 'active' ? 'active ' : statusFilter === 'inactive' ? 'inactive ' : ''}
+                      {currentEntityTitle} found.
+                    </td>
+                  </tr>
+                ) : (
+                  data.map((item) => (
+                    <tr key={item.id} className="hover:bg-brand-surface-tint/80 transition">
+                      {activeTab === 'ports' && (
+                        <>
+                          <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                          <td className="px-6 py-3.5 font-mono text-xs text-brand-primary-hover font-bold">{item.code || '-'}</td>
+                        </>
+                      )}
+                      {activeTab === 'destinations' && (
+                        <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                      )}
+                      {activeTab === 'terminals' && (
+                        subType === 'ftl' ? (
+                          <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                        ) : (
+                          <>
+                            <td className="px-6 py-3.5 text-brand-text">
+                              <span className="font-medium text-brand-text">{item.portName || '-'}</span>
+                              {item.portCode ? (
+                                <span className="ml-1.5 font-mono text-xs text-brand-primary-hover font-bold">({item.portCode})</span>
+                              ) : null}
+                            </td>
+                            <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                            <td className="px-6 py-3.5 font-mono text-xs text-brand-primary-hover font-bold">{item.code || '-'}</td>
+                            <td className="px-6 py-3.5 text-brand-muted" dir="rtl">{item.arabicName || '-'}</td>
+                          </>
+                        )
+                      )}
+                      {activeTab === 'drivers' && (
+                        subType === 'ftl' ? (
+                          <>
+                            <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                            <td className="px-6 py-3.5 font-mono text-xs text-brand-text">{item.driverNumber || '-'}</td>
+                            <td className="px-6 py-3.5 text-brand-muted">{item.mobileNumber || '-'}</td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="px-6 py-3.5 font-mono text-xs text-brand-text">{item.driverNumber}</td>
+                            <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                            <td className="px-6 py-3.5 text-brand-muted">{item.mobileNumber || '-'}</td>
+                          </>
+                        )
+                      )}
+                      {activeTab === 'lines' && (
+                        <>
+                          <td className="px-6 py-3.5 font-mono text-xs font-bold text-brand-primary-hover">{item.abbreviation || '-'}</td>
+                          <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                        </>
+                      )}
+                      {activeTab === 'transporters' && (
+                        <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                      )}
+                      {activeTab === 'vehicles' && (
+                        subType === 'ftl' ? (
+                          <>
+                            <td className="px-6 py-3.5 font-bold text-brand-text tracking-wide">{item.plateNumber}</td>
+                            <td className="px-6 py-3.5">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-brand-surface-blue text-brand-primary-hover border border-brand-border">
+                                {item.truckType || 'Jambo 6m'}
+                              </span>
+                            </td>
+                            <td className="px-6 py-3.5 text-brand-text font-medium">{item.transporterName || '-'}</td>
+                          </>
+                        ) : (
+                          <td className="px-6 py-3.5 font-bold text-brand-text tracking-wide">{item.carNumber}</td>
+                        )
+                      )}
+
+                      <td className="px-6 py-3.5">
+                        {(() => {
+                          const isItemActive = item.isActive !== false && !item.isDeleted;
+                          return (
+                            <DashboardStatusBadge tone={isItemActive ? 'positive' : 'negative'}>
+                              {isItemActive ? 'Active' : 'Inactive'}
+                            </DashboardStatusBadge>
+                          );
+                        })()}
+                      </td>
+
+                      <td className="px-6 py-3.5 text-right">
+                        {(() => {
+                          const isItemActive = item.isActive !== false && !item.isDeleted;
+                          const canDeactivate = isItemActive && !isDestinationsOnly;
+                          return (
+                            <div className="relative inline-flex justify-end">
+                              <button
+                                type="button"
+                                id={`ops-actions-${activeTab}-${subType}-${item.id}`}
+                                className="ils-dashboard-action-trigger"
+                                aria-label={`Actions for ${item.name || item.plateNumber || item.carNumber || item.driverNumber || 'item'}`}
+                                aria-expanded={openActionId === item.id}
+                                onClick={() => setOpenActionId((current) => current === item.id ? null : item.id)}
+                              >
+                                <Ellipsis size={19} />
+                              </button>
+                              {openActionId === item.id && (
+                                <>
+                                  <button type="button" className="fixed inset-0 z-[999] cursor-default" aria-label="Close actions" onClick={() => setOpenActionId(null)} />
+                                  <DashboardActionMenu anchorId={`ops-actions-${activeTab}-${subType}-${item.id}`}>
+                                    <DashboardActionItem action="edit" onClick={() => { setOpenActionId(null); handleOpenEdit(item); }} />
+                                    {canDeactivate && (
+                                      <>
+                                        <div className="ils-dashboard-action-separator" />
+                                        <DashboardActionItem action="deactivate" onClick={() => { setOpenActionId(null); handleOpenDelete(item); }} />
+                                      </>
+                                    )}
+                                    {!isItemActive && (
+                                      <>
+                                        <div className="ils-dashboard-action-separator" />
+                                        <DashboardActionItem action="activate" disabled={submitting} onClick={() => { setOpenActionId(null); handleDirectActivate(item); }} />
+                                      </>
+                                    )}
+                                  </DashboardActionMenu>
+                                </>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
 
       </DashboardTableSurface>
 

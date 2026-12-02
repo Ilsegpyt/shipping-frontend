@@ -3,7 +3,6 @@ import { TableSkeletonRows } from "../../../components/common/TableSkeleton";
 import { DashboardPage, DashboardPageHeader, DashboardButton, DashboardSearchField, DashboardTableSurface } from "../../../components/dashboard/DashboardUI";
 import "../../../components/dashboard/dashboard-ui.css";
 import "../../../components/dashboard/management-recruitment.css";
-import "../../../components/dashboard/management-heading.css";
 import { useEffect, useMemo, useState } from 'react';
 import {
     Search,
@@ -345,17 +344,14 @@ export default function RecruitmentRequests() {
                 {/* Toolbar */}
                 <div className="flex flex-col gap-3 border-b border-brand-border p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="ils-dashboard-toolbar-search">
-                        <Search className="ils-recruitment-search-icon" />
-
-                        <input
-                            type="text"
+                        <DashboardSearchField
                             value={search}
                             onChange={(event) => {
                                 setSearch(event.target.value);
                                 setPage(1);
                             }}
-                            placeholder="Search by applicant name, email, phone, department, or CV..." title="Search by applicant name, email, phone, department, or CV"
-                            className="ils-recruitment-search-input"
+                            placeholder="Search by applicant name, email, phone, department, or CV..."
+                            title="Search by applicant name, email, phone, department, or CV"
                         />
                     </div>
 

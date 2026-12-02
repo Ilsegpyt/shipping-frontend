@@ -133,17 +133,11 @@
     text-transform: uppercase; letter-spacing: .055em; white-space: nowrap;
 }
 .ils-dashboard-table-surface tbody tr { border-color: var(--color-border); }
-.ils-dashboard-table-surface tbody tr:nth-child(odd) { background: var(--color-surface); }
-.ils-dashboard-table-surface tbody tr:nth-child(even) { background: var(--color-surface-tint); }
-.ils-dashboard-table-surface tbody tr:hover { background: var(--color-surface-blue); }
 .ils-dashboard-status {
     display: inline-flex; align-items: center; gap: .35rem;
     border: 1px solid transparent; padding: .3rem .6rem;
     font-size: .72rem; font-weight: 650; line-height: 1.2;
 }
-.ils-dashboard-status--positive { background: var(--color-success-soft); border-color: transparent; color: var(--color-success); }
-.ils-dashboard-status--negative { background: var(--color-danger-soft); border-color: transparent; color: var(--color-danger); }
-.ils-dashboard-status--neutral { background: var(--color-surface-tint); border-color: var(--color-border); color: var(--color-text-muted); }
 
 .ils-dashboard-page .ils-dashboard-dialog {
     border: 1px solid var(--db-border); box-shadow: 0 24px 70px color-mix(in srgb, var(--color-primary) 18%, transparent);
@@ -180,37 +174,75 @@
 .ils-dashboard-action-item--neutral:hover { background: var(--color-surface-tint); }
 .ils-dashboard-action-item--success { color: var(--color-success); }
 .ils-dashboard-action-item--success:hover { background: var(--color-success-soft); }
-.ils-dashboard-action-item--danger { color: var(--color-danger); }
-.ils-dashboard-action-item--danger:hover { background: var(--color-danger-soft); }
+.ils-dashboard-action-item--danger {
+    color: var(--color-danger);
+    border: 1px solid transparent;
+    background: transparent;
+}
+
+.ils-dashboard-action-item--danger:hover {
+    border-color: transparent;
+    background: var(--color-danger-soft);
+}
 .ils-dashboard-action-item:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
 
-/* Shared zebra tables: only brand tokens from src/index.css. */
+/* Shared zebra tables */
 .ils-dashboard-table-surface tbody tr:nth-child(odd) {
-    background-color: var(--color-surface) !important;
+    background: var(--color-surface) !important;
 }
+
 .ils-dashboard-table-surface tbody tr:nth-child(even) {
-    background-color: var(--color-surface-tint) !important;
+    background: var(--color-surface-tint) !important;
 }
+
 .ils-dashboard-table-surface tbody tr:hover {
-    background-color: var(--color-surface-blue) !important;
+    background: var(--color-surface-blue) !important;
 }
+
 .ils-dashboard-table-surface tbody tr.ils-dashboard-row-selected {
     box-shadow: inset 3px 0 var(--color-accent);
 }
+
 .ils-dashboard-table-surface tbody tr.ils-dashboard-row-selected:not(:hover) {
     background-color: var(--color-surface-blue) !important;
 }
 
-/* Destructive action: light red surface and outline, sharp corners. */
-/* Destructive actions stay neutral at rest, with a soft-red hover only. */
-.ils-dashboard-action-item--danger {
-  border: 1px solid transparent;
-  background: transparent;
+/* Shared management heading */
+.ils-management-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
 }
-.ils-dashboard-action-item--danger:hover {
-  border-color: transparent;
-  background: var(--color-danger-soft);
+
+.ils-management-heading-icon {
+    flex: 0 0 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--color-primary);
+    color: var(--color-surface);
+    font-size: 14px;
+    font-weight: 700;
+    border-radius: 0;
 }
+
+.ils-management-heading-copy {
+    min-width: 0;
+}
+
+@media (max-width: 480px) {
+    .ils-management-heading {
+        align-items: flex-start;
+    }
+
+    .ils-management-heading-icon {
+        flex-basis: 36px;
+        height: 36px;
+    }
+}
+
 
 /* Management heading: override legacy DashboardPageHeader styling only when
    the reusable ManagementHeaderTitle is present. Do not affect Operations. */
@@ -219,7 +251,7 @@
   padding: 0;
   align-items: center;
 }
-.ils-dashboard-header .ils-management-heading-copy h1 {
+.ils-management-heading-copy h1 {
   margin: 0;
   font-size: 20px;
   font-weight: 600;
@@ -227,18 +259,48 @@
   letter-spacing: -0.015em;
   color: var(--color-primary);
 }
-.ils-dashboard-header .ils-management-heading-copy p {
+.ils-management-heading-copy p {
   margin: 2px 0 0;
   font-size: 14px;
   line-height: 1.5;
   color: var(--color-brand-muted);
 }
 
-/* Unified management status: icon + label, square corners, semantic tokens. */
-.ils-dashboard-status { border-radius: 0 !important; gap: .4rem; }
-.ils-dashboard-status svg { flex: 0 0 auto; }
-.ils-dashboard-status--positive { background: var(--color-success-soft); color: var(--color-success); border-color: transparent; }
-.ils-dashboard-status--negative { background: var(--color-danger-soft); color: var(--color-danger); border-color: transparent; }
+/* Shared status badges */
+
+.ils-dashboard-status {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    border: 1px solid transparent;
+    border-radius: 0 !important;
+    padding: .3rem .6rem;
+    font-size: .72rem;
+    font-weight: 650;
+    line-height: 1.2;
+}
+
+.ils-dashboard-status svg {
+    flex: 0 0 auto;
+}
+
+.ils-dashboard-status--positive {
+    background: var(--color-success-soft);
+    color: var(--color-success);
+    border-color: transparent;
+}
+
+.ils-dashboard-status--negative {
+    background: var(--color-danger-soft);
+    color: var(--color-danger);
+    border-color: transparent;
+}
+
+.ils-dashboard-status--neutral {
+    background: var(--color-surface-tint);
+    border-color: var(--color-border);
+    color: var(--color-text-muted);
+}
 
 /* Reusable sharp-corner management modal surfaces. */
 .ils-dashboard-modal-overlay {

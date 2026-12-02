@@ -5,8 +5,6 @@
 .ils-ops-tabs button:hover { background: var(--color-surface-blue); }
 .ils-ops-tabs button[class*="border-brand-primary"] { border-color: var(--color-accent); color: var(--color-primary); background: var(--color-surface-blue); }
 .ils-ops-toolbar { border-color: var(--ops-border); background: var(--color-surface); }
-.ils-ops-toolbar input { border-color: var(--ops-border); background: var(--color-surface-tint); color: var(--color-text); }
-.ils-ops-toolbar input:focus { border-color: var(--color-accent); box-shadow: 0 0 0 2px var(--color-surface-blue); }
 .ils-ops-toolbar button { border-radius: 0; }
 .ils-ops-toolbar button[class*="bg-brand-surface"] { color: var(--color-primary); }
 .ils-ops-table-wrapper { min-width: 0; overflow: hidden; }

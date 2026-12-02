@@ -1,5 +1,4 @@
 import ManagementHeaderTitle from "./ManagementHeaderTitle";
-import "./management-heading.css";
 /**
  * Presentation-only building blocks for dashboard screens.
  * These components own no API calls, permissions, filtering, or form state.
