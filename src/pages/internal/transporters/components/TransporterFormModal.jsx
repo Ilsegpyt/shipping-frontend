@@ -1,14 +1,27 @@
+
 import { useState } from 'react';
+import ApiFieldError from '../../../../components/common/ApiFieldError';
+
+import {
+    extractApiErrorMessage,
+    extractApiFieldErrors,
+} from '../../../../utils/errorUtils';
+
+import { DashboardButton } from '../../../../components/dashboard/DashboardUI';
 
 import ModalShell from './ModalShell';
 import transportersService from '../../../../services/transportersService';
-import { extractApiErrorMessage } from '../../../../utils/errorUtils';
 
-const inputClass =
-    'w-full rounded-md border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-200';
-const labelClass = 'mb-1.5 block text-xs font-medium text-slate-600';
+const inputClass = 'ils-dashboard-field';
 
-export default function TransporterFormModal({ transporter, onClose, onSaved }) {
+const labelClass =
+    'mb-1.5 block text-sm font-medium text-brand-text';
+
+export default function TransporterFormModal({
+    transporter,
+    onClose,
+    onSaved,
+}) {
     const isEdit = Boolean(transporter);
 
     const [form, setForm] = useState({
@@ -18,18 +31,32 @@ export default function TransporterFormModal({ transporter, onClose, onSaved }) 
         email: transporter?.email ?? '',
         isActive: transporter?.isActive ?? true,
     });
+
     const [saving, setSaving] = useState(false);
+    const [fieldErrors, setFieldErrors] = useState({});
     const [error, setError] = useState('');
 
     const handleChange = (event) => {
         const { name, value, type, checked } = event.target;
-        setForm((prev) => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
+
+        setForm((prev) => ({
+            ...prev,
+            [name]: type === 'checkbox' ? checked : value,
+        }));
+
+        setFieldErrors(current => {
+            const next = { ...current };
+            delete next[name.toLowerCase()];
+            return next;
+        });
     };
 
     const handleSubmit = async (event) => {
         event.preventDefault();
-        setSaving(true);
+
         setError('');
+        setFieldErrors({});
+        setSaving(true);
 
         const payload = {
             name: form.name.trim(),
@@ -40,16 +67,20 @@ export default function TransporterFormModal({ transporter, onClose, onSaved }) 
 
         try {
             if (isEdit) {
-                await transportersService.update(transporter.id, {
-                    ...payload,
-                    isActive: form.isActive,
-                });
+                await transportersService.update(
+                    transporter.id,
+                    {
+                        ...payload,
+                        isActive: form.isActive,
+                    }
+                );
             } else {
                 await transportersService.create(payload);
             }
 
             onSaved();
         } catch (err) {
+            setFieldErrors(extractApiFieldErrors(err));
             setError(extractApiErrorMessage(err));
         } finally {
             setSaving(false);
@@ -58,93 +89,165 @@ export default function TransporterFormModal({ transporter, onClose, onSaved }) 
 
     return (
         <ModalShell
-            title={isEdit ? 'Edit Transporter' : 'Add Transporter'}
-            subtitle={isEdit ? 'Update transporter information.' : 'Add a new transporter.'}
+            title={
+                isEdit
+                    ? 'Edit Transporter'
+                    : 'Add Transporter'
+            }
+            subtitle={
+                isEdit
+                    ? 'Update transporter information.'
+                    : 'Add a new transporter.'
+            }
             onClose={onClose}
         >
-            <form onSubmit={handleSubmit}>
-                <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
+            <form onSubmit={handleSubmit} noValidate>
+                <div className="grid grid-cols-1 gap-5 px-6 py-5 md:grid-cols-2">
                     <div className="md:col-span-2">
-                        <label className={labelClass}>Name</label>
+                        <label
+                            htmlFor="transporter-name"
+                            className={labelClass}
+                        >
+                            Name
+                        </label>
+
                         <input
+                            id="transporter-name"
                             name="name"
                             value={form.name}
                             onChange={handleChange}
+                            aria-invalid={Boolean(fieldErrors.name?.length)}
                             required
-                            maxLength={200}
                             className={inputClass}
+                        />
+
+                        <ApiFieldError
+                            errors={fieldErrors}
+                            field="name"
                         />
                     </div>
 
                     <div>
-                        <label className={labelClass}>Contact Person</label>
+                        <label
+                            htmlFor="transporter-contact-person"
+                            className={labelClass}
+                        >
+                            Contact Person
+                        </label>
+
                         <input
+                            id="transporter-contact-person"
                             name="contactPerson"
                             value={form.contactPerson}
                             onChange={handleChange}
-                            maxLength={200}
+                            aria-invalid={Boolean(fieldErrors.contactperson?.length)}
                             className={inputClass}
+                        />
+
+                        <ApiFieldError
+                            errors={fieldErrors}
+                            field="contactPerson"
                         />
                     </div>
 
                     <div>
-                        <label className={labelClass}>Phone</label>
+                        <label
+                            htmlFor="transporter-phone"
+                            className={labelClass}
+                        >
+                            Phone
+                        </label>
+
                         <input
+                            id="transporter-phone"
                             name="phone"
                             value={form.phone}
                             onChange={handleChange}
-                            maxLength={30}
+                            aria-invalid={Boolean(fieldErrors.phone?.length)}
+
                             className={inputClass}
+                        />
+
+                        <ApiFieldError
+                            errors={fieldErrors}
+                            field="phone"
                         />
                     </div>
 
                     <div className="md:col-span-2">
-                        <label className={labelClass}>Email</label>
+                        <label
+                            htmlFor="transporter-email"
+                            className={labelClass}
+                        >
+                            Email
+                        </label>
+
                         <input
+                            id="transporter-email"
                             name="email"
                             type="email"
                             value={form.email}
                             onChange={handleChange}
-                            maxLength={200}
+                            aria-invalid={Boolean(fieldErrors.email?.length)}
                             className={inputClass}
+                        />
+
+                        <ApiFieldError
+                            errors={fieldErrors}
+                            field="email"
                         />
                     </div>
 
                     {isEdit && (
-                        <label className="flex items-center gap-2 text-sm text-slate-700 md:col-span-2">
-                            <input
-                                name="isActive"
-                                type="checkbox"
-                                checked={form.isActive}
-                                onChange={handleChange}
-                                className="h-4 w-4 rounded border-slate-300"
+                        <div className="md:col-span-2">
+                            <label className="flex cursor-pointer items-center gap-3 text-sm font-medium text-brand-text">
+                                <input
+                                    name="isActive"
+                                    type="checkbox"
+                                    checked={form.isActive}
+                                    onChange={handleChange}
+                                    aria-invalid={Boolean(fieldErrors.isactive?.length)}
+                                    className="ils-dashboard-checkbox h-4 w-4 border-brand-border"
+                                />
+
+                                Active
+                            </label>
+
+                            <ApiFieldError
+                                errors={fieldErrors}
+                                field="isActive"
                             />
-                            Active
-                        </label>
+                        </div>
                     )}
 
                     {error && (
-                        <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 md:col-span-2">
+                        <div
+                            role="alert"
+                            className="border border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger md:col-span-2"
+                        >
                             {error}
                         </div>
                     )}
                 </div>
 
-                <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-4">
-                    <button
-                        type="button"
+                <div className="ils-dashboard-modal-footer">
+                    <DashboardButton
                         onClick={onClose}
-                        className="rounded-md border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
                     >
                         Cancel
-                    </button>
-                    <button
+                    </DashboardButton>
+
+                    <DashboardButton
+                        variant="primary"
                         type="submit"
                         disabled={saving}
-                        className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
                     >
-                        {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Add Transporter'}
-                    </button>
+                        {saving
+                            ? 'Saving...'
+                            : isEdit
+                                ? 'Save Changes'
+                                : 'Add Transporter'}
+                    </DashboardButton>
                 </div>
             </form>
         </ModalShell>

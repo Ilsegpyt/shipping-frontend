@@ -1,20 +1,41 @@
+
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AlertTriangle, Anchor, ArrowLeft, CheckCircle2, Pencil, Plus } from 'lucide-react';
+
+import {
+    AlertTriangle,
+    Anchor,
+    ArrowLeft,
+    CheckCircle2,
+    Pencil,
+    Plus,
+    Clock,
+    AlertCircle,
+} from 'lucide-react';
+
+import {
+    DashboardPage,
+    DashboardButton,
+    DashboardTableSurface,
+    DashboardStatusBadge,
+} from '../../../components/dashboard/DashboardUI';
 
 import { useAuth } from '../../../auth/AuthContext';
 import { getCustomers } from '../../../services/customersService';
+
 import transportersService, {
     TRANSPORTER_PERMISSIONS,
     formatDate,
     formatEgp,
     hasPermission,
 } from '../../../services/transportersService';
+
 import { extractApiErrorMessage } from '../../../utils/errorUtils';
+
 import ClientExceptionFormModal from './components/ClientExceptionFormModal';
 import ModalShell from './components/ModalShell';
 import PortCoverageFormModal from './components/PortCoverageFormModal';
-import { PortStatusBadge } from './components/PortStatusBadge';
+
 import { buildRateMatrix } from './components/rateMatrix';
 
 const CUSTOMERS_PAGE_SIZE = 100;
@@ -24,7 +45,11 @@ const loadAllCustomers = async () => {
     const all = [];
 
     for (let page = 1; page <= CUSTOMERS_MAX_PAGES; page++) {
-        const result = await getCustomers(page, CUSTOMERS_PAGE_SIZE);
+        const result = await getCustomers(
+            page,
+            CUSTOMERS_PAGE_SIZE
+        );
+
         all.push(...(result.items ?? []));
 
         if (page >= (result.totalPages ?? 1)) break;
@@ -37,45 +62,79 @@ const getExceptionStatus = (ex, now) => {
     if (!ex.isActive) return 'Inactive';
     if (new Date(ex.validToUtc) < now) return 'Expired';
     if (new Date(ex.validFromUtc) > now) return 'Upcoming';
+
     return 'Active';
 };
 
 const EXCEPTION_STATUS_STYLES = {
-    Active: 'bg-emerald-50 text-emerald-700',
-    Upcoming: 'bg-sky-50 text-sky-700',
+    Active: 'positive',
+    Upcoming: 'neutral',
+    Expired: 'negative',
+    Inactive: 'negative',
 };
 
 function Condition({ label, value }) {
     return (
-        <div>
-            <div className="text-[11px] uppercase tracking-wide text-slate-400">{label}</div>
-            <div className="mt-0.5 text-sm font-medium text-slate-800">{value}</div>
+        <div className="min-w-0">
+            <div className="text-xs font-semibold uppercase tracking-wide text-brand-muted">
+                {label}
+            </div>
+
+            <div className="mt-1 break-words text-sm font-medium text-brand-text">
+                {value}
+            </div>
         </div>
     );
 }
 
 const thClass =
-    'px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500';
+    'whitespace-nowrap px-6 py-3 text-xs font-semibold uppercase tracking-wider text-brand-muted';
 
 export default function PortDetails() {
     const { id, portCoverageId } = useParams();
     const { user } = useAuth();
 
-    const canEdit = hasPermission(user, TRANSPORTER_PERMISSIONS.edit);
-    const canApprove = hasPermission(user, TRANSPORTER_PERMISSIONS.approveRates);
-    const canViewCustomers = hasPermission(user, 'customers.view');
+    const canEdit = hasPermission(
+        user,
+        TRANSPORTER_PERMISSIONS.edit
+    );
+
+    const canApprove = hasPermission(
+        user,
+        TRANSPORTER_PERMISSIONS.approveRates
+    );
+
+    const canViewCustomers = hasPermission(
+        user,
+        'customers.view'
+    );
 
     const [reloadToken, setReloadToken] = useState(0);
-    const requestKey = `${id}|${portCoverageId}|${reloadToken}`;
-    const [loaded, setLoaded] = useState({ key: null, port: null, transporterName: '', error: '' });
+
+    const requestKey =
+        `${id}|${portCoverageId}|${reloadToken}`;
+
+    const [loaded, setLoaded] = useState({
+        key: null,
+        port: null,
+        transporterName: '',
+        error: '',
+    });
+
     const loading = loaded.key !== requestKey;
     const port = loaded.port;
 
-    const [customers, setCustomers] = useState({ items: [], error: '' });
+    const [customers, setCustomers] = useState({
+        items: [],
+        error: '',
+    });
 
     const [activeTab, setActiveTab] = useState('rates');
     const [editingPort, setEditingPort] = useState(false);
-    const [exceptionModalOpen, setExceptionModalOpen] = useState(false);
+
+    const [exceptionModalOpen, setExceptionModalOpen] =
+        useState(false);
+
     const [approveOpen, setApproveOpen] = useState(false);
     const [approving, setApproving] = useState(false);
     const [approveError, setApproveError] = useState('');
@@ -84,7 +143,10 @@ export default function PortDetails() {
         let cancelled = false;
 
         Promise.all([
-            transportersService.getPortById(id, portCoverageId),
+            transportersService.getPortById(
+                id,
+                portCoverageId
+            ),
             transportersService.getById(id),
         ])
             .then(([portData, transporter]) => {
@@ -92,7 +154,8 @@ export default function PortDetails() {
                     setLoaded({
                         key: requestKey,
                         port: portData,
-                        transporterName: transporter?.name ?? '',
+                        transporterName:
+                            transporter?.name ?? '',
                         error: '',
                     });
                 }
@@ -120,7 +183,12 @@ export default function PortDetails() {
 
         loadAllCustomers()
             .then((items) => {
-                if (!cancelled) setCustomers({ items, error: '' });
+                if (!cancelled) {
+                    setCustomers({
+                        items,
+                        error: '',
+                    });
+                }
             })
             .catch((err) => {
                 if (!cancelled) {
@@ -136,39 +204,60 @@ export default function PortDetails() {
         };
     }, [canViewCustomers]);
 
-    const reload = () => setReloadToken((t) => t + 1);
+    const reload = () =>
+        setReloadToken((t) => t + 1);
 
     const customerNames = useMemo(() => {
         const map = new Map();
-        customers.items.forEach((c) => map.set(String(c.id).toLowerCase(), c.companyName));
+
+        customers.items.forEach((c) =>
+            map.set(
+                String(c.id).toLowerCase(),
+                c.companyName
+            )
+        );
+
         return map;
     }, [customers.items]);
 
     const customerOptions = useMemo(
-        () => customers.items.map((c) => ({ value: c.id, label: c.companyName || c.id })),
+        () =>
+            customers.items.map((c) => ({
+                value: c.id,
+                label: c.companyName || c.id,
+            })),
         [customers.items]
     );
 
-    const matrix = useMemo(() => buildRateMatrix(port?.laneRates ?? []), [port]);
+    const matrix = useMemo(
+        () => buildRateMatrix(port?.laneRates ?? []),
+        [port]
+    );
 
     const customersError = canViewCustomers
         ? customers.error
         : 'You do not have permission to view customers, so the customer list is unavailable.';
 
     const getCustomerName = (customerId) =>
-        customerNames.get(String(customerId).toLowerCase()) ??
-        `${String(customerId).slice(0, 8)}…`;
+        customerNames.get(
+            String(customerId).toLowerCase()
+        ) ?? `${String(customerId).slice(0, 8)}…`;
 
     const confirmApprove = async () => {
         setApproving(true);
         setApproveError('');
 
         try {
-            await transportersService.approvePortRates(port.id);
+            await transportersService.approvePortRates(
+                port.id
+            );
+
             setApproveOpen(false);
             reload();
         } catch (err) {
-            setApproveError(extractApiErrorMessage(err));
+            setApproveError(
+                extractApiErrorMessage(err)
+            );
         } finally {
             setApproving(false);
         }
@@ -177,25 +266,46 @@ export default function PortDetails() {
     const backLink = (
         <Link
             to={`/transporters/${id}`}
-            className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800"
+            className="ils-dashboard-button ils-dashboard-button--secondary"
         >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back to {loaded.transporterName || 'transporter'}
+            <ArrowLeft className="h-4 w-4" />
+
+            Back to{' '}
+            {loaded.transporterName || 'transporter'}
         </Link>
     );
 
     if (loading && !port) {
-        return <div className="py-16 text-center text-sm text-slate-400">Loading...</div>;
+        return (
+            <DashboardPage>
+                <div
+                    role="status"
+                    className="flex items-center justify-center gap-3 py-16 text-sm text-brand-muted"
+                >
+                    <span
+                        aria-hidden="true"
+                        className="h-6 w-6 animate-spin border-2 border-brand-border border-t-brand-primary"
+                    />
+
+                    Loading port details...
+                </div>
+            </DashboardPage>
+        );
     }
 
     if (!port) {
         return (
-            <div className="space-y-4">
-                {backLink}
-                <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                    {loaded.error || 'Port was not found.'}
+            <DashboardPage>
+                <div>{backLink}</div>
+
+                <div
+                    role="alert"
+                    className="border border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger"
+                >
+                    {loaded.error ||
+                        'Port was not found.'}
                 </div>
-            </div>
+            </DashboardPage>
         );
     }
 
@@ -203,239 +313,396 @@ export default function PortDetails() {
     const now = new Date();
 
     return (
-        <div className="space-y-5">
-            {/* Header + conditions */}
-            <div className="rounded-lg border border-slate-200 bg-white p-5">
-                <div className="mb-3">{backLink}</div>
+        <DashboardPage>
+            {/* Back Navigation */}
+            <div>{backLink}</div>
 
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                        <div className="rounded-md bg-slate-100 p-2 text-slate-500">
-                            <Anchor className="h-5 w-5" />
-                        </div>
-                        <div>
-                            <div className="flex items-center gap-3">
-                                <h1 className="text-lg font-semibold text-slate-900">{port.portName}</h1>
-                                <PortStatusBadge status={port.status} />
-                            </div>
-                            <div className="mt-0.5 text-xs text-slate-400">
-                                {loaded.transporterName} · Updated {formatDate(port.updatedAtUtc)}
-                            </div>
-                        </div>
+            {/* Port Header */}
+            <header className="ils-dashboard-header">
+                <div className="flex min-w-0 items-start gap-3">
+                    <div
+                        className="ils-management-heading-icon shrink-0"
+                        aria-hidden="true"
+                    >
+                        <Anchor
+                            size={21}
+                            strokeWidth={2}
+                        />
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        {canEdit && (
-                            <button
-                                type="button"
-                                onClick={() => setEditingPort(true)}
-                                className="inline-flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+                    <div className="ils-management-heading-copy min-w-0">
+                        <div className="flex flex-wrap items-center gap-3">
+                            <h1 className="break-words">
+                                {port.portName}
+                            </h1>
+
+                            <DashboardStatusBadge
+                                tone={
+                                    port.status === 'Approved'
+                                        ? 'positive'
+                                        : port.status === 'Rejected'
+                                            ? 'negative'
+                                            : 'neutral'
+                                }
                             >
-                                <Pencil className="h-4 w-4" />
-                                Edit Port
-                            </button>
-                        )}
-                        {canApprove && port.status !== 'Approved' && (
-                            <button
-                                type="button"
+                                {port.status}
+                            </DashboardStatusBadge>
+                        </div>
+
+                        <p>
+                            {loaded.transporterName}
+                            {' · Updated '}
+                            {formatDate(port.updatedAtUtc)}
+                        </p>
+                    </div>
+                </div>
+
+                <div className="ils-dashboard-header-actions">
+                    {canEdit && (
+                        <DashboardButton
+                            icon={Pencil}
+                            onClick={() =>
+                                setEditingPort(true)
+                            }
+                        >
+                            Edit Port
+                        </DashboardButton>
+                    )}
+
+                    {canApprove &&
+                        port.status !== 'Approved' && (
+                            <DashboardButton
+                                variant="success"
+                                icon={CheckCircle2}
                                 onClick={() => {
                                     setApproveError('');
                                     setApproveOpen(true);
                                 }}
-                                className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700"
                             >
-                                <CheckCircle2 className="h-4 w-4" />
                                 Approve Rates
-                            </button>
+                            </DashboardButton>
                         )}
-                    </div>
+                </div>
+            </header>
+
+            {/* Port Information */}
+            <section className="border border-brand-border bg-brand-surface">
+                <div className="border-b border-brand-border px-5 py-4">
+                    <h2 className="text-base font-semibold text-brand-primary">
+                        Port Information
+                    </h2>
                 </div>
 
-                <div className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 md:grid-cols-3">
-                    <Condition label="Free Hours" value={port.freeHours} />
-                    <Condition label="Delay / Hour" value={formatEgp(port.delayRatePerHour)} />
+                <div className="grid grid-cols-1 gap-5 p-5 sm:grid-cols-2 xl:grid-cols-3">
+                    <Condition
+                        label="Free Hours"
+                        value={port.freeHours}
+                    />
+
+                    <Condition
+                        label="Delay / Hour"
+                        value={formatEgp(
+                            port.delayRatePerHour
+                        )}
+                    />
+
                     <Condition
                         label="Official Receipt"
                         value={
                             port.officialReceiptNotes ? (
-                                <span className="inline-flex items-center rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
+                                <span className="ils-dashboard-status border-brand-warning-border bg-brand-warning-soft text-brand-warning">
+                                    <AlertCircle size={14} aria-hidden="true" />
                                     لا تشمل إيصال رسمي (Excluded)
                                 </span>
                             ) : (
-                                <span className="text-xs text-slate-600">شاملة (Included)</span>
+                                <DashboardStatusBadge tone="positive">
+                                    شاملة (Included)
+                                </DashboardStatusBadge>
                             )
                         }
                     />
-                    {port.generalNotes && (
-                        <div className="col-span-2 md:col-span-3">
-                            <div className="text-[11px] uppercase tracking-wide text-slate-400">Notes</div>
-                            <p className="mt-0.5 whitespace-pre-line text-sm text-slate-700">
-                                {port.generalNotes}
-                            </p>
-                        </div>
-                    )}
                 </div>
-            </div>
+
+                {port.generalNotes && (
+                    <div className="border-t border-brand-border px-5 py-4">
+                        <div className="text-xs font-semibold uppercase tracking-wide text-brand-muted">
+                            Notes
+                        </div>
+
+                        <p className="mt-2 whitespace-pre-line break-words text-sm text-brand-text">
+                            {port.generalNotes}
+                        </p>
+                    </div>
+                )}
+            </section>
 
             {/* Tabs */}
-            <div className="flex gap-1 border-b border-slate-200">
+            <div
+                role="group"
+                aria-label="Port details sections"
+                className="ils-dashboard-tabs flex gap-1 overflow-x-auto"
+            >
                 {[
-                    { key: 'rates', label: `Rate Matrix (${matrix.rows.length})` },
-                    { key: 'exceptions', label: `Client Exceptions (${exceptions.length})` },
+                    {
+                        key: 'rates',
+                        label: `Rate Matrix (${matrix.rows.length})`,
+                    },
+                    {
+                        key: 'exceptions',
+                        label: `Client Exceptions (${exceptions.length})`,
+                    },
                 ].map((tab) => (
                     <button
                         key={tab.key}
                         type="button"
-                        onClick={() => setActiveTab(tab.key)}
-                        className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium ${
+                        aria-pressed={
                             activeTab === tab.key
-                                ? 'border-slate-900 text-slate-900'
-                                : 'border-transparent text-slate-500 hover:text-slate-700'
-                        }`}
+                        }
+                        onClick={() =>
+                            setActiveTab(tab.key)
+                        }
+                        className={`ils-dashboard-tab shrink-0 whitespace-nowrap ${activeTab === tab.key
+                            ? 'ils-dashboard-tab--active border-b-2 border-brand-primary font-semibold text-brand-primary'
+                            : 'border-b-2 border-transparent text-brand-muted hover:text-brand-primary'
+                            } px-5 py-3 text-sm transition`}
                     >
                         {tab.label}
                     </button>
                 ))}
             </div>
 
-            {/* Rate matrix */}
+            {/* Rate Matrix */}
             {activeTab === 'rates' && (
-                <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                <DashboardTableSurface>
                     <div className="overflow-x-auto">
-                        <table className="min-w-full">
-                            <thead className="bg-slate-50">
+                        <table className="min-w-full divide-y divide-brand-border">
+                            <thead className="bg-brand-surface-tint">
                                 <tr>
-                                    <th className={thClass}>Destination</th>
+                                    <th
+                                        scope="col"
+                                        className={`${thClass} text-left`}
+                                    >
+                                        Destination
+                                    </th>
+
                                     {matrix.columns.map((c) => (
-                                        <th key={c} className={`${thClass} text-right`}>
+                                        <th
+                                            key={c}
+                                            scope="col"
+                                            className={`${thClass} text-right`}
+                                        >
                                             {c}
                                         </th>
                                     ))}
-                                    <th className={thClass}>Notes</th>
+
+                                    <th
+                                        scope="col"
+                                        className={`${thClass} text-left`}
+                                    >
+                                        Notes
+                                    </th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+
+                            <tbody className="divide-y divide-brand-surface-muted">
                                 {matrix.rows.length === 0 && (
                                     <tr>
                                         <td
-                                            colSpan={matrix.columns.length + 2}
-                                            className="px-4 py-10 text-center text-sm text-slate-400"
+                                            colSpan={
+                                                matrix.columns.length + 2
+                                            }
+                                            className="px-6 py-10 text-center text-sm text-brand-muted"
                                         >
                                             No rates yet.
                                         </td>
                                     </tr>
                                 )}
+
                                 {matrix.rows.map((row) => (
-                                    <tr key={row.destination} className="hover:bg-slate-50">
-                                        <td className="px-4 py-3 text-sm font-medium text-slate-900">
+                                    <tr
+                                        key={row.destination}
+                                        className="transition hover:bg-brand-surface-tint"
+                                    >
+                                        <td className="whitespace-nowrap px-6 py-4 text-sm font-medium text-brand-text">
                                             {row.destination}
                                         </td>
+
                                         {matrix.columns.map((c) => (
                                             <td
                                                 key={c}
-                                                className="whitespace-nowrap px-4 py-3 text-right text-sm text-slate-800"
+                                                className="whitespace-nowrap px-6 py-4 text-right text-sm font-medium text-brand-text"
                                             >
                                                 {row.prices[c] !== undefined ? (
-                                                    formatEgp(row.prices[c])
+                                                    formatEgp(
+                                                        row.prices[c]
+                                                    )
                                                 ) : (
-                                                    <span className="text-slate-300">—</span>
+                                                    <span className="text-brand-muted">
+                                                        —
+                                                    </span>
                                                 )}
                                             </td>
                                         ))}
-                                        <td className="px-4 py-3 text-sm text-slate-500">{row.notes || '—'}</td>
+
+                                        <td className="px-6 py-4 text-sm text-brand-muted">
+                                            {row.notes || '—'}
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
                     </div>
-                </div>
+                </DashboardTableSurface>
             )}
 
-            {/* Client exceptions */}
+            {/* Client Exceptions */}
             {activeTab === 'exceptions' && (
                 <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                        <p className="text-xs text-slate-500">
-                            Customer-specific agreed prices from {port.portName} that override the matrix.
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                        <p className="text-sm text-brand-muted">
+                            Customer-specific agreed prices
+                            from {port.portName} that
+                            override the matrix.
                         </p>
+
                         {canEdit && (
-                            <button
-                                type="button"
-                                onClick={() => setExceptionModalOpen(true)}
-                                className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+                            <DashboardButton
+                                variant="primary"
+                                icon={Plus}
+                                onClick={() =>
+                                    setExceptionModalOpen(true)
+                                }
                             >
-                                <Plus className="h-4 w-4" />
                                 Add Exception
-                            </button>
+                            </DashboardButton>
                         )}
                     </div>
 
-                    <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                    <DashboardTableSurface>
                         <div className="overflow-x-auto">
-                            <table className="min-w-full">
-                                <thead className="bg-slate-50">
+                            <table className="min-w-full divide-y divide-brand-border">
+                                <thead className="bg-brand-surface-tint">
                                     <tr>
-                                        {['Customer', 'Destination', 'Equipment', 'Price', 'Validity', 'Status', 'Reason'].map(
-                                            (h) => (
-                                                <th key={h} className={thClass}>
-                                                    {h}
-                                                </th>
-                                            )
-                                        )}
+                                        {[
+                                            'Customer',
+                                            'Destination',
+                                            'Equipment',
+                                            'Price',
+                                            'Validity',
+                                            'Status',
+                                            'Reason',
+                                        ].map((h) => (
+                                            <th
+                                                key={h}
+                                                scope="col"
+                                                className={`${thClass} text-left`}
+                                            >
+                                                {h}
+                                            </th>
+                                        ))}
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+
+                                <tbody className="divide-y divide-brand-surface-muted">
                                     {exceptions.length === 0 && (
                                         <tr>
-                                            <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-400">
+                                            <td
+                                                colSpan={7}
+                                                className="px-6 py-10 text-center text-sm text-brand-muted"
+                                            >
                                                 No client exceptions for this port.
                                             </td>
                                         </tr>
                                     )}
 
                                     {exceptions.map((ex) => {
-                                        const status = getExceptionStatus(ex, now);
-                                        const dimmed = status === 'Expired' || status === 'Inactive';
+                                        const status =
+                                            getExceptionStatus(
+                                                ex,
+                                                now
+                                            );
+
+                                        const dimmed =
+                                            status === 'Expired' ||
+                                            status === 'Inactive';
 
                                         return (
-                                            <tr key={ex.id} className={dimmed ? 'text-slate-400 opacity-70' : ''}>
-                                                <td className="px-4 py-3 text-sm font-medium text-slate-900">
-                                                    {getCustomerName(ex.customerId)}
+                                            <tr
+                                                key={ex.id}
+                                                className={`transition hover:bg-brand-surface-tint ${dimmed
+                                                    ? 'opacity-70'
+                                                    : ''
+                                                    }`}
+                                            >
+                                                <td className="whitespace-nowrap px-6 py-4 text-sm font-medium text-brand-text">
+                                                    {getCustomerName(
+                                                        ex.customerId
+                                                    )}
                                                 </td>
-                                                <td className="px-4 py-3 text-sm text-slate-600">{ex.destination}</td>
-                                                <td className="px-4 py-3 text-sm text-slate-600">{ex.equipmentType}</td>
-                                                <td className="px-4 py-3 text-sm font-medium text-slate-900">
-                                                    {formatEgp(ex.agreedPrice)}
+
+                                                <td className="whitespace-nowrap px-6 py-4 text-sm text-brand-muted">
+                                                    {ex.destination}
                                                 </td>
-                                                <td className="whitespace-nowrap px-4 py-3 text-sm text-slate-600">
-                                                    {formatDate(ex.validFromUtc)} → {formatDate(ex.validToUtc)}
+
+                                                <td className="whitespace-nowrap px-6 py-4 text-sm text-brand-muted">
+                                                    {ex.equipmentType}
                                                 </td>
-                                                <td className="px-4 py-3 text-sm">
-                                                    <span
-                                                        className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                                                            EXCEPTION_STATUS_STYLES[status] ?? 'bg-slate-100 text-slate-500'
-                                                        }`}
-                                                    >
-                                                        {status}
-                                                    </span>
+
+                                                <td className="whitespace-nowrap px-6 py-4 text-sm font-medium text-brand-text">
+                                                    {formatEgp(
+                                                        ex.agreedPrice
+                                                    )}
                                                 </td>
-                                                <td className="px-4 py-3 text-sm text-slate-500">{ex.reason || '—'}</td>
+
+                                                <td className="whitespace-nowrap px-6 py-4 text-sm text-brand-muted">
+                                                    {formatDate(
+                                                        ex.validFromUtc
+                                                    )}
+                                                    {' → '}
+                                                    {formatDate(
+                                                        ex.validToUtc
+                                                    )}
+                                                </td>
+
+                                                <td className="whitespace-nowrap px-6 py-4">
+                                                    {status === 'Upcoming' ? (
+                                                        <span className="ils-dashboard-status bg-brand-surface-blue text-brand-accent-text">
+                                                            <Clock size={14} aria-hidden="true" />
+                                                            {status}
+                                                        </span>
+                                                    ) : (
+                                                        <DashboardStatusBadge
+                                                            tone={
+                                                                EXCEPTION_STATUS_STYLES[status] ??
+                                                                'neutral'
+                                                            }
+                                                        >
+                                                            {status}
+                                                        </DashboardStatusBadge>
+                                                    )}
+                                                </td>
+
+                                                <td className="px-6 py-4 text-sm text-brand-muted">
+                                                    {ex.reason || '—'}
+                                                </td>
                                             </tr>
                                         );
                                     })}
                                 </tbody>
                             </table>
                         </div>
-                    </div>
+                    </DashboardTableSurface>
                 </div>
             )}
 
-            {/* Modals */}
+            {/* Edit Port Modal */}
             {editingPort && (
                 <PortCoverageFormModal
                     transporterId={id}
                     portCoverage={port}
-                    onClose={() => setEditingPort(false)}
+                    onClose={() =>
+                        setEditingPort(false)
+                    }
                     onSaved={() => {
                         setEditingPort(false);
                         reload();
@@ -443,16 +710,21 @@ export default function PortDetails() {
                 />
             )}
 
+            {/* Client Exception Modal */}
             {exceptionModalOpen && (
                 <ClientExceptionFormModal
                     transporterId={id}
                     portCoverageId={port.id}
                     portName={port.portName}
-                    destinations={matrix.rows.map((r) => r.destination)}
+                    destinations={matrix.rows.map(
+                        (r) => r.destination
+                    )}
                     equipmentTypes={matrix.columns}
                     customerOptions={customerOptions}
                     customersError={customersError}
-                    onClose={() => setExceptionModalOpen(false)}
+                    onClose={() =>
+                        setExceptionModalOpen(false)
+                    }
                     onSaved={() => {
                         setExceptionModalOpen(false);
                         reload();
@@ -460,42 +732,62 @@ export default function PortDetails() {
                 />
             )}
 
+            {/* Approve Rates Modal */}
             {approveOpen && (
-                <ModalShell title="Approve Rates" onClose={() => setApproveOpen(false)} maxWidth="max-w-md">
+                <ModalShell
+                    title="Approve Rates"
+                    onClose={() =>
+                        setApproveOpen(false)
+                    }
+                    maxWidth="max-w-md"
+                >
                     <div className="space-y-3 p-5">
                         <div className="flex gap-3">
-                            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
-                            <p className="text-sm text-slate-700">
-                                Approve the conditions and {(port.laneRates ?? []).length} rate(s) for{' '}
-                                <span className="font-semibold">{port.portName}</span>? Editing the port later will
-                                set it back to Draft.
+                            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-brand-warning" />
+
+                            <p className="text-sm text-brand-text">
+                                Approve the conditions and{' '}
+                                {(port.laneRates ?? []).length}{' '}
+                                rate(s) for{' '}
+
+                                <span className="font-semibold">
+                                    {port.portName}
+                                </span>
+
+                                ? Editing the port later
+                                will set it back to Draft.
                             </p>
                         </div>
+
                         {approveError && (
-                            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                            <div
+                                role="alert"
+                                className="border border-brand-danger-border bg-brand-danger-soft px-3 py-2 text-sm text-brand-danger"
+                            >
                                 {approveError}
                             </div>
                         )}
                     </div>
-                    <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-4">
-                        <button
-                            type="button"
-                            onClick={() => setApproveOpen(false)}
-                            className="rounded-md border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+
+                    <div className="flex flex-wrap justify-end gap-2 border-t border-brand-border px-5 py-4">
+                        <DashboardButton
+                            onClick={() =>
+                                setApproveOpen(false)
+                            }
                         >
                             Cancel
-                        </button>
-                        <button
-                            type="button"
+                        </DashboardButton>
+
+                        <DashboardButton
+                            variant="success"
                             disabled={approving}
                             onClick={confirmApprove}
-                            className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
                         >
                             {approving ? 'Approving...' : 'Approve'}
-                        </button>
+                        </DashboardButton>
                     </div>
                 </ModalShell>
             )}
-        </div>
+        </DashboardPage>
     );
 }
