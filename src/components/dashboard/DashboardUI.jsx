@@ -35,11 +35,27 @@ export function DashboardButton({ children, variant = 'secondary', icon: Icon, c
     );
 }
 
-export function DashboardToolbar({ children, actions }) {
+export function DashboardToolbar({
+    children,
+    actions,
+    className = '',
+}) {
     return (
-        <section className="ils-dashboard-toolbar" aria-label="Table controls">
-            <div className="ils-dashboard-toolbar-search">{children}</div>
-            {actions && <div className="ils-dashboard-toolbar-actions">{actions}</div>}
+        <section
+            className={`ils-dashboard-toolbar ${className}`.trim()}
+            aria-label="Table controls"
+        >
+            {children != null && children !== false && (
+                <div className="ils-dashboard-toolbar-search">
+                    {children}
+                </div>
+            )}
+
+            {actions && (
+                <div className="ils-dashboard-toolbar-actions">
+                    {actions}
+                </div>
+            )}
         </section>
     );
 }

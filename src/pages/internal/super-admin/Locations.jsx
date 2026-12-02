@@ -393,44 +393,47 @@ export default function Locations() {
             {/* Main Card */}
             <DashboardTableSurface>
                 {/* Toolbar */}
-                <div className="ils-locations-toolbar ils-dashboard-toolbar">
-                <div className="ils-dashboard-toolbar-search">
-                    <DashboardSearchField
-                        value={searchTerm}
-                        onChange={(event) =>
-                            setSearchTerm(event.target.value)
-                        }
-                        placeholder="Search locations..."
-                        title="Search locations"
-                    />
-                </div>
-                <label className="ils-locations-filter">
-                    <input
-                        type="checkbox"
-                        checked={showInactive}
-                        onChange={(event) =>
-                            setShowInactive(event.target.checked)
-                        }
-                        className="h-4 w-4 rounded border-brand-border text-brand-text focus:ring-brand-neutral"
-                    />
+                {/* Toolbar */}
+<DashboardToolbar
+    className="ils-dashboard-toolbar--embedded"
+    actions={
+        <>
+            <label className="ils-locations-filter">
+                <input
+                    type="checkbox"
+                    checked={showInactive}
+                    onChange={(event) =>
+                        setShowInactive(event.target.checked)
+                    }
+                    className="ils-dashboard-checkbox h-4 w-4"
+                />
+                Show inactive
+            </label>
 
-                    Show inactive
-                </label>
-
-                <button
-                    type="button"
-                    onClick={loadLocations}
-                    disabled={loading}
-                    className="ils-locations-refresh"
-                >
-                    <RefreshCw
-                        className={`h-4 w-4 ${loading ? 'animate-spin' : ''
-                            }`}
-                    />
-
-                    Refresh
-                </button>
-            </div>
+            <DashboardButton
+                variant="secondary"
+                onClick={loadLocations}
+                disabled={loading}
+            >
+                <RefreshCw
+                    className={`h-4 w-4 ${
+                        loading ? 'animate-spin' : ''
+                    }`}
+                />
+                Refresh
+            </DashboardButton>
+        </>
+    }
+>
+    <DashboardSearchField
+        value={searchTerm}
+        onChange={(event) =>
+            setSearchTerm(event.target.value)
+        }
+        placeholder="Search locations..."
+        title="Search locations"
+    />
+</DashboardToolbar>
 
             {/* Error */}
             {error && (

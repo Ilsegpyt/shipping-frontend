@@ -1,5 +1,5 @@
 import ApiFieldError from "../../../components/common/ApiFieldError";
-import { DashboardStatusBadge, DashboardPage, DashboardPageHeader, DashboardButton, DashboardTableSurface, DashboardActionMenu, DashboardActionItem, DashboardSearchField } from "../../../components/dashboard/DashboardUI";
+import { DashboardStatusBadge, DashboardPage, DashboardPageHeader, DashboardButton, DashboardTableSurface, DashboardActionMenu, DashboardActionItem, DashboardSearchField, DashboardToolbar } from "../../../components/dashboard/DashboardUI";
 import "../../../components/dashboard/management-operations-lookups.css";
 import { useEffect, useState } from 'react';
 import {
@@ -642,8 +642,8 @@ export default function OperationsLookups() {
                 type="button"
                 onClick={() => handleSubTypeChange('fcl')}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${subType === 'fcl'
-                    ? 'bg-brand-primary text-brand-inverse font-bold shadow-xs'
-                    : 'text-brand-muted hover:text-brand-primary-hover hover:bg-brand-surface-tint'
+                  ? 'bg-brand-primary text-brand-inverse font-bold shadow-xs'
+                  : 'text-brand-muted hover:text-brand-primary-hover hover:bg-brand-surface-tint'
                   }`}
               >
                 <span>🚢</span>
@@ -653,8 +653,8 @@ export default function OperationsLookups() {
                 type="button"
                 onClick={() => handleSubTypeChange('ftl')}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${subType === 'ftl'
-                    ? 'bg-brand-primary text-brand-inverse font-bold shadow-xs'
-                    : 'text-brand-muted hover:text-brand-primary-hover hover:bg-brand-surface-tint'
+                  ? 'bg-brand-primary text-brand-inverse font-bold shadow-xs'
+                  : 'text-brand-muted hover:text-brand-primary-hover hover:bg-brand-surface-tint'
                   }`}
               >
                 <span>✈️ / 🚚</span>
@@ -694,85 +694,123 @@ export default function OperationsLookups() {
       )}
 
       {/* Filters & Actions Bar */}
-      <div className="ils-ops-toolbar flex flex-col gap-3 border bg-brand-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="ils-dashboard-toolbar-search">
-          <DashboardSearchField
-            placeholder={`Search ${currentEntityTitle}...`}
-            value={searchTerm}
-            onChange={handleSearchChange}
-            title={`Search ${currentEntityTitle}`}
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Status Buttons ("Active" / "Inactive" / "All") */}
-          <div className="inline-flex rounded-lg border border-brand-border bg-brand-surface-tint p-1 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => handleStatusFilterChange('active')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${statusFilter === 'active'
-                ? 'bg-brand-surface text-brand-primary-hover shadow-2xs font-bold'
-                : 'text-brand-muted hover:text-brand-text'
-                }`}
-              title="View Active items"
-            >
-              <CheckCircle2 size={13} className="text-brand-success" />
-              <span>Active</span>
-              <span
-                className={`ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] ${statusFilter === 'active' ? 'bg-brand-surface-blue text-brand-primary-hover' : 'bg-brand-surface-muted/80 text-brand-muted'
+      <DashboardToolbar
+        className="ils-ops-toolbar"
+        actions={
+          <>
+            {/* Status Filters */}
+            <div className="inline-flex rounded-lg border border-brand-border bg-brand-surface-tint p-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() =>
+                  handleStatusFilterChange('active')
+                }
+                className={`inline-flex items-center gap-1.5 border px-3 py-1.5 transition ${statusFilter === 'active'
+                  ? 'bg-brand-success-soft text-brand-success border-brand-success-border font-bold'
+                  : 'border-transparent text-brand-muted hover:text-brand-text'
+                  }`}
+                title="View Active items"
+              >
+                <CheckCircle2
+                  size={13}
+                  className="text-brand-success"
+                />
+
+                <span>Active</span>
+
+                <span
+                  className={`ml-0.5 px-1.5 py-0.2 text-[10px] ${statusFilter === 'active'
+                    ? 'bg-brand-success-border text-brand-success'
+                    : 'bg-brand-surface-muted/80 text-brand-muted'
+                    }`}
+                >
+                  {activeCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleStatusFilterChange('inactive')
+                }
+                className={`inline-flex items-center gap-1.5 border px-3 py-1.5 transition ${statusFilter === 'inactive'
+                    ? 'bg-brand-danger-soft text-brand-danger border-brand-danger-border font-bold'
+                    : 'border-transparent text-brand-muted hover:text-brand-danger'
+                  }`}
+                title="View Inactive items"
+              >
+                <XCircle
+                  size={13}
+                  className="text-brand-danger"
+                />
+
+                <span>Inactive</span>
+
+                <span
+                  className={`ml-0.5 px-1.5 py-0.2 text-[10px] ${statusFilter === 'inactive'
+                      ? 'bg-brand-danger-border text-brand-danger'
+                      : 'bg-brand-surface-muted/80 text-brand-muted'
+                    }`}
+                >
+                  {inactiveCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleStatusFilterChange('all')
+                }
+                className={`inline-flex items-center gap-1.5 border px-3 py-1.5 transition ${statusFilter === 'all'
+                    ? 'bg-brand-surface-blue text-brand-primary border-brand-border font-bold'
+                    : 'border-transparent text-brand-muted hover:text-brand-text'
                   }`}
               >
-                {activeCount}
-              </span>
-            </button>
+                <span>All</span>
 
-            <button
-              type="button"
-              onClick={() => handleStatusFilterChange('inactive')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${statusFilter === 'inactive'
-                ? 'bg-brand-danger-soft text-brand-danger shadow-2xs font-bold border border-brand-danger-border'
-                : 'text-brand-muted hover:text-brand-danger'
-                }`}
-              title="View Inactive items"
+                <span
+                  className={`ml-0.5 px-1.5 py-0.2 text-[10px] ${statusFilter === 'all'
+                      ? 'bg-brand-border text-brand-primary'
+                      : 'bg-brand-surface-muted/80 text-brand-muted'
+                    }`}
+                >
+                  {activeCount + inactiveCount}
+                </span>
+              </button>
+            </div>
+
+            {/* Refresh */}
+            <DashboardButton
+              variant="secondary"
+              onClick={() =>
+                loadData(
+                  activeTab,
+                  subType,
+                  page,
+                  pageSize,
+                  debouncedSearch,
+                  statusFilter
+                )
+              }
+              disabled={loading}
             >
-              <XCircle size={13} className="text-brand-danger" />
-              <span>Inactive</span>
-              <span
-                className={`ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] ${statusFilter === 'inactive' ? 'bg-brand-danger-border text-brand-danger' : 'bg-brand-surface-muted/80 text-brand-muted'
+              <RefreshCw
+                className={`h-4 w-4 ${loading ? 'animate-spin' : ''
                   }`}
-              >
-                {inactiveCount}
-              </span>
-            </button>
+              />
 
-            <button
-              type="button"
-              onClick={() => handleStatusFilterChange('all')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${statusFilter === 'all'
-                ? 'bg-brand-surface text-brand-text shadow-2xs font-bold'
-                : 'text-brand-muted hover:text-brand-text'
-                }`}
-            >
-              <span>All</span>
-              <span
-                className={`ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] ${statusFilter === 'all' ? 'bg-brand-surface-muted text-brand-text' : 'bg-brand-surface-muted/80 text-brand-muted'
-                  }`}
-              >
-                {activeCount + inactiveCount}
-              </span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => loadData(activeTab, subType, page, pageSize, debouncedSearch, statusFilter)}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-border bg-brand-surface px-3 py-2 text-sm font-medium text-brand-text shadow-2xs hover:bg-brand-surface-tint transition"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin text-brand-primary' : 'text-brand-muted'} />
-            <span>Refresh</span>
-          </button>
-        </div>
-      </div>
+              Refresh
+            </DashboardButton>
+          </>
+        }
+      >
+        <DashboardSearchField
+          placeholder={`Search ${currentEntityTitle}...`}
+          value={searchTerm}
+          onChange={handleSearchChange}
+          title={`Search ${currentEntityTitle}`}
+        />
+      </DashboardToolbar>
 
       {/* Table */}
       <DashboardTableSurface>

@@ -85,6 +85,13 @@
     background: var(--color-surface);
     padding: 1rem;
 }
+.ils-dashboard-toolbar > .ils-dashboard-toolbar-actions:only-child {
+    margin-inline-start: auto;
+}
+.ils-dashboard-toolbar--embedded {
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+}
 .ils-dashboard-button--success {
     color: var(--color-success);
     background: var(--color-success-soft);

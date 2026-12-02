@@ -1,6 +1,6 @@
 import { DetailSkeleton } from "../../../components/dashboard/DashboardContentSkeleton";
 import { TableSkeletonRows } from "../../../components/common/TableSkeleton";
-import { DashboardPage, DashboardPageHeader, DashboardButton, DashboardSearchField, DashboardTableSurface } from "../../../components/dashboard/DashboardUI";
+import { DashboardPage, DashboardPageHeader, DashboardButton, DashboardSearchField, DashboardTableSurface,DashboardToolbar } from "../../../components/dashboard/DashboardUI";
 import "../../../components/dashboard/dashboard-ui.css";
 import "../../../components/dashboard/management-recruitment.css";
 import { useEffect, useMemo, useState } from 'react';
@@ -342,37 +342,33 @@ export default function RecruitmentRequests() {
             {/* Main Card */}
             <DashboardTableSurface>
                 {/* Toolbar */}
-                <div className="flex flex-col gap-3 border-b border-brand-border p-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="ils-dashboard-toolbar-search">
-                        <DashboardSearchField
-                            value={search}
-                            onChange={(event) => {
-                                setSearch(event.target.value);
-                                setPage(1);
-                            }}
-                            placeholder="Search by applicant name, email, phone, department, or CV..."
-                            title="Search by applicant name, email, phone, department, or CV"
-                        />
-                    </div>
-
-                    <button
-                        type="button"
-                        onClick={() =>
-                            loadApplications(true)
-                        }
-                        disabled={refreshing}
-                        className="ils-dashboard-button ils-dashboard-button--secondary"
-                    >
-                        <RefreshCw
-                            className={`h-4 w-4 ${refreshing
-                                ? 'animate-spin'
-                                : ''
-                                }`}
-                        />
-
-                        Refresh
-                    </button>
-                </div>
+<DashboardToolbar
+    className="ils-dashboard-toolbar--embedded"
+    actions={
+        <DashboardButton
+            variant="secondary"
+            onClick={() => loadApplications(true)}
+            disabled={refreshing}
+        >
+            <RefreshCw
+                className={`h-4 w-4 ${
+                    refreshing ? 'animate-spin' : ''
+                }`}
+            />
+            Refresh
+        </DashboardButton>
+    }
+>
+    <DashboardSearchField
+        value={search}
+        onChange={(event) => {
+            setSearch(event.target.value);
+            setPage(1);
+        }}
+        placeholder="Search by applicant name, email, phone, department, or CV..."
+        title="Search by applicant name, email, phone, department, or CV"
+    />
+</DashboardToolbar>
 
                 {/* Error */}
                 {error && (
