@@ -1,0 +1,58 @@
+# FCL `DataEntryTab.jsx` split plan
+
+Goal: cut `components/DataEntryTab.jsx` (9,393 lines at the start) into small files under `components/dataEntry/`,
+like `src/pages/internal/customsClearance/` (`components/`, `components/dialogs/`, `hooks/`, `lib/`).
+Behavior must stay identical. Every stage is verified by `scripts/fcl-harness` (see its README) before the next one.
+
+## Rules for every stage
+
+- Move code, don't rewrite it. Same logic, text, classNames, hook order.
+- Keep handler names (`handle…`, `open…`, `start…`, `fetch…`) unchanged — the static check tracks them by name.
+- Props keep the parent's variable names (`x={x}`), so JSX wiring stays the same.
+- JSX extraction is done mechanically (`eslint-scope` free-variable analysis): parent variables → props,
+  module imports → re-imported in the new file. The script refuses blocks that assign to parent variables.
+- Verify: `run-all.mjs --allow-changed=DataEntryTab` (STATIC + LOGIC), `npm run build`, `npm run lint` (no new errors),
+  and the UI replay (31 snapshots) whenever rendering changes.
+
+## Shape of the file (after stage 2)
+
+| Lines (approx.) | Part |
+|---|---|
+| 1–60 | imports |
+| 60–3530 | component body: ~62 `useState`, 16 `useEffect`, memos and handlers |
+| 3537–3900 | 1. new-operation form (Import/Export only) |
+| 3901–4040 | 2. direction tabs + action strip |
+| 4040–4437 | 3. search + filters toolbar, 4. counter / pagination |
+| 4438–6880 | 5. grid area: FCL tab, Customs suggestions, Inactive view, Delivered view, active table (`renderedRows` ≈ 1,600 lines) |
+| 6880–7070 | modal/drawer call sites, datalists |
+
+## Stages (lowest risk first)
+
+| # | Stage | Kind | Risk | UI replay? |
+|---|---|---|---|---|
+| 1 | Top-level helpers → `dataEntry/` (done, `765330d`) | pure move | very low | no |
+| 2 | **Modals & drawers → components** (this stage): `PairMergePromptModal`, `UpdatesModal`, `ReopenOperationModal`, `DeleteOperationModal`, `SaveConflictModal`, `ContainerCountModal`, `StatusHistoryDrawer`, `InactiveDetailsDrawer`, `DeliveredDetailsDrawer`, `ActiveDetailsDrawer`, `InternalToast` | JSX → component | low | yes |
+| 3 | Archive views → `InactiveOperationsView` (≈330 lines) and `DeliveredOperationsView` (≈300 lines), plus the two `<datalist>` blocks → `LookupDatalists` | JSX → component | low | yes |
+| 4 | Top strip: `DirectionTabsBar` (section 2) and `FiltersToolbar` (sections 3–4) | JSX → component | low–medium (many filter props) | yes |
+| 5 | `NewOperationForm` (section 1, ≈360 lines) | JSX → component | medium (form refs, `FastDateInput`/`FastTimeInput`, keyboard focus) | yes |
+| 6 | Pure derived data → `dataEntry/lib/`: lookup option builders (`customerOptions` … `transporterOptions` bodies), `isShipmentMatch`, `exportArchiveFilter`, grouping/filter/pagination math (`groupedShipments`, `filteredShipments`, `pagePairedDeduction`, `paginatedShipments`) as plain functions called from the same `useMemo`s | logic move | medium | yes (+ LOGIC cases already pull helpers by name) |
+| 7 | Hooks, one per stage, each keeping its hook calls in the same order inside the hook: | state + handlers → custom hook | medium–high | yes |
+| 7a | `useServerPaging` — `isServerSide`, `serializeFilters`, `fetchSeqRef`, `clearTabPagesCache`, `fetchServerPage` + their effects | | | |
+| 7b | `useStatusHistory` + `useDetailsDrawers` — `openStatusHistoryModal/ForOp`, `handleOpenDeliveredDetails`, `handleOpenDeletedDetails`, `openActiveDetailDrawer`, `closeActiveDetailDrawer` | | | |
+| 7c | `useReopenDelete` — `openDeleteModal`, `handleConfirmDelete`, `openReopenModal(ForOp)`, `handleConfirmReopen`, `handleStatusToggle` | | | |
+| 7d | `useContainerUpdates` — `openUpdatesModal`, `persistContainerUpdate`, `handleAddUpdate`, `handleDrawerAddUpdate` | | | |
+| 7e | `usePairMerge` — `toggleSelectOp`, `toggleUnmerge`, `handleMergePair`, `handleUnmergePair`, `handleMob/Car/Driver/MergedColChange` | | | |
+| 7f | `useExportEmail` — `copyShipmentRowsToClipboard`, `handleEmailItClick`, `handleExportExcelClick` | | | |
+| 7g | `useShipmentEditLock` (last, riskiest) — `startEditingShipment`, `cancelEditingShipment`, `handleTakeOverShipment`, `handleCheckAndEditShipment`, `handleSaveShipmentAction`, drafts (`handleRestoreDraft`, `handleDiscardDraft`), conflict (`handleRetryLockAndSave`, `handleCopyConflictData`, `handleDiscardConflictAndRefresh`), lock heartbeat effects | | high (locks, drafts, save payloads) | yes, S11–S14 |
+| 8 | Active table: `ShipmentRow` component for the `renderedRows` map body (≈1,600 lines) and `ActiveShipmentsTable` around it | JSX → component | high (per-row closures, inline edit inputs, focus, keys) | yes |
+
+Why this order:
+- Stages 2–5 only move render code; any mistake shows up as a build/lint error or a UI snapshot diff.
+- Stage 6 moves pure math that LOGIC + UI already cover.
+- Hooks (7) change where state lives; doing them after the JSX is out keeps each diff small. The lock/edit/save hook
+  goes last because it has the most side effects and the UI payload checks only cover create/edit/delete (S11–S14).
+- The table row (8) is last: it closes over almost everything, so it is easiest once the hooks have named the pieces.
+
+Not covered by UI payload checks (static wiring only): status toggle, reopen, FCL/customs approve, merge 2x20',
+container updates, take-over lock, drafts/conflict modal, details drawer, PDF/email. Stages touching these
+(7b–7g) should add a few LOGIC or UI cases first if possible.
