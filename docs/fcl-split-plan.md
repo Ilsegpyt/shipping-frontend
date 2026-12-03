@@ -56,3 +56,20 @@ Why this order:
 Not covered by UI scenarios (static wiring only): take-over lock, discard draft, re-acquire & save,
 FCL/customs approve, PDF dashboard. Reopen, merge 2x20', container updates, status toggle, the conflict
 modal and draft restore are covered by S15–S18, the details drawer update (pick container, paired partner, close) by S19, unmerge + column merge toggle by S20 (added 2026-12-03).
+
+## Where we stopped (2026-12-03) and how to resume
+
+- Done and committed on `feature/frontend-work` (not pushed): stages 1–7d. `DataEntryTab.jsx` is 4,573 lines (from 9,393).
+  UI harness has 55 snapshots (S1–S20); the baseline in `snapshots/before/` (git-ignored) was recorded from the
+  original `868f5ed` file and the current code passes it.
+- Next: **7e `usePairMerge`** (`toggleSelectOp`, `toggleUnmerge`, `pairPromptModal`, `handleMergePair`, `handleUnmergePair`,
+  `checkDuplicateCarOn20` and the merged-column handlers). Merge is covered by S15, unmerge by S20.
+  Then 7f (export/email), 7g (edit/lock/save — add a take-over test first), 8 (table row).
+- Extraction scripts (outside the repo, in the session notes folder `side-session-notes/local_363ee724-…/`):
+  `fcl-hook7.cjs` (contiguous block → hook, in place), `fcl-hook7d.cjs` (hook in place + plain handlers called later,
+  for handlers that read values declared further down), `fcl-analyze6.cjs`, `fcl-stage6.cjs`, `fcl-extract3.cjs`.
+  Usage: `node fcl-hook7.cjs "C:/Projects/shipping-frontend" <hookName> <startLine> <endLine> [--write]` (dry run first).
+- Per-stage check: `node scripts/fcl-harness/run-all.mjs --allow-changed=DataEntryTab`, `npm run build`,
+  `npm run lint` (baseline 215 errors / 20 warnings), UI replay at 1024×768 (README). If a recording shows a toast
+  difference only, it is timing (slow backend while recording): re-record, don't patch the snapshot.
+- To re-record the baseline: put `git show 868f5ed:<DataEntryTab path>` in place, record, then restore the current file.
