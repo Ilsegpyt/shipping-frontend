@@ -37,7 +37,7 @@ Behavior must stay identical. Every stage is verified by `scripts/fcl-harness` (
 | 5 | `NewOperationForm` (section 1, ≈360 lines) (done; 5,966 → 5,641 lines) | JSX → component | medium (form refs, `FastDateInput`/`FastTimeInput`, keyboard focus) | yes |
 | 6 | (done; 5,641 → 5,270 lines: `lib/lookupOptions.js`, `lib/shipmentList.js`) Pure derived data → `dataEntry/lib/`: lookup option builders (`customerOptions` … `transporterOptions` bodies), `isShipmentMatch`, `exportArchiveFilter`, grouping/filter/pagination math (`groupedShipments`, `filteredShipments`, `pagePairedDeduction`, `paginatedShipments`) as plain functions called from the same `useMemo`s | logic move | medium | yes (+ LOGIC cases already pull helpers by name) |
 | 7 | Hooks, one per stage, each keeping its hook calls in the same order inside the hook: | state + handlers → custom hook | medium–high | yes |
-| 7a | `useServerPaging` — `isServerSide`, `serializeFilters`, `fetchSeqRef`, `clearTabPagesCache`, `fetchServerPage` + their effects | | | |
+| 7a | (done; 5,270 → 5,116 lines) `useServerPaging` — `isServerSide`, `serializeFilters`, `fetchSeqRef`, `clearTabPagesCache`, `fetchServerPage` + their effects | | | |
 | 7b | `useStatusHistory` + `useDetailsDrawers` — `openStatusHistoryModal/ForOp`, `handleOpenDeliveredDetails`, `handleOpenDeletedDetails`, `openActiveDetailDrawer`, `closeActiveDetailDrawer` | | | |
 | 7c | `useReopenDelete` — `openDeleteModal`, `handleConfirmDelete`, `openReopenModal(ForOp)`, `handleConfirmReopen`, `handleStatusToggle` | | | |
 | 7d | `useContainerUpdates` — `openUpdatesModal`, `persistContainerUpdate`, `handleAddUpdate`, `handleDrawerAddUpdate` | | | |
