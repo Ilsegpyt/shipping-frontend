@@ -39,7 +39,7 @@ Behavior must stay identical. Every stage is verified by `scripts/fcl-harness` (
 | 7 | Hooks, one per stage, each keeping its hook calls in the same order inside the hook: | state + handlers → custom hook | medium–high | yes |
 | 7a | (done; 5,270 → 5,116 lines) `useServerPaging` — `isServerSide`, `serializeFilters`, `fetchSeqRef`, `clearTabPagesCache`, `fetchServerPage` + their effects | | | |
 | 7b | (done; 5,116 → 4,900 lines: `useStatusHistory` + `useArchiveDetails`; the active drawer moves with 7d because it is interleaved with the updates modal) `useStatusHistory` + `useDetailsDrawers` — `openStatusHistoryModal/ForOp`, `handleOpenDeliveredDetails`, `handleOpenDeletedDetails`, `openActiveDetailDrawer`, `closeActiveDetailDrawer` | | | |
-| 7c | `useReopenDelete` — `openDeleteModal`, `handleConfirmDelete`, `openReopenModal(ForOp)`, `handleConfirmReopen`, `handleStatusToggle` | | | |
+| 7c | (done; 4,900 → 4,767 lines; the 4 delete states stay in the parent because the `useArchiveDetails()` call sits between them and the handlers) `useReopenDelete` — `openDeleteModal`, `handleConfirmDelete`, `openReopenModal(ForOp)`, `handleConfirmReopen`, `handleStatusToggle` | | | |
 | 7d | `useContainerUpdates` — `openUpdatesModal`, `persistContainerUpdate`, `handleAddUpdate`, `handleDrawerAddUpdate` | | | |
 | 7e | `usePairMerge` — `toggleSelectOp`, `toggleUnmerge`, `handleMergePair`, `handleUnmergePair`, `handleMob/Car/Driver/MergedColChange` | | | |
 | 7f | `useExportEmail` — `copyShipmentRowsToClipboard`, `handleEmailItClick`, `handleExportExcelClick` | | | |
