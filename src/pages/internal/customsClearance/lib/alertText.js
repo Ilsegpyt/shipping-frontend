@@ -47,6 +47,8 @@ export function alertBadge(t, field, level, date, today) {
     }
   }
 
+  if (field === "doDate" && level === "overdue") return t("Why no D/O yet?", "ليه ما سحبتش الإذن؟");
+
   return "";
 }
 
@@ -73,6 +75,12 @@ export function alertTooltip(t, field, level, date, today) {
     if (level === "today") return t("Free time ends today.", "مدة السماح بتنتهي النهارده.");
     if (level === "expired") return t("Free time has ended.", "مدة السماح انتهت.");
   }
+
+  if (field === "doDate" && level === "overdue")
+    return t(
+      "Arrival was approved more than 24 hours ago and no D/O date is entered. Why hasn't the D/O been withdrawn?",
+      "عدّى أكتر من 24 ساعة على اعتماد الـ Arrival ومفيش تاريخ D/O. ليه ما سحبتش الإذن؟"
+    );
 
   return "";
 }

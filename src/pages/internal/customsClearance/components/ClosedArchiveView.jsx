@@ -91,8 +91,14 @@ function costSentOverdue(r) {
 
 function OverdueBadge({ t }) {
   return (
-    <span className="ms-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold whitespace-nowrap">
-      {t("Overdue (3+ days)", "متأخر (+3 أيام)")}
+    <span
+      className="ms-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold whitespace-nowrap"
+      title={t(
+        "More than 3 days since closing and the cost has not been marked as sent.",
+        "عدّى أكتر من 3 أيام على قفل الشحنة ولسه ما اتعملش Mark Sent للتكلفة."
+      )}
+    >
+      {t("Cost not sent (3+ days)", "ليه ما اتبعتش الـ Cost؟ (+3 أيام)")}
     </span>
   );
 }

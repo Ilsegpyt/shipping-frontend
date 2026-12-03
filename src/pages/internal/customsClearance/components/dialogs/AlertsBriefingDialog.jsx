@@ -45,7 +45,7 @@ export default function AlertsBriefingDialog() {
             [s.etaOverdue, t("ETA passed with no ATA", "عدّى ETA بدون ATA")],
             [s.freeTimeSoon, t("free time ending soon", "سماح قرب ينتهي")],
             [s.freeTimeExpired, t("free time expired", "السماح انتهى")],
-            [s.doOverdue, t("Arrival approved > 24h, no D/O", "عدّى 24 ساعة بعد الاعتماد بدون D/O")],
+            [s.doOverdue, t("Arrival approved 24h+ — D/O not withdrawn", "عدّى 24 ساعة على الاعتماد — ليه ما سحبتش الإذن؟")],
           ]
             .filter(([n]) => n > 0)
             .map(([n, text]) => fmtN(n) + " " + text)

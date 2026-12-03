@@ -38,7 +38,7 @@ export default function AlertsBar() {
     { key: "EtaOverdue", tone: "bad", count: s?.etaOverdue, label: t("ETA passed, no ATA", "عدّى ETA بدون ATA") },
     { key: "FreeTimeSoon", tone: "warn", count: s?.freeTimeSoon, label: t("Free time ending soon", "السماح قرب ينتهي") },
     { key: "FreeTimeExpired", tone: "bad", count: s?.freeTimeExpired, label: t("Free time expired", "السماح انتهى") },
-    { key: "DoOverdue", tone: "bad", count: s?.doOverdue, label: t("Arrival approved > 24h, no D/O", "عدّى 24 ساعة بعد الاعتماد بدون D/O") },
+    { key: "DoOverdue", tone: "bad", count: s?.doOverdue, label: t("Arrival approved 24h+ — D/O not withdrawn", "عدّى 24 ساعة على الاعتماد — ليه ما سحبتش الإذن؟") },
   ].filter((c) => c.count > 0 || alertFilter === c.key);
 
   return (

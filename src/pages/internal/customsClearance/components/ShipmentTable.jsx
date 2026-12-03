@@ -503,12 +503,12 @@ export default function ShipmentTable({ scope }) {
             const alertTitle = {
               etaDate: alertTooltip(t, "etaDate", alerts.eta, read("etaDate"), alertsSummary?.today),
               dateOfFreeTimeEnd: alertTooltip(t, "dateOfFreeTimeEnd", alerts.freeTime, read("dateOfFreeTimeEnd"), alertsSummary?.today),
-              doDate: alerts.do ? t("Arrival approved > 24h, no D/O", "عدّى 24 ساعة بعد الاعتماد بدون D/O") : "",
+              doDate: alertTooltip(t, "doDate", alerts.do, read("doDate"), alertsSummary?.today),
             };
             const rowAlert = alerts.eta === "overdue" || alerts.freeTime === "expired" || alerts.do ? " alert-bad" : alerts.eta || alerts.freeTime ? " alert-warn" : "";
             const trackKey = k === "OceanImport" ? C.clean(read("track")).toLowerCase() : "";
             const rowTrack = TRACK_CLASS[trackKey] ? " " + TRACK_CLASS[trackKey] : "";
-            const alertLevel = { etaDate: alerts.eta, dateOfFreeTimeEnd: alerts.freeTime };
+            const alertLevel = { etaDate: alerts.eta, dateOfFreeTimeEnd: alerts.freeTime, doDate: alerts.do };
             const fieldErrors = rowEditing ? editing.errors || {} : {};
             const errorLines = Object.values(fieldErrors);
             return (
