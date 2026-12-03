@@ -172,10 +172,10 @@ async function getAllContent() {
         visited.add(item.id);
         allContent.push(item);
 
-        if (!["Category", "Page"].includes(
-          getContentTypeName(item.type)
-        )) return;
-
+        // if (!["Category", "Page"].includes(
+        //   getContentTypeName(item.type)
+        // )) return;
+if (getContentTypeName(item.type) !== "Category") return;
         try {
           const childrenResponse =
             await contentService.getChildren(item.id);
