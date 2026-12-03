@@ -63,7 +63,7 @@ Paths are relative to `src/pages/internal/operations/OceanTransport/`. `DET` = `
 | 4.6 | Draft edits: restore / discard | `handleRestoreDraft`, `handleDiscardDraft`, `handleRestoreShipment` | — | DET:1402, 1444; DASH:1294 | S17 (write; draft restore) |
 | 4.7 | Save conflict modal: copy as Excel table / discard & view latest / re-acquire & save | `handleCopyConflictData`, `handleDiscardConflictAndRefresh`, `handleRetryLockAndSave`, `copyShipmentRowsToClipboard` | `lockOperation` | DET:1630, 1635, 1461, 1489 | S17 (fake 409; modal + close & refresh) |
 | 4.8 | Merge / unmerge 2×20' pair, per-column unmerge | `handleMergePair`, `handleUnmergePair`, `toggleUnmerge` | — | DET:2576, 2645, 2567 | S15 (write; merge only) |
-| 4.9 | Container updates (modal and drawer) | `openUpdatesModal`, `handleAddUpdate`, `handleDrawerAddUpdate`, `persistContainerUpdate` | `addContainerUpdate` | DET:2101, 2231, 2274, 2171 | S16 (write; modal only) |
+| 4.9 | Container updates (modal and drawer) | `openUpdatesModal`, `handleAddUpdate`, `handleDrawerAddUpdate`, `persistContainerUpdate` | `addContainerUpdate` | DET:2101, 2231, 2274, 2171 | S16 (write; modal), S19 (write; drawer, merged pair) |
 
 ## 5. Status, reopen, delete, history
 
@@ -78,7 +78,7 @@ Paths are relative to `src/pages/internal/operations/OceanTransport/`. `DET` = `
 
 | # | Action | Handler | Backend call | Where | UI |
 |---|---|---|---|---|---|
-| 6.1 | Open active operation details drawer, copy rows, select container | `openActiveDetailDrawer`, `closeActiveDetailDrawer`, `copyShipmentRowsToClipboard` | — | DET:2107, 2129 | S7 |
+| 6.1 | Open active operation details drawer, copy rows, select container | `openActiveDetailDrawer`, `closeActiveDetailDrawer`, `copyShipmentRowsToClipboard` | — | DET:2107, 2129 | S7, S19 (open, select container, close) |
 | 6.2 | Delivered: view full details | `handleOpenDeliveredDetails` | `getOperationById` | DET:1827 | S5 |
 | 6.3 | Inactive: view full details | `handleOpenDeletedDetails` | `getOperationById` | DET:1866 | S5 |
 | 6.4 | Export Excel (selected or all pages → modal → download) | `handleExportExcelClick`, `handleExportExcel` | `getPagedOperations` | DET:3733; DASH:1525; `components/ExportExcelModal.jsx` | S13 |

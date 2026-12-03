@@ -405,6 +405,16 @@
       await h.type(document.querySelector('input[placeholder="Type the update and press Enter..."]'), 'FCL harness test update');
       await h.click('+ Add update'); await h.idle(); h.snap('update-added');
     } },
+    { id: 'S19', write: true, title: 'Details drawer: pick a container, add an update (merged pair -> partner too), close', run: async (h) => {
+      await openTest(h);
+      document.querySelector('main tbody div[title="Click to view shipment details & add update"]').click(); await h.idle();
+      h.snap('drawer-open');
+      const pick = [...document.querySelectorAll('div')].find((d) => d.innerText?.trim() === 'Select one container first to write an update:');
+      await h.click(pick.nextElementSibling.querySelector('button')); h.snap('drawer-container-selected');
+      await h.type(document.querySelector('input[placeholder="Type the update and press Enter..."]'), 'FCL harness drawer update');
+      await h.click('+ Add update'); await h.idle(); h.snap('drawer-update-added');
+      await h.click('Close', { sel: 'button' }); await h.idle(); h.snap('drawer-closed');
+    } },
     { id: 'S17', write: true, title: 'Save hits "locked by another user" (fake 409) -> conflict modal, draft, restore draft', run: async (h) => {
       await openTest(h); await h.click('Edit');
       await h.typeCommit(document.querySelector('main tbody input[placeholder="010..."]'), '01111111111');

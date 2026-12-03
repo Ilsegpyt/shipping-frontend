@@ -12,7 +12,7 @@ Behavior must stay identical. Every stage is verified by `scripts/fcl-harness` (
 - JSX extraction is done mechanically (`eslint-scope` free-variable analysis): parent variables → props,
   module imports → re-imported in the new file. The script refuses blocks that assign to parent variables.
 - Verify: `run-all.mjs --allow-changed=DataEntryTab` (STATIC + LOGIC), `npm run build`, `npm run lint` (no new errors),
-  and the UI replay (46 snapshots) whenever rendering changes.
+  and the UI replay (50 snapshots) whenever rendering changes.
 
 ## Shape of the file (after stage 2)
 
@@ -54,5 +54,5 @@ Why this order:
 - The table row (8) is last: it closes over almost everything, so it is easiest once the hooks have named the pieces.
 
 Not covered by UI scenarios (static wiring only): take-over lock, discard draft, re-acquire & save, unmerge,
-drawer updates, FCL/customs approve, PDF dashboard. Reopen, merge 2x20', container updates, status toggle, the conflict
-modal and draft restore are covered by S15–S18 (added 2026-12-03).
+FCL/customs approve, PDF dashboard. Reopen, merge 2x20', container updates, status toggle, the conflict
+modal and draft restore are covered by S15–S18, the details drawer update (pick container, paired partner, close) by S19 (added 2026-12-03).
