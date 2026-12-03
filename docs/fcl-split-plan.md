@@ -33,7 +33,7 @@ Behavior must stay identical. Every stage is verified by `scripts/fcl-harness` (
 | 1 | Top-level helpers → `dataEntry/` (done, `765330d`) | pure move | very low | no |
 | 2 | **Modals & drawers → components** (this stage): `PairMergePromptModal`, `UpdatesModal`, `ReopenOperationModal`, `DeleteOperationModal`, `SaveConflictModal`, `ContainerCountModal`, `StatusHistoryDrawer`, `InactiveDetailsDrawer`, `DeliveredDetailsDrawer`, `ActiveDetailsDrawer`, `InternalToast` | JSX → component | low | yes |
 | 3 | Archive views → `InactiveOperationsView` (≈330 lines) and `DeliveredOperationsView` (≈300 lines), plus the two `<datalist>` blocks → `LookupDatalists` (done; file 7,076 → 6,449 lines) | JSX → component | low | yes |
-| 4 | Top strip: `DirectionTabsBar` (section 2) and `FiltersToolbar` (sections 3–4) | JSX → component | low–medium (many filter props) | yes |
+| 4 | Top strip: `DirectionTabsBar` (section 2) and `FiltersToolbar` (sections 3–4) (done; 6,449 → 5,966 lines) | JSX → component | low–medium (many filter props) | yes |
 | 5 | `NewOperationForm` (section 1, ≈360 lines) | JSX → component | medium (form refs, `FastDateInput`/`FastTimeInput`, keyboard focus) | yes |
 | 6 | Pure derived data → `dataEntry/lib/`: lookup option builders (`customerOptions` … `transporterOptions` bodies), `isShipmentMatch`, `exportArchiveFilter`, grouping/filter/pagination math (`groupedShipments`, `filteredShipments`, `pagePairedDeduction`, `paginatedShipments`) as plain functions called from the same `useMemo`s | logic move | medium | yes (+ LOGIC cases already pull helpers by name) |
 | 7 | Hooks, one per stage, each keeping its hook calls in the same order inside the hook: | state + handlers → custom hook | medium–high | yes |
