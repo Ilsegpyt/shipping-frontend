@@ -436,9 +436,10 @@
   ];
   // open the Import tab filtered to the test shipment
   async function openTest(h) { await h.fresh(); await h.type(searchBox(), testBl()); await h.idle(); }
-  // toasts live 4 s of real time: wait them out so record and replay snapshots don't depend on speed
+  // toasts live 4 s of real time: wait them out so record and replay snapshots do not depend on speed.
+  // If the Browser pane is hidden, Chrome throttles timers (up to ~1 min), so allow a long wait.
   async function noToast(h) {
-    await h.waitFor(() => !/(^|---\n)(SUCCESS|NOTICE|ERROR|WARNING|INFO)\n/.test(h.overlays()), 'toast to close', 10000);
+    await h.waitFor(() => !/(^|---\n)(SUCCESS|NOTICE|ERROR|WARNING|INFO)\n/.test(h.overlays()), 'toast to close', 75000); // hidden pane: browser may delay timers up to ~1 min
   }
   // el.blur() fires no event while the browser window is unfocused: send the focusout React listens to
   async function blurOut(h, el) { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); await h.idle(); }
