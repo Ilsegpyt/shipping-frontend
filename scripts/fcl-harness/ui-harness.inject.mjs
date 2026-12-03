@@ -18,6 +18,9 @@
   const H = {
     mode: null, fixedNow: null, seq: 0, pending: 0, lastNet: 0, lastDom: 0, current: '-',
     net: [], queue: {}, snaps: [], errors: [], side: [], storage: null,
+    // one-shot fake answers ({ re, status, response }), same in record and replay; never reach the backend.
+    // Used for states a single user cannot produce for real (e.g. "locked by another user" on save).
+    fakes: [],
   };
 
   // ---------- helpers --------------------------------------------------------------------------
@@ -58,6 +61,24 @@
     const entry = { seq: ++H.seq, scenario: H.current, key, body: parseBody(body) };
     H.net.push(entry);
     H.pending++;
+    const fakeIdx = H.fakes.findIndex((f) => f.re.test(key));
+    const fake = fakeIdx >= 0 ? H.fakes.splice(fakeIdx, 1)[0] : null;
+    if (fake) {
+      entry.faked = true; entry.status = fake.status; entry.response = fake.response;
+      const xhr = this;
+      setTimeout(() => {
+        const def = (k, v) => Object.defineProperty(xhr, k, { value: v, configurable: true });
+        def('readyState', 4); def('status', fake.status); def('statusText', 'Fake');
+        def('responseText', fake.response); def('response', fake.response); def('responseURL', info.url);
+        xhr.getAllResponseHeaders = () => 'content-type: application/json; charset=utf-8\r\n';
+        xhr.getResponseHeader = (n) => (/content-type/i.test(n) ? 'application/json; charset=utf-8' : null);
+        xhr.dispatchEvent(new Event('readystatechange'));
+        xhr.dispatchEvent(new ProgressEvent('load'));
+        xhr.dispatchEvent(new ProgressEvent('loadend'));
+        H.pending--; H.lastNet = performance.now();
+      }, 5);
+      return undefined;
+    }
     if (H.mode === 'record') {
       this.addEventListener('loadend', () => {
         entry.status = this.status;
@@ -135,7 +156,7 @@
         const rec = await r.json();
         H.fixedNow = rec.fixedNow;
         H.storage = rec.storage;
-        rec.net.forEach((e) => { (H.queue[e.key] ??= []).push(e); });
+        rec.net.forEach((e) => { if (!e.faked) (H.queue[e.key] ??= []).push(e); });
       }
       restoreStorage(localStorage, H.storage.local);
       restoreStorage(sessionStorage, H.storage.session);
@@ -198,7 +219,9 @@
       // modals / drawers / toasts: outermost visible position:fixed elements (sidebar excluded: it has no fixed ancestor check issue)
       const shown = (el) => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
       const fixed = [...document.querySelectorAll('body *')].filter((el) => getComputedStyle(el).position === 'fixed' && shown(el));
-      const top = fixed.filter((el) => !fixed.some((o) => o !== el && o.contains(el)));
+      // the app shell (sidebar / nav) is position:fixed at some window widths: never part of FCL behavior
+      const isShell = (el) => el.matches('aside, nav, [role=navigation], [role=complementary]') || !!el.querySelector('nav, [role=navigation]');
+      const top = fixed.filter((el) => !isShell(el) && !fixed.some((o) => o !== el && o.contains(el)));
       return top.map((el) => api.text(el)).filter((t) => t && t.length > 2).join('\n---\n');
     },
     snap(label, extra = {}) {
@@ -361,6 +384,49 @@
       await h.typeCommit(document.querySelector('main tbody input[placeholder="010..."]'), '01000000000');
       await h.click('Save'); await h.idle(); h.snap('saved');
     } },
+    // ---- more write scenarios on the same test shipment (approved by the user 2026-12-03). Must stay before S14.
+    { id: 'S15', write: true, title: "Merge 2x20' (same truck on two 20' containers) + save", run: async (h) => {
+      await openTest(h); await h.click('Edit');
+      const sizes = () => [...document.querySelectorAll('main tbody select[title^="نوع ومقاس"]')];
+      await h.select(sizes()[0], 'DryStandard20'); await h.select(sizes()[1], 'DryStandard20');
+      await h.click('Save'); await h.idle(); h.snap('sizes-20-saved'); await noToast(h);
+      await h.click('Edit');
+      const cars = [...document.querySelectorAll('main tbody input[placeholder="رقم السيارة..."]')];
+      await h.typeCommit(cars[0], 'TST5678'); await blurOut(h, cars[0]);
+      await h.typeCommit(cars[1], 'TST5678'); await blurOut(h, cars[1]);
+      h.snap('merge-prompt');
+      await h.click('Yes, Merge Together', { exact: false }); h.snap('merged'); await noToast(h);
+      await h.click('Save'); await h.idle(); h.snap('merged-saved');
+    } },
+    { id: 'S16', write: true, title: 'Container update (append-only updates modal)', run: async (h) => {
+      await openTest(h);
+      document.querySelector('main tbody div[title^="انقر لفتح وإضافة التحديثات"]').click(); await h.idle();
+      h.snap('updates-modal');
+      await h.type(document.querySelector('input[placeholder="Type the update and press Enter..."]'), 'FCL harness test update');
+      await h.click('+ Add update'); await h.idle(); h.snap('update-added');
+    } },
+    { id: 'S17', write: true, title: 'Save hits "locked by another user" (fake 409) -> conflict modal, draft, restore draft', run: async (h) => {
+      await openTest(h); await h.click('Edit');
+      await h.typeCommit(document.querySelector('main tbody input[placeholder="010..."]'), '01111111111');
+      H.fakes.push({ re: /^PUT \/api\/operations\/[^/?]+\/(import|export)$/, status: 409, response: '{"message":"Operation is locked by another user (FCL harness)"}' });
+      await h.click('Save'); await h.idle(); h.snap('conflict-modal');
+      await h.click('Close and refresh', { exact: false }); await h.idle(); h.snap('conflict-closed'); await noToast(h);
+      await openTest(h); await h.click('Edit'); h.snap('draft-available');
+      await h.click('Restore Draft', { exact: false }); await h.idle(); h.snap('draft-restored'); await noToast(h);
+      await h.click('Cancel'); await h.idle(); h.snap('edit-cancelled');
+    } },
+    { id: 'S18', write: true, title: 'Status -> Delivered, then Reopen from the Delivered archive', run: async (h) => {
+      await openTest(h);
+      document.querySelector('main tbody button[title="Change status"]').click(); await h.idle();
+      await h.click('Delivered', { exact: false, sel: 'main tbody button' }); await h.idle(); h.snap('delivered'); await noToast(h);
+      await h.fresh(); await h.click('Delivered shipments', { starts: true });
+      await h.type(searchBox(), testBl()); await h.idle(); h.snap('in-delivered-archive');
+      await h.click('Reopen', { exact: false, sel: 'main button' }); await h.idle(); h.snap('reopen-modal');
+      const ta = document.querySelector('textarea[placeholder^="Please specify the exact operational reason"]');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, 'FCL harness reopen test');
+      ta.dispatchEvent(new Event('input', { bubbles: true })); await h.idle();
+      await h.click('Confirm Reopen', { exact: false }); await h.idle(); h.snap('reopened');
+    } },
     { id: 'S14', write: true, title: 'Delete the test shipment (soft delete -> Inactive)', run: async (h) => {
       await h.fresh();
       await h.type(searchBox(), testBl());
@@ -368,6 +434,14 @@
       await h.click('Yes, Delete Shipment'); await h.idle(); h.snap('deleted');
     } },
   ];
+  // open the Import tab filtered to the test shipment
+  async function openTest(h) { await h.fresh(); await h.type(searchBox(), testBl()); await h.idle(); }
+  // toasts live 4 s of real time: wait them out so record and replay snapshots don't depend on speed
+  async function noToast(h) {
+    await h.waitFor(() => !/(^|---\n)(SUCCESS|NOTICE|ERROR|WARNING|INFO)\n/.test(h.overlays()), 'toast to close', 10000);
+  }
+  // el.blur() fires no event while the browser window is unfocused: send the focusout React listens to
+  async function blurOut(h, el) { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); await h.idle(); }
   // same value in record and replay (both use the recorded frozen clock)
   function testBl() { return `FCLTEST${(H.fixedNow / 60000).toString(36).toUpperCase()}`; }
 })();

@@ -60,17 +60,17 @@ Paths are relative to `src/pages/internal/operations/OceanTransport/`. `DET` = `
 | 4.3 | Cancel editing (unlock, reload row) | `cancelEditingShipment` | `unlockOperation` | DET:1012 | S12 |
 | 4.4 | Cell edits (generic, mobile, car, driver, merged columns, duplicate car on 20') | `onUpdateCell`, `handleUpdateCell`, `handleMobChange`, `handleCarChange`, `handleDriverChange`, `handleMergedColChange`, `checkDuplicateCarOn20` | — | DET:441, 2707–2765, 2678; DASH:645 | S12 |
 | 4.5 | Save shipment (re-check lock, then PUT import / export; may create missing port) | `handleSaveShipmentAction`, `handleSaveShipment` | `updateImportOperation`, `updateExportOperation`, `createPort` | DET:1171; DASH:856 | S12 (write) |
-| 4.6 | Draft edits: restore / discard | `handleRestoreDraft`, `handleDiscardDraft`, `handleRestoreShipment` | — | DET:1402, 1444; DASH:1294 | — |
-| 4.7 | Save conflict modal: copy as Excel table / discard & view latest / re-acquire & save | `handleCopyConflictData`, `handleDiscardConflictAndRefresh`, `handleRetryLockAndSave`, `copyShipmentRowsToClipboard` | `lockOperation` | DET:1630, 1635, 1461, 1489 | — |
-| 4.8 | Merge / unmerge 2×20' pair, per-column unmerge | `handleMergePair`, `handleUnmergePair`, `toggleUnmerge` | — | DET:2576, 2645, 2567 | — |
-| 4.9 | Container updates (modal and drawer) | `openUpdatesModal`, `handleAddUpdate`, `handleDrawerAddUpdate`, `persistContainerUpdate` | `addContainerUpdate` | DET:2101, 2231, 2274, 2171 | — |
+| 4.6 | Draft edits: restore / discard | `handleRestoreDraft`, `handleDiscardDraft`, `handleRestoreShipment` | — | DET:1402, 1444; DASH:1294 | S17 (write; draft restore) |
+| 4.7 | Save conflict modal: copy as Excel table / discard & view latest / re-acquire & save | `handleCopyConflictData`, `handleDiscardConflictAndRefresh`, `handleRetryLockAndSave`, `copyShipmentRowsToClipboard` | `lockOperation` | DET:1630, 1635, 1461, 1489 | S17 (fake 409; modal + close & refresh) |
+| 4.8 | Merge / unmerge 2×20' pair, per-column unmerge | `handleMergePair`, `handleUnmergePair`, `toggleUnmerge` | — | DET:2576, 2645, 2567 | S15 (write; merge only) |
+| 4.9 | Container updates (modal and drawer) | `openUpdatesModal`, `handleAddUpdate`, `handleDrawerAddUpdate`, `persistContainerUpdate` | `addContainerUpdate` | DET:2101, 2231, 2274, 2171 | S16 (write; modal only) |
 
 ## 5. Status, reopen, delete, history
 
 | # | Action | Handler | Backend call | Where | UI |
 |---|---|---|---|---|---|
-| 5.1 | Change status Open / Delivered | `handleStatusToggle`, `handleToggleStatus` | `deliverOperation`, `reopenOperation` | DET:2031; DASH:688 | — (write) |
-| 5.2 | Reopen (row, delivered list, delivered details) with reason | `openReopenModal`, `openReopenModalForOp`, `handleConfirmReopen`, `handleReopenOperation` | `reopenOperation` | DET:1973, 1987, 2002; DASH:778 | — (write) |
+| 5.1 | Change status Open / Delivered | `handleStatusToggle`, `handleToggleStatus` | `deliverOperation`, `reopenOperation` | DET:2031; DASH:688 | S18 (write; → Delivered) |
+| 5.2 | Reopen (row, delivered list, delivered details) with reason | `openReopenModal`, `openReopenModalForOp`, `handleConfirmReopen`, `handleReopenOperation` | `reopenOperation` | DET:1973, 1987, 2002; DASH:778 | S18 (write; delivered list) |
 | 5.3 | Delete (soft) → Inactive archive | `openDeleteModal`, `handleConfirmDelete`, `handleDeleteOperation` | `deleteOperation` | DET:1905, 1924; DASH:813 | S14 (write) |
 | 5.4 | Status history timeline | `openStatusHistoryModal`, `openStatusHistoryForOp`, `resolveUserName` | `getOperationStatusAudits` | DET:2348, 2465 | S7 |
 

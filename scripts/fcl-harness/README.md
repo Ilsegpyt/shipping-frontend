@@ -7,7 +7,7 @@ Proves the FCL (Ocean Transport) screens behave the same after the split. No new
 |---|---|---|---|
 | Static | every function/handler name, every `operationsService` call site, JSX event wiring (`onClick -> handler`), all UI text, exact text of every top-level declaration (moves allowed), and every name in the behavior map | `static-check.mjs` | `snapshots/before/static-inventory.json` |
 | Logic | 265 fixed inputs → outputs of `fclRules`, `fclEngine`, `operationsAdapter`, `tptEngine` (incl. the Excel file content), `constants`, and the pure helpers inside `DataEntryTab.jsx`, `AnalyticsTab.jsx`, `OceanTransportDashboard.jsx` (pulled out by name, so they are found after moving). Clock frozen at 2026-06-15 10:30 UTC, TZ Africa/Cairo | `logic-golden.mjs` | `snapshots/before/logic.json` |
-| UI | 31 snapshots from browser scenarios S1–S14 incl. one test shipment create → edit & save → delete (see `docs/fcl-behavior-map.md` "UI" column): rendered page text, open modal/toast text, every FCL request (method + URL + JSON body), downloads (Excel hash), clipboard / mailto | `ui-harness.inject.mjs`, `ui-compare.mjs` | `snapshots/before/ui-scenarios.json` + `ui-network.json` (local only, real data, git-ignored) |
+| UI | 46 snapshots from browser scenarios S1–S18 incl. one test shipment create → edit & save → merge 2x20' → container update → lock conflict (fake 409) + draft restore → Delivered → reopen → delete (see `docs/fcl-behavior-map.md` "UI" column): rendered page text, open modal/toast text, every FCL request (method + URL + JSON body), downloads (Excel hash), clipboard / mailto | `ui-harness.inject.mjs`, `ui-compare.mjs` | `snapshots/before/ui-scenarios.json` + `ui-network.json` (local only, real data, git-ignored) |
 
 ## After each split stage
 
@@ -24,6 +24,9 @@ Static check options:
 - `--strict` — also fail on JSX wiring changes and new UI text (use for the pure "move code" stages).
 
 ## UI replay (Claude does this in the built-in browser)
+
+Fake answers: `H.fakes` holds one-shot responses (e.g. S17 answers the save PUT with 409 "locked by another user").
+They are used in record and replay alike and never reach the backend. App sidebar/nav is ignored in modal snapshots.
 
 1. Start the frontend dev server (`.claude/launch.json` → `frontend`) and the receiver:
    `node scripts/fcl-harness/ui-receiver.mjs` (port 5299, localhost only; serves the recorder and saves results).

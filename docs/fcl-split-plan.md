@@ -12,7 +12,7 @@ Behavior must stay identical. Every stage is verified by `scripts/fcl-harness` (
 - JSX extraction is done mechanically (`eslint-scope` free-variable analysis): parent variables → props,
   module imports → re-imported in the new file. The script refuses blocks that assign to parent variables.
 - Verify: `run-all.mjs --allow-changed=DataEntryTab` (STATIC + LOGIC), `npm run build`, `npm run lint` (no new errors),
-  and the UI replay (31 snapshots) whenever rendering changes.
+  and the UI replay (46 snapshots) whenever rendering changes.
 
 ## Shape of the file (after stage 2)
 
@@ -34,7 +34,7 @@ Behavior must stay identical. Every stage is verified by `scripts/fcl-harness` (
 | 2 | **Modals & drawers → components** (this stage): `PairMergePromptModal`, `UpdatesModal`, `ReopenOperationModal`, `DeleteOperationModal`, `SaveConflictModal`, `ContainerCountModal`, `StatusHistoryDrawer`, `InactiveDetailsDrawer`, `DeliveredDetailsDrawer`, `ActiveDetailsDrawer`, `InternalToast` | JSX → component | low | yes |
 | 3 | Archive views → `InactiveOperationsView` (≈330 lines) and `DeliveredOperationsView` (≈300 lines), plus the two `<datalist>` blocks → `LookupDatalists` (done; file 7,076 → 6,449 lines) | JSX → component | low | yes |
 | 4 | Top strip: `DirectionTabsBar` (section 2) and `FiltersToolbar` (sections 3–4) (done; 6,449 → 5,966 lines) | JSX → component | low–medium (many filter props) | yes |
-| 5 | `NewOperationForm` (section 1, ≈360 lines) | JSX → component | medium (form refs, `FastDateInput`/`FastTimeInput`, keyboard focus) | yes |
+| 5 | `NewOperationForm` (section 1, ≈360 lines) (done; 5,966 → 5,641 lines) | JSX → component | medium (form refs, `FastDateInput`/`FastTimeInput`, keyboard focus) | yes |
 | 6 | Pure derived data → `dataEntry/lib/`: lookup option builders (`customerOptions` … `transporterOptions` bodies), `isShipmentMatch`, `exportArchiveFilter`, grouping/filter/pagination math (`groupedShipments`, `filteredShipments`, `pagePairedDeduction`, `paginatedShipments`) as plain functions called from the same `useMemo`s | logic move | medium | yes (+ LOGIC cases already pull helpers by name) |
 | 7 | Hooks, one per stage, each keeping its hook calls in the same order inside the hook: | state + handlers → custom hook | medium–high | yes |
 | 7a | `useServerPaging` — `isServerSide`, `serializeFilters`, `fetchSeqRef`, `clearTabPagesCache`, `fetchServerPage` + their effects | | | |
@@ -50,9 +50,9 @@ Why this order:
 - Stages 2–5 only move render code; any mistake shows up as a build/lint error or a UI snapshot diff.
 - Stage 6 moves pure math that LOGIC + UI already cover.
 - Hooks (7) change where state lives; doing them after the JSX is out keeps each diff small. The lock/edit/save hook
-  goes last because it has the most side effects and the UI payload checks only cover create/edit/delete (S11–S14).
+  goes last because it has the most side effects and take-over is still not covered by a UI scenario.
 - The table row (8) is last: it closes over almost everything, so it is easiest once the hooks have named the pieces.
 
-Not covered by UI payload checks (static wiring only): status toggle, reopen, FCL/customs approve, merge 2x20',
-container updates, take-over lock, drafts/conflict modal, details drawer, PDF/email. Stages touching these
-(7b–7g) should add a few LOGIC or UI cases first if possible.
+Not covered by UI scenarios (static wiring only): take-over lock, discard draft, re-acquire & save, unmerge,
+drawer updates, FCL/customs approve, PDF dashboard. Reopen, merge 2x20', container updates, status toggle, the conflict
+modal and draft restore are covered by S15–S18 (added 2026-12-03).
