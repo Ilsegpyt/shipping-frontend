@@ -252,8 +252,10 @@
   function activeKeys(kind, row) {
     return entryKeys[kind].filter((k) => !inactive(kind, k, row));
   }
+  // Entry fields lock after create. Ocean Import exceptions: ETA date and clearance type stay editable.
+  const OCEAN_IMPORT_EDITABLE_ENTRY_KEYS = ["etaDate", "clearanceType"];
   function locked(kind, key) {
-    return entryKeys[kind].includes(key) && !(kind === "OceanImport" && key === "etaDate");
+    return entryKeys[kind].includes(key) && !(kind === "OceanImport" && OCEAN_IMPORT_EDITABLE_ENTRY_KEYS.includes(key));
   }
   // Split shipments carry one type per container in `containers`
   // (API rows: [{ ordinal, containerType }], edit drafts: ["20", "40"]). Merged ones use `containerType`.
@@ -281,6 +283,7 @@
     OceanImport: [
       "hbl", "customsDeclarations", "numberOfContainers", "containerType", "containers", "shippingLine", "commodity", "pod", "terminal",
       "etaDate", "ataDate", "freeTime", "dateOfFreeTimeEnd", "doDate", "missingDocs", "track", "inspectionDate", "currentStage",
+      "clearanceType",
     ],
     OceanExport: ["customsArea", "containerType", "containers", "cutoff", "loadingDate", "certificateDate", "dateOfCoo", "dateOfReceivingForm13"],
     Domestic: ["missingDocs", "dateOfReceivingMissingDocs"],

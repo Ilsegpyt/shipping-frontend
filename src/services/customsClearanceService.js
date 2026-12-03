@@ -180,7 +180,7 @@ const customsClearanceService = {
         await api.post(`/api/customs-clearance/finance/${id}/approve`, { kind, note: note.trim() || null });
     },
 
-    // mode: 'Defer' (deferredUntilDate 'YYYY-MM-DD', after today) | 'OnHold'
+    // mode: 'Defer' only (deferredUntilDate 'YYYY-MM-DD', after today)
     excludeFinance: async (id, { kind = 'Arrival', mode, deferredUntilDate = null, note = '' }) => {
         await api.post(`/api/customs-clearance/finance/${id}/exclude`, {
             kind,

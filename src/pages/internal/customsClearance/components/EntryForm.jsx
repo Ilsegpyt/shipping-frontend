@@ -118,8 +118,8 @@ export default function EntryForm({ collapsed, setCollapsed }) {
           <button type="button" className="ebtn" onClick={reset} disabled={busy}>{t("Reset inputs", "مسح الإدخال")}</button>
           <span className="ophint">
             {t(
-              "Entry fields lock after creation, except the ETA date. Complete follow-up fields in the table with Edit.",
-              "حقول الإدخال بتتقفل بعد الإنشاء، ماعدا تاريخ الوصول المتوقع. كمّل المتابعة من الجدول بزرار تعديل.",
+              "Entry fields lock after creation, except the ETA date and the Ocean import clearance type. Complete follow-up fields in the table with Edit.",
+              "حقول الإدخال بتتقفل بعد الإنشاء، ماعدا تاريخ الوصول المتوقع ونوع البيان في الوارد البحري. كمّل المتابعة من الجدول بزرار تعديل.",
             )}
           </span>
         </div>

@@ -11,7 +11,6 @@ import {
   FileSpreadsheet,
   History as HistoryIcon,
   PackageCheck,
-  PauseCircle,
   Pencil,
   Plus,
   RefreshCw,
@@ -35,7 +34,7 @@ import { apiError, useApp } from "../appContext.js";
 //   Forecast   Arrival: Today <= ETA <= Today + 15 · Release: ATA <= Today <= ATA + 15 and a release stage
 //   Request    Arrival: ETA = tomorrow · Release: stage "Customs Pricing has been completed…"; plus restored / due deferred
 //   Approved   approved from the request list (Screen 3); batch-approve moves them to History (Screen 4)
-//   Excluded   on hold, or deferred to a later date (shown inside the Finance Request tab)
+//   Excluded   deferred to a later date (shown inside the Finance Request tab)
 const PAGE_SIZES = [10, 20, 50, 100];
 const BASE_CURRENCIES = ["egp", "eur", "usd"];
 const CANCELED = (err) => err?.code === "ERR_CANCELED" || err?.name === "CanceledError";
@@ -279,7 +278,7 @@ export default function FinanceView() {
           `شحنات الوارد البحري المفتوحة اللي ETA بتاعها من النهارده لحد ${date(addDays(today, 15))} (15 يوم).`,
         ),
     Request: excludedView
-      ? t("Excluded requests: on hold, or deferred to a later date. Restore one to send it back to the request list.", "الطلبات المستبعدة: موقوفة أو مؤجلة لتاريخ لاحق. استرجع أي طلب علشان يرجع لقائمة الطلبات.")
+      ? t("Excluded requests: deferred to a later date. Restore one to send it back to the request list.", "الطلبات المستبعدة: مؤجلة لتاريخ لاحق. استرجع أي طلب علشان يرجع لقائمة الطلبات.")
       : release
         ? t(
             "Shipments whose customs pricing is completed (duties pending approval, awaiting client confirmation, or duties paid), plus deferred requests that are due and restored ones.",
@@ -415,7 +414,7 @@ export default function FinanceView() {
                     onClick={() => switchExcluded(true)}
                     className={`px-3 py-1.5 rounded-lg cursor-pointer transition ${excludedView ? "bg-white text-amber-800 shadow-2xs" : "text-slate-500 hover:text-slate-700"}`}
                   >
-                    {t("Excluded / On Hold", "مستبعدة / موقوفة")}
+                    {t("Excluded / Deferred", "مستبعدة / مؤجلة")}
                     {kindCounts && <span className="ms-1.5 text-slate-400">{fmtN(kindCounts.excluded)}</span>}
                   </button>
                 </div>
@@ -784,18 +783,11 @@ function RequestState({ row: r, t, date, excludedView, ar, release }) {
   if (excludedView) {
     return (
       <div className="space-y-0.5">
-        {r.financeStatus === "OnHold" ? (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 font-semibold">
-            <PauseCircle size={11} />
-            {t("On hold", "موقوفة")}
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
-            <CalendarClock size={11} />
-            {t("Deferred to ", "مؤجلة لـ ")}
-            {date(r.deferredUntilDate)}
-          </span>
-        )}
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
+          <CalendarClock size={11} />
+          {t("Deferred to ", "مؤجلة لـ ")}
+          {date(r.deferredUntilDate)}
+        </span>
         {r.note && (
           <div className="text-[10.5px] text-slate-500 max-w-[260px] truncate" dir="auto" title={r.note}>
             {r.note}
@@ -1099,42 +1091,27 @@ function ExcludeModal({ row, kind, today, onClose, onDone }) {
   const { fmt } = useApp();
   const { t } = fmt;
   const tomorrow = addDays(today, 1);
-  const [mode, setMode] = useState("Defer");
   const [until, setUntil] = useState(tomorrow);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  // Defer is the only way to exclude a request (On hold was removed).
   const submit = async () => {
-    if (mode === "Defer" && (!until || until < tomorrow)) {
+    if (!until || until < tomorrow) {
       setError(t("Choose a date after today.", "اختار تاريخ بعد النهارده."));
       return;
     }
     setBusy(true);
     setError("");
     try {
-      await customsClearanceService.excludeFinance(row.id, { kind, mode, deferredUntilDate: until, note });
-      onDone(mode === "Defer" ? t("Deferred: it returns to the request list on that date.", "اتأجل: هيرجع لقائمة الطلبات في التاريخ ده.") : t("Put on hold.", "اتوقف."));
+      await customsClearanceService.excludeFinance(row.id, { kind, mode: "Defer", deferredUntilDate: until, note });
+      onDone(t("Deferred: it returns to the request list on that date.", "اتأجل: هيرجع لقائمة الطلبات في التاريخ ده."));
     } catch (err) {
       setError(apiError(err, "Could not exclude the request."));
       setBusy(false);
     }
   };
-
-  const option = (key, icon, title, hint) => (
-    <button
-      type="button"
-      onClick={() => setMode(key)}
-      aria-pressed={mode === key}
-      className={`text-start p-3 rounded-xl border transition cursor-pointer ${mode === key ? "border-amber-400 bg-amber-50 ring-2 ring-amber-200" : "border-slate-200 bg-white hover:bg-slate-50"}`}
-    >
-      <div className="flex items-center gap-1.5 font-bold text-slate-800">
-        {icon}
-        {title}
-      </div>
-      <div className="text-[10.5px] text-slate-500 mt-0.5">{hint}</div>
-    </button>
-  );
 
   return (
     <ModalShell
@@ -1158,21 +1135,16 @@ function ExcludeModal({ row, kind, today, onClose, onDone }) {
         </>
       }
     >
-      <div className="grid grid-cols-2 gap-2.5">
-        {option("Defer", <CalendarClock size={13} className="text-amber-600" />, t("Defer to date", "تأجيل لتاريخ"), t("Back on the request list on that date.", "يرجع لقائمة الطلبات في التاريخ ده."))}
-        {option("OnHold", <PauseCircle size={13} className="text-slate-600" />, t("On hold", "إيقاف"), t("Stays out until restored by hand.", "يفضل برّه لحد ما يتسترجع يدوي."))}
-      </div>
-      {mode === "Defer" && (
-        <label className="block space-y-1">
-          <span className="font-semibold text-slate-600">{t("Defer until (Cairo date)", "التأجيل لحد (تاريخ القاهرة)")}</span>
-          <div className="flex items-center gap-2">
-            <input type="date" min={tomorrow} value={until} onChange={(e) => setUntil(e.target.value)} className={NOTE_CLASS + " max-w-[180px]"} />
-            <button type="button" onClick={() => setUntil(tomorrow)} className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-semibold cursor-pointer">
-              {t("Next request (tomorrow)", "الطلب الجاي (بكرة)")}
-            </button>
-          </div>
-        </label>
-      )}
+      <p className="text-slate-600">{t("The request is deferred and comes back to the request list on that date.", "الطلب هيتأجل ويرجع لقائمة الطلبات في التاريخ ده.")}</p>
+      <label className="block space-y-1">
+        <span className="font-semibold text-slate-600">{t("Defer until (Cairo date)", "التأجيل لحد (تاريخ القاهرة)")}</span>
+        <div className="flex items-center gap-2">
+          <input type="date" min={tomorrow} value={until} onChange={(e) => setUntil(e.target.value)} className={NOTE_CLASS + " max-w-[180px]"} />
+          <button type="button" onClick={() => setUntil(tomorrow)} className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-semibold cursor-pointer">
+            {t("Next request (tomorrow)", "الطلب الجاي (بكرة)")}
+          </button>
+        </div>
+      </label>
       <label className="block space-y-1">
         <span className="font-semibold text-slate-600">{t("Reason (optional)", "السبب (اختياري)")}</span>
         <textarea rows={2} maxLength={500} dir="auto" value={note} onChange={(e) => setNote(e.target.value)} className={NOTE_CLASS} />
