@@ -652,33 +652,18 @@ export default function DataEntryTab({
     if (!shipRows || shipRows.length === 0) return;
 
     // Client-side validations adhering to backend Validators
-    if (currentDir === 'Export') {
-      for (let i = 0; i < shipRows.length; i++) {
-        const r = shipRows[i];
-        if (r.cntr && r.cntr.trim().length > 11) {
-          setShipmentErrors((prev) => ({
-            ...prev,
-            [shipRef]:
-              lang === 'ar'
-                ? `رقم الحاوية لا يمكن أن يتجاوز 11 حرفاً في الصادر (الحاوية #${i + 1})`
-                : `Container number cannot exceed 11 characters in Export`,
-          }));
-          return;
-        }
-      }
-    } else {
-      for (let i = 0; i < shipRows.length; i++) {
-        const r = shipRows[i];
-        if (r.cntr && r.cntr.trim().length > 20) {
-          setShipmentErrors((prev) => ({
-            ...prev,
-            [shipRef]:
-              lang === 'ar'
-                ? `رقم الحاوية لا يمكن أن يتجاوز 20 حرفاً (الحاوية #${i + 1})`
-                : `Container number cannot exceed 20 characters in Import`,
-          }));
-          return;
-        }
+    // Matches OperationContainers.ContainerNumber nvarchar(11) for both Import and Export.
+    for (let i = 0; i < shipRows.length; i++) {
+      const r = shipRows[i];
+      if (r.cntr && r.cntr.trim().length > 11) {
+        setShipmentErrors((prev) => ({
+          ...prev,
+          [shipRef]:
+            lang === 'ar'
+              ? `رقم الحاوية لا يمكن أن يتجاوز 11 حرفاً (الحاوية #${i + 1})`
+              : `Container number cannot exceed 11 characters (container #${i + 1})`,
+        }));
+        return;
       }
     }
 
