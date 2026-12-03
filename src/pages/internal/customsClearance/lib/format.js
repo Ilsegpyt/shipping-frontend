@@ -10,7 +10,7 @@ export const reportExportFields = (k) => [...C.reportFields(k)];
 
 export const fieldColor = (f) => ["#9BBB59", "#4BACC6", "#C0504D", "#FF66FF"][f.group] || "#8FA3B4";
 export const fieldWidth = (f) =>
-  f.key === "acidNumber" ? 200 : f.type === "note" ? 240 : ["date", "datetime"].includes(f.type) ? 190 : 160;
+  f.key === "currentStage" ? 280 : f.key === "acidNumber" ? 200 : f.type === "note" ? 240 : ["date", "datetime"].includes(f.type) ? 190 : 160;
 export const inputType = (f) => (f?.type === "date" ? "date" : f?.type === "datetime" ? "datetime-local" : "text");
 
 const OPTION_LABELS = {

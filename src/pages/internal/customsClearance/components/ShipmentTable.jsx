@@ -555,7 +555,18 @@ export default function ShipmentTable({ scope }) {
                   else
                     inner = (
                       <>
-                        <span className="truncate" dir="auto">{disabled ? "—" : display(read(f.key), f)}</span>
+                        {f.key === "currentStage" ? (
+                          // Long stage names wrap to two lines instead of being cut; full text on hover.
+                          <span
+                            dir="auto"
+                            title={disabled ? undefined : display(read(f.key), f)}
+                            style={{ whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.3, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}
+                          >
+                            {disabled ? "—" : display(read(f.key), f)}
+                          </span>
+                        ) : (
+                          <span className="truncate" dir="auto">{disabled ? "—" : display(read(f.key), f)}</span>
+                        )}
                         {alertLevel[f.key] && (
                           <span className={"ccl-alert-badge tone-" + alertTone(alertLevel[f.key])}>
                             {alertBadge(t, f.key, alertLevel[f.key], read(f.key), alertsSummary?.today)}
