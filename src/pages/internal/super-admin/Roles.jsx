@@ -838,10 +838,10 @@ export default function Roles() {
                     <button
                         type="button"
                         onClick={() => setError('')}
-                        className="text-brand-danger hover:text-brand-danger font-bold px-2 py-0.5 rounded cursor-pointer"
-                        title="إغلاق"
+aria-label="Dismiss error"
+                         className="ils-dashboard-modal-close"
                     >
-                        ✕
+                        <X className="h-5 w-5" aria-hidden="true" />
                     </button>
                 </div>
             )}
@@ -1105,7 +1105,7 @@ export default function Roles() {
 
                                 aria-label="Close modal"
 
-                                className="rounded-none p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-modal-close"
 
                             >
 
@@ -1143,7 +1143,7 @@ export default function Roles() {
 
                                     htmlFor="new-role-name"
 
-                                    className="mb-2 block text-sm font-medium text-brand-text"
+                                    className="ils-dashboard-field-label"
 
                                 >
 
@@ -1172,7 +1172,7 @@ export default function Roles() {
 
                                     }
 
-                                    className="h-11 w-full rounded-none border border-brand-border px-3 text-sm text-brand-text outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue disabled:cursor-not-allowed disabled:bg-brand-surface-tint"
+                                    className="ils-dashboard-field"
 
                                 />
                                 <ApiFieldError errors={addRoleErrorFields} field="name" />
@@ -1185,7 +1185,7 @@ export default function Roles() {
 
                                     htmlFor="new-role-description"
 
-                                    className="mb-2 block text-sm font-medium text-brand-text"
+                                    className="ils-dashboard-field-label"
 
                                 >
 
@@ -1214,7 +1214,7 @@ export default function Roles() {
 
                                     }
 
-                                    className="w-full rounded-none border border-brand-border px-3 py-3 text-sm text-brand-text outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue disabled:cursor-not-allowed disabled:bg-brand-surface-tint"
+                                    className="ils-dashboard-field"
 
                                 />
                                 <ApiFieldError errors={addRoleErrorFields} field="description" />
@@ -1343,7 +1343,7 @@ export default function Roles() {
 
                                 aria-label="Close modal"
 
-                                className="rounded-none p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-modal-close"
 
                             >
 
@@ -1373,7 +1373,7 @@ export default function Roles() {
 
                                     htmlFor="permission-select"
 
-                                    className="mb-2 block text-sm font-medium text-brand-text"
+                                    className="ils-dashboard-field-label"
 
                                 >
 
@@ -1747,7 +1747,7 @@ export default function Roles() {
 
                                 disabled={activatingRole}
 
-                                className="rounded-none border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-button ils-dashboard-button--secondary"
 
                             >
 
@@ -1871,7 +1871,7 @@ export default function Roles() {
 
                                 disabled={deactivatingRole}
 
-                                className="rounded-none border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-button ils-dashboard-button--secondary"
 
                             >
 
@@ -2011,7 +2011,7 @@ export default function Roles() {
 
                                 disabled={revokingPermission !== null}
 
-                                className="rounded-none border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-button ils-dashboard-button--secondary"
 
                             >
 

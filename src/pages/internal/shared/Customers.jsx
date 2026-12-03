@@ -1,3 +1,4 @@
+import { DashboardPagination } from "../../../components/dashboard/DashboardUI";
 import { DetailSkeleton } from "../../../components/dashboard/DashboardContentSkeleton";
 import TableSkeleton from "../../../components/common/TableSkeleton";
 import DashboardFilterDropdown from "../../../components/dashboard/DashboardFilterDropdown";
@@ -5,7 +6,7 @@ import { sanitizePhoneInput } from "../../../utils/phoneInput.js";
 import ApiFieldError from "../../../components/common/ApiFieldError";
 import { DashboardActionItem } from "../../../components/dashboard/DashboardUI";
 import "../../../components/dashboard/management-customers.css";
-import { DashboardActionMenu, DashboardButton, DashboardPageHeader, DashboardToolbar, DashboardSearchField } from "../../../components/dashboard/DashboardUI";
+import { DashboardActionMenu, DashboardButton, DashboardPageHeader, DashboardToolbar, DashboardSearchField,DashboardTableSurface } from "../../../components/dashboard/DashboardUI";
 import { DashboardStatusBadge } from "../../../components/dashboard/DashboardUI";
 import ManagementHeaderTitle from "../../../components/dashboard/ManagementHeaderTitle";
 import { useEffect, useMemo, useState } from 'react';
@@ -21,8 +22,6 @@ import {
     MoreHorizontal,
     Eye,
     Pencil,
-    Ban,
-    CheckCircle2,
     Mail,
     Trash2,
     LogIn,
@@ -649,10 +648,10 @@ export default function Customers() {
                         <button
                             type="button"
                             onClick={() => setError('')}
-                            className="text-brand-danger hover:text-brand-danger font-bold px-2 py-0.5 rounded cursor-pointer"
-                            title="إغلاق"
+aria-label="Dismiss error"
+                             className="ils-dashboard-modal-close"
                         >
-                            ✕
+                             <X className="h-5 w-5" aria-hidden="true" />
                         </button>
                     </div>
                 )}
@@ -660,7 +659,7 @@ export default function Customers() {
                 {!loading && !error && (
                     <>
                         {/* Customers Table */}
-                        <div className="ils-dashboard-table-surface">
+                        <DashboardTableSurface>
                             <div className="flex flex-col gap-1 border-b border-brand-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
                                     <h2 className="text-sm font-semibold text-brand-text">
@@ -687,7 +686,7 @@ export default function Customers() {
                                                 <th className="w-12 px-4 py-3.5 text-left">
                                                     <input
                                                         type="checkbox"
-                                                        className="h-4 w-4 rounded border-brand-border text-brand-text focus:ring-brand-border"
+                                                        className="h-4 w-4 rounded-none border-brand-border text-brand-text focus:ring-brand-border"
                                                         checked={
                                                             filteredCustomers.length >
                                                             0 &&
@@ -768,7 +767,7 @@ export default function Customers() {
                                                             <td className="px-4 py-4 align-middle">
                                                                 <input
                                                                     type="checkbox"
-                                                                    className="h-4 w-4 rounded border-brand-border text-brand-text focus:ring-brand-border"
+                                                                    className="h-4 w-4 rounded-none border-brand-border text-brand-text focus:ring-brand-border"
                                                                     checked={selectedCustomerIds.includes(
                                                                         customer.id
                                                                     )}
@@ -849,15 +848,13 @@ export default function Customers() {
                                                                         customer.id
                                                                     );
                                                                 }}
-                                                                className="rounded-none p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-text"
+                                                                className="ils-dashboard-action-trigger"
                                                                 id={`customer-actions-${customer.id}`}
                                                                 aria-label="Customer actions"
                                                                 aria-expanded={openActionsId === customer.id}
                                                                 aria-haspopup="menu"
                                                             >
-                                                                <MoreHorizontal
-                                                                    size={18}
-                                                                />
+                                                                <MoreHorizontal size={20} />
                                                             </button>
 
                                                             {openActionsId ===
@@ -971,54 +968,30 @@ export default function Customers() {
                                     </tbody>
                                 </table>
                             </div>
-                        </div>
-
                         {/* Pagination */}
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <p className="text-xs text-brand-muted">
-                                Showing page {pageNumber} of {totalPages} ·{' '}
-                                {totalCount} total customer
-                                {totalCount === 1 ? '' : 's'}
-                            </p>
-
-                            <div className="flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={handlePreviousPage}
-                                    disabled={pageNumber === 1}
-                                    className="rounded-none border border-brand-border bg-brand-surface px-3.5 py-2 text-sm font-medium text-brand-text shadow-sm transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                    Previous
-                                </button>
-
-                                <span className="min-w-20 text-center text-sm font-medium text-brand-muted">
-                                    {pageNumber} / {totalPages}
-                                </span>
-
-                                <button
-                                    type="button"
-                                    onClick={handleNextPage}
-                                    disabled={pageNumber >= totalPages}
-                                    className="rounded-none border border-brand-border bg-brand-surface px-3.5 py-2 text-sm font-medium text-brand-text shadow-sm transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                    Next
-                                </button>
-                            </div>
-                        </div>
+                        <DashboardPagination
+                            page={pageNumber}
+                            totalPages={totalPages}
+                            totalItems={totalCount}
+                            pageSize={PAGE_SIZE}
+                            onPrevious={handlePreviousPage}
+                            onNext={handleNextPage}
+                        />
+                        </DashboardTableSurface>
                     </>
                 )}
 
                 {/* Delete Confirmation Modal */}
                 {isDeleteModalOpen && (
                     <div
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/50 p-4 backdrop-blur-[2px]"
+                        className="ils-dashboard-modal-overlay"
                         onClick={closeDeleteConfirmation}
                     >
                         <div
-                            className="ils-dashboard-dialog-panel w-full max-w-md overflow-hidden rounded-none bg-brand-surface shadow-2xl"
+                            className="ils-dashboard-modal-panel ils-dashboard-modal-panel--confirm"
                             onClick={(event) => event.stopPropagation()}
                         >
-                            <div className="flex items-start justify-between border-b border-brand-border px-6 py-5">
+                            <div className="ils-dashboard-modal-header flex items-center justify-between gap-4">
                                 <div>
                                     <h2 className="text-lg font-semibold text-brand-text">
                                         Delete Selected Customers
@@ -1032,7 +1005,7 @@ export default function Customers() {
                                     type="button"
                                     onClick={closeDeleteConfirmation}
                                     disabled={isDeleting}
-                                    className="rounded-none p-1.5 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:opacity-50"
+                                    className="ils-dashboard-modal-close"
                                     aria-label="Close"
                                 >
                                     <X size={20} />
@@ -1062,12 +1035,12 @@ export default function Customers() {
                                 </p>
                             </div>
 
-                            <div className="flex justify-end gap-2 border-t border-brand-border px-6 py-4">
+                            <div className="ils-dashboard-modal-footer">
                                 <button
                                     type="button"
                                     onClick={closeDeleteConfirmation}
                                     disabled={isDeleting}
-                                    className="rounded-none border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-text hover:bg-brand-surface-tint disabled:opacity-50"
+                                    className="ils-dashboard-button ils-dashboard-button--secondary"
                                 >
                                     Cancel
                                 </button>
@@ -1075,7 +1048,7 @@ export default function Customers() {
                                     type="button"
                                     onClick={handleConfirmDelete}
                                     disabled={isDeleting}
-                                    className="rounded-none bg-brand-danger px-4 py-2.5 text-sm font-semibold text-brand-inverse hover:bg-brand-danger disabled:opacity-50"
+                                    className="ils-dashboard-button ils-dashboard-button--danger"
                                 >
                                     {isDeleting
                                         ? 'Deleting...'
@@ -1088,9 +1061,9 @@ export default function Customers() {
 
                 {/* Add Customer Modal */}
                 {isAddModalOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/50 p-4 backdrop-blur-[2px]">
-                        <div className="ils-dashboard-dialog-panel w-full max-w-lg overflow-hidden rounded-none bg-brand-surface shadow-2xl">
-                            <div className="flex items-start justify-between border-b border-brand-border px-6 py-5">
+                    <div className="ils-dashboard-modal-overlay">
+                        <div className="ils-dashboard-modal-panel ils-dashboard-modal-panel--form">
+                            <div className="ils-dashboard-modal-header flex items-center justify-between gap-4">
                                 <div>
                                     <h2 className="text-lg font-semibold text-brand-text">
                                         Add Customer
@@ -1103,7 +1076,7 @@ export default function Customers() {
                                     type="button"
                                     onClick={closeAddCustomerModal}
                                     disabled={creatingCustomer}
-                                    className="rounded-none p-1.5 text-brand-neutral hover:bg-brand-surface-muted disabled:opacity-50"
+                                    className="ils-dashboard-modal-close"
                                 >
                                     <X size={20} />
                                 </button>
@@ -1135,10 +1108,10 @@ export default function Customers() {
                                                     : ''
                                             }
                                         >
-                                            <label className="mb-1.5 block text-sm font-medium text-brand-text">
+                                            <label className="ils-dashboard-field-label">
                                                 {label}
                                             </label>
-                                            <input
+                                            <input aria-invalid={Boolean(createFields[name.toLowerCase()]?.length)}
                                                 onInput={name === 'ownerPhone' ? sanitizePhoneInput : undefined}
                                                 type={
                                                     name === 'ownerEmail'
@@ -1154,7 +1127,7 @@ export default function Customers() {
                                                 }
                                                 required={name !== 'industry'}
                                                 disabled={creatingCustomer}
-                                                className="w-full rounded-none border border-brand-border px-3.5 py-2.5 text-sm outline-none transition focus:border-brand-border focus:ring-2 focus:ring-brand-border disabled:bg-brand-surface-tint"
+                                                className="ils-dashboard-field"
                                                 placeholder={placeholder}
                                             />
 <ApiFieldError errors={createFields} field={name} />
@@ -1162,19 +1135,19 @@ export default function Customers() {
                                     ))}
                                 </div>
 
-                                <div className="flex justify-end gap-2 border-t border-brand-border pt-4">
+                                <div className="ils-dashboard-modal-footer ils-dashboard-modal-footer--inset">
                                     <button
                                         type="button"
                                         onClick={closeAddCustomerModal}
                                         disabled={creatingCustomer}
-                                        className="rounded-none border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-text hover:bg-brand-surface-tint disabled:opacity-50"
+                                        className="ils-dashboard-button ils-dashboard-button--secondary"
                                     >
                                         Cancel
                                     </button>
                                     <button
                                         type="submit"
                                         disabled={creatingCustomer}
-                                        className="rounded-none bg-brand-primary px-4 py-2.5 text-sm font-semibold text-brand-inverse hover:bg-brand-primary-hover disabled:opacity-50"
+                                        className="ils-dashboard-button ils-dashboard-button--primary"
                                     >
                                         {creatingCustomer
                                             ? 'Creating...'
@@ -1188,9 +1161,9 @@ export default function Customers() {
 
                 {/* Customer Details Modal */}
                 {isDetailsModalOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/50 p-4 backdrop-blur-[2px]">
-                        <div className="ils-dashboard-dialog-panel w-full max-w-2xl overflow-hidden rounded-none bg-brand-surface shadow-2xl">
-                            <div className="flex items-start justify-between border-b border-brand-border px-6 py-5">
+                    <div className="ils-dashboard-modal-overlay">
+                        <div className="ils-dashboard-modal-panel ils-dashboard-details-modal">
+                            <div className="ils-dashboard-modal-header flex items-center justify-between gap-4">
                                 <div>
                                     <h2 className="text-lg font-semibold text-brand-text">
                                         Customer Details
@@ -1203,13 +1176,13 @@ export default function Customers() {
                                     type="button"
                                     onClick={closeDetailsModal}
                                     disabled={loadingDetails}
-                                    className="rounded-none p-1.5 text-brand-neutral hover:bg-brand-surface-muted disabled:opacity-50"
+                                    className="ils-dashboard-modal-close"
                                 >
                                     <X size={20} />
                                 </button>
                             </div>
 
-                            <div className="p-6">
+                            <div className="ils-dashboard-details-body">
                                 {loadingDetails ? (
                                     <DetailSkeleton fields={6} label="Loading customer details..." />
                                 ) : selectedCustomer ? (
@@ -1224,12 +1197,12 @@ export default function Customers() {
                                         ].map(([label, value]) => (
                                             <div
                                                 key={label}
-                                                className="rounded-none border border-brand-border bg-brand-surface-tint/70 p-4"
+                                                className="ils-dashboard-detail-card"
                                             >
-                                                <p className="text-xs font-medium uppercase tracking-wide text-brand-muted">
+                                                <p className="ils-dashboard-detail-label">
                                                     {label}
                                                 </p>
-                                                <p className="mt-1.5 break-all text-sm font-semibold text-brand-text">
+                                                <p className="ils-dashboard-detail-value break-all">
                                                     {value || '-'}
                                                 </p>
                                             </div>
@@ -1243,12 +1216,12 @@ export default function Customers() {
                                 )}
                             </div>
 
-                            <div className="flex justify-end border-t border-brand-border px-6 py-4">
+                            <div className="ils-dashboard-modal-footer">
                                 <button
                                     type="button"
                                     onClick={closeDetailsModal}
                                     disabled={loadingDetails}
-                                    className="rounded-none bg-brand-primary px-4 py-2.5 text-sm font-semibold text-brand-inverse hover:bg-brand-primary-hover disabled:opacity-50"
+                                    className="ils-dashboard-button ils-dashboard-button--primary"
                                 >
                                     Close
                                 </button>
@@ -1259,9 +1232,9 @@ export default function Customers() {
 
                 {/* Edit Customer Modal */}
                 {isEditModalOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/50 p-4 backdrop-blur-[2px]">
-                        <div className="ils-dashboard-dialog-panel w-full max-w-lg overflow-hidden rounded-none bg-brand-surface shadow-2xl">
-                            <div className="flex items-start justify-between border-b border-brand-border px-6 py-5">
+                    <div className="ils-dashboard-modal-overlay">
+                        <div className="ils-dashboard-modal-panel ils-dashboard-modal-panel--form">
+                            <div className="ils-dashboard-modal-header flex items-center justify-between gap-4">
                                 <div>
                                     <h2 className="text-lg font-semibold text-brand-text">
                                         Edit Customer
@@ -1274,7 +1247,7 @@ export default function Customers() {
                                     type="button"
                                     onClick={closeEditModal}
                                     disabled={updatingCustomer}
-                                    className="rounded-none p-1.5 text-brand-neutral hover:bg-brand-surface-muted disabled:opacity-50"
+                                    className="ils-dashboard-modal-close"
                                 >
                                     <X size={20} />
                                 </button>
@@ -1308,10 +1281,10 @@ export default function Customers() {
                                                         placeholder,
                                                     ]) => (
                                                         <div key={name}>
-                                                            <label className="mb-1.5 block text-sm font-medium text-brand-text">
+                                                            <label className="ils-dashboard-field-label">
                                                                 {label}
                                                             </label>
-                                                            <input
+                                                            <input aria-invalid={Boolean(updateFields[name.toLowerCase()]?.length)}
                                                 onInput={name === 'ownerPhone' ? sanitizePhoneInput : undefined}
                                                                 type={
                                                                     name ===
@@ -1335,7 +1308,7 @@ export default function Customers() {
                                                                 disabled={
                                                                     updatingCustomer
                                                                 }
-                                                                className="w-full rounded-none border border-brand-border px-3.5 py-2.5 text-sm outline-none focus:border-brand-border focus:ring-2 focus:ring-brand-border disabled:bg-brand-surface-tint"
+                                                                className="ils-dashboard-field"
                                                                 placeholder={
                                                                     placeholder
                                                                 }
@@ -1346,14 +1319,14 @@ export default function Customers() {
                                                 )}
                                             </div>
 
-                                            <div className="flex justify-end gap-2 border-t border-brand-border pt-4">
+                                            <div className="ils-dashboard-modal-footer ils-dashboard-modal-footer--inset">
                                                 <button
                                                     type="button"
                                                     onClick={closeEditModal}
                                                     disabled={
                                                         updatingCustomer
                                                     }
-                                                    className="rounded-none border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-text hover:bg-brand-surface-tint disabled:opacity-50"
+                                                    className="ils-dashboard-button ils-dashboard-button--secondary"
                                                 >
                                                     Cancel
                                                 </button>
@@ -1362,7 +1335,7 @@ export default function Customers() {
                                                     disabled={
                                                         updatingCustomer
                                                     }
-                                                    className="rounded-none bg-brand-primary px-4 py-2.5 text-sm font-semibold text-brand-inverse hover:bg-brand-primary-hover disabled:opacity-50"
+                                                    className="ils-dashboard-button ils-dashboard-button--primary"
                                                 >
                                                     {updatingCustomer
                                                         ? 'Saving...'
@@ -1379,9 +1352,9 @@ export default function Customers() {
 
                 {/* Change Email Modal */}
                 {isEmailModalOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/50 p-4 backdrop-blur-[2px]">
-                        <div className="ils-dashboard-dialog-panel w-full max-w-lg overflow-hidden rounded-none bg-brand-surface shadow-2xl">
-                            <div className="flex items-start justify-between border-b border-brand-border px-6 py-5">
+                    <div className="ils-dashboard-modal-overlay">
+                        <div className="ils-dashboard-modal-panel ils-dashboard-modal-panel--form">
+                            <div className="ils-dashboard-modal-header flex items-center justify-between gap-4">
                                 <div>
                                     <h2 className="text-lg font-semibold text-brand-text">
                                         Change Customer Email
@@ -1395,7 +1368,7 @@ export default function Customers() {
                                     type="button"
                                     onClick={closeEmailModal}
                                     disabled={updatingEmail}
-                                    className="rounded-none p-1.5 text-brand-neutral hover:bg-brand-surface-muted disabled:opacity-50"
+                                    className="ils-dashboard-modal-close"
                                 >
                                     <X size={20} />
                                 </button>
@@ -1416,7 +1389,7 @@ export default function Customers() {
                                 ) : (
                                     <>
                                         <div>
-                                            <label className="mb-1.5 block text-sm font-medium text-brand-text">
+                                            <label className="ils-dashboard-field-label">
                                                 Customer
                                             </label>
                                             <input
@@ -1426,15 +1399,15 @@ export default function Customers() {
                                                     ''
                                                 }
                                                 disabled
-                                                className="w-full rounded-none border border-brand-border bg-brand-surface-tint px-3.5 py-2.5 text-sm text-brand-muted outline-none"
+                                                className="ils-dashboard-field"
                                             />
                                         </div>
 
                                         <div>
-                                            <label className="mb-1.5 block text-sm font-medium text-brand-text">
+                                            <label className="ils-dashboard-field-label">
                                                 New Email
                                             </label>
-                                            <input
+                                            <input aria-invalid={Boolean(emailFields["email"]?.length)}
                                                 type="email"
                                                 value={newEmail}
                                                 onChange={(event) =>
@@ -1444,26 +1417,26 @@ export default function Customers() {
                                                 }
                                                 required
                                                 disabled={updatingEmail}
-                                                className="w-full rounded-none border border-brand-border px-3.5 py-2.5 text-sm outline-none focus:border-brand-border focus:ring-2 focus:ring-brand-border disabled:bg-brand-surface-tint"
+                                                className="ils-dashboard-field"
                                                 placeholder="Enter new email address"
                                             />
 <ApiFieldError errors={emailFields} field="email" />
 <ApiFieldError errors={emailFields} field="ownerEmail" />
                                         </div>
 
-                                        <div className="flex justify-end gap-2 border-t border-brand-border pt-4">
+                                        <div className="ils-dashboard-modal-footer ils-dashboard-modal-footer--inset">
                                             <button
                                                 type="button"
                                                 onClick={closeEmailModal}
                                                 disabled={updatingEmail}
-                                                className="rounded-none border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-text hover:bg-brand-surface-tint disabled:opacity-50"
+                                                className="ils-dashboard-button ils-dashboard-button--secondary"
                                             >
                                                 Cancel
                                             </button>
                                             <button
                                                 type="submit"
                                                 disabled={updatingEmail}
-                                                className="rounded-none bg-brand-primary px-4 py-2.5 text-sm font-semibold text-brand-inverse hover:bg-brand-primary-hover disabled:opacity-50"
+                                                className="ils-dashboard-button ils-dashboard-button--primary"
                                             >
                                                 {updatingEmail
                                                     ? 'Saving...'

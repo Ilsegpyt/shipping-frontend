@@ -26,7 +26,7 @@ const inputClass = 'ils-dashboard-field';
 const cellInputClass = 'ils-dashboard-field';
 
 const labelClass =
-    'mb-1.5 block text-sm font-medium text-brand-text';
+    'ils-dashboard-field-label';
 
 const thClass =
     'px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-brand-muted';
@@ -262,6 +262,11 @@ export default function PortCoverageFormModal({
         setError('');
         setFieldErrors({});
 
+        if (!form.portName.trim()) {
+            setFieldErrors({ portname: ["'Port Name' must not be empty."] });
+            return;
+        }
+
         const flattened = flattenRateMatrix(
             matrix.columns,
             matrix.rows
@@ -373,7 +378,11 @@ delayRatePerHour:
             );
 
             setFieldErrors(mappedErrors);
-            setError(extractApiErrorMessage(err));
+            const knownFields = ['portname', 'freehours', 'delayrateperhour', 'excludeofficialreceipt', 'generalnotes', 'lanerates'];
+            const entries = Object.entries(mappedErrors);
+            setError(entries.length
+                ? [...new Set(entries.filter(([key]) => !knownFields.includes(key) && !key.startsWith('matrix.')).flatMap(([, messages]) => messages))].join(' | ')
+                : extractApiErrorMessage(err));
         } finally {
             setSaving(false);
         }
@@ -791,7 +800,7 @@ delayRatePerHour:
                                                         onClick={() =>
                                                             removeRow(row.rowKey)
                                                         }
-                                                        className="rounded-md p-1.5 text-brand-muted hover:bg-brand-danger-soft hover:text-brand-danger"
+                                                        className="rounded-none p-1.5 text-brand-muted hover:bg-brand-danger-soft hover:text-brand-danger"
                                                         title="Remove destination"
                                                     >
                                                         <Trash2 className="h-4 w-4" />

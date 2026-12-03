@@ -56,7 +56,7 @@ export default function ModalShell({
                         type="button"
                         onClick={onClose}
                         aria-label="Close modal"
-                        className="shrink-0 rounded-none p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted"
+                        className="ils-dashboard-modal-close"
                     >
                         <X className="h-5 w-5" />
                     </button>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import { extractApiErrorMessage } from '../../utils/errorUtils';
+import { X } from 'lucide-react';
 
 export default function ResetPassword() {
     const [searchParams] = useSearchParams();
@@ -89,10 +90,10 @@ export default function ResetPassword() {
                         <button
                             type="button"
                             onClick={() => setError('')}
-                            className="ml-3 font-bold text-brand-danger hover:underline"
-                            title="Close"
+aria-label="Dismiss error"
+                             className="ils-dashboard-modal-close"
                         >
-                            ✕
+                             <X className="h-5 w-5" aria-hidden="true" />
                         </button>
                     </div>
                 )}

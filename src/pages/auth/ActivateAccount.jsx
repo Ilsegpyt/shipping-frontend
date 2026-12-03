@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { activateAccount } from '../../auth/authService';
 import { extractApiErrorMessage } from '../../utils/errorUtils';
+import { X } from 'lucide-react';
 
 export default function ActivateAccount() {
     const [searchParams] = useSearchParams();
@@ -80,10 +81,10 @@ export default function ActivateAccount() {
                         <button
                             type="button"
                             onClick={() => setError('')}
-                            className="ml-3 font-bold text-brand-danger hover:underline"
-                            title="Close"
+aria-label="Dismiss error"
+                             className="ils-dashboard-modal-close"
                         >
-                            ✕
+                             <X className="h-5 w-5" aria-hidden="true" />
                         </button>
                     </div>
                 )}

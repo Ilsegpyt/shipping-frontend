@@ -1,3 +1,4 @@
+import { DashboardPagination } from "../../../components/dashboard/DashboardUI";
 
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -5,8 +6,7 @@ import {
     Plus,
     RefreshCw,
     Ellipsis,
-    ChevronLeft,
-    ChevronRight,
+
 } from 'lucide-react';
 
 import {
@@ -378,50 +378,17 @@ export default function Transporters() {
                     </table>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-brand-border px-6 py-4">
-                    <p className="text-sm text-brand-muted">
-                        Showing{' '}
-                        <span className="font-medium text-brand-text">
-                            {from}–{to}
-                        </span>{' '}
-                        of{' '}
-                        <span className="font-medium text-brand-text">
-                            {totalCount}
-                        </span>
-                    </p>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        <DashboardButton
-                            disabled={
-                                pageNumber <= 1 || loading
-                            }
-                            onClick={() =>
-                                setPageNumber((p) => p - 1)
-                            }
-                        >
-                            <ChevronLeft className="h-4 w-4" />
-                            Previous
-                        </DashboardButton>
-
-                        <span className="px-2 text-sm text-brand-muted">
-                            Page {pageNumber} of{' '}
-                            {Math.max(totalPages, 1)}
-                        </span>
-
-                        <DashboardButton
-                            disabled={
-                                pageNumber >= totalPages ||
-                                loading
-                            }
-                            onClick={() =>
-                                setPageNumber((p) => p + 1)
-                            }
-                        >
-                            Next
-                            <ChevronRight className="h-4 w-4" />
-                        </DashboardButton>
-                    </div>
-                </div>
+                <DashboardPagination
+                    page={pageNumber}
+                    totalPages={totalPages}
+                    totalItems={totalCount}
+                    pageSize={PAGE_SIZE}
+                    onPrevious={() => setPageNumber((p) => p - 1)}
+                    onNext={() => setPageNumber((p) => p + 1)}
+                    disabled={loading}
+                    rangeStart={from}
+                    rangeEnd={to}
+                />
             </DashboardTableSurface>
 
             {modalTransporter && (

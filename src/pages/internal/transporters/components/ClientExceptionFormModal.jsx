@@ -1,6 +1,5 @@
 
 import { useState } from 'react';
-
 import ApiFieldError from '../../../../components/common/ApiFieldError';
 
 import {
@@ -11,31 +10,26 @@ import {
 import { DashboardButton } from '../../../../components/dashboard/DashboardUI';
 
 import ModalShell from './ModalShell';
-import SearchableSelect from '../../../../components/common/SearchableSelect';
 import transportersService from '../../../../services/transportersService';
 
 const inputClass = 'ils-dashboard-field';
-const labelClass = 'mb-1.5 block text-sm font-medium text-brand-text';
 
-export default function ClientExceptionFormModal({
-    transporterId,
-    portCoverageId,
-    portName,
-    destinations = [],
-    equipmentTypes = [],
-    customerOptions = [],
-    customersError = '',
+const labelClass =
+    'ils-dashboard-field-label';
+
+export default function TransporterFormModal({
+    transporter,
     onClose,
     onSaved,
 }) {
+    const isEdit = Boolean(transporter);
+
     const [form, setForm] = useState({
-        customerId: '',
-        destination: '',
-        equipmentType: '',
-        agreedPrice: '',
-        validFrom: '',
-        validTo: '',
-        reason: '',
+        name: transporter?.name ?? '',
+        contactPerson: transporter?.contactPerson ?? '',
+        phone: transporter?.phone ?? '',
+        email: transporter?.email ?? '',
+        isActive: transporter?.isActive ?? true,
     });
 
     const [saving, setSaving] = useState(false);
@@ -43,11 +37,11 @@ export default function ClientExceptionFormModal({
     const [error, setError] = useState('');
 
     const handleChange = (event) => {
-        const { name, value } = event.target;
+        const { name, value, type, checked } = event.target;
 
         setForm((prev) => ({
             ...prev,
-            [name]: value,
+            [name]: type === 'checkbox' ? checked : value,
         }));
 
         setFieldErrors(current => {
@@ -62,75 +56,46 @@ export default function ClientExceptionFormModal({
 
         setError('');
         setFieldErrors({});
-
-        if (!form.customerId) {
-            setFieldErrors({
-                customerid: [
-                    'Please select a customer.',
-                ],
-            });
-
+        const errors = {};
+        if (!form.name.trim()) errors.name = ["'Name' must not be empty."];
+        if (event.currentTarget.elements.email.validity.typeMismatch) {
+            errors.email = ['Please enter a valid email address.'];
+        }
+        if (Object.keys(errors).length) {
+            setFieldErrors(errors);
             return;
         }
-
-
-
         setSaving(true);
 
+        const payload = {
+            name: form.name.trim(),
+            contactPerson: form.contactPerson.trim() || null,
+            phone: form.phone.trim() || null,
+            email: form.email.trim() || null,
+        };
+
         try {
-            await transportersService.addClientException(
-    transporterId,
-    portCoverageId,
-    {
-        customerId: form.customerId || null,
-
-        destination: form.destination.trim(),
-
-        equipmentType: form.equipmentType.trim(),
-
-        agreedPrice:
-            form.agreedPrice === ''
-                ? null
-                : Number(form.agreedPrice),
-
-        validFromUtc:
-            form.validFrom
-                ? `${form.validFrom}T00:00:00Z`
-                : null,
-
-        validToUtc:
-            form.validTo
-                ? `${form.validTo}T23:59:59Z`
-                : null,
-
-        reason: form.reason.trim() || null,
-    }
-);
+            if (isEdit) {
+                await transportersService.update(
+                    transporter.id,
+                    {
+                        ...payload,
+                        isActive: form.isActive,
+                    }
+                );
+            } else {
+                await transportersService.create(payload);
+            }
 
             onSaved();
         } catch (err) {
             const errors = extractApiFieldErrors(err);
-
-            if (errors.validfromutc) {
-                errors.validfrom = [
-                    ...(errors.validfrom ?? []),
-                    ...errors.validfromutc,
-                ];
-
-                delete errors.validfromutc;
-            }
-
-            if (errors.validtoutc) {
-                errors.validto = [
-                    ...(errors.validto ?? []),
-                    ...errors.validtoutc,
-                ];
-
-                delete errors.validtoutc;
-            }
-
             setFieldErrors(errors);
-            setError(extractApiErrorMessage(err));
+            const knownFields = ['name', 'contactperson', 'phone', 'email', ...(isEdit ? ['isactive'] : [])];
+            const entries = Object.entries(errors);
+            setError(entries.length
+                ? [...new Set(entries.filter(([key]) => !knownFields.includes(key)).flatMap(([, messages]) => messages))].join(' | ')
+                : extractApiErrorMessage(err));
         } finally {
             setSaving(false);
         }
@@ -138,234 +103,136 @@ export default function ClientExceptionFormModal({
 
     return (
         <ModalShell
-            title="Add Client Exception"
-            subtitle={`A customer-specific agreed price from ${portName} for one destination and equipment type.`}
+            title={
+                isEdit
+                    ? 'Edit Transporter'
+                    : 'Add Transporter'
+            }
+            subtitle={
+                isEdit
+                    ? 'Update transporter information.'
+                    : 'Add a new transporter.'
+            }
             onClose={onClose}
         >
             <form onSubmit={handleSubmit} noValidate>
                 <div className="grid grid-cols-1 gap-5 px-6 py-5 md:grid-cols-2">
                     <div className="md:col-span-2">
                         <label
-                            htmlFor="client-exception-customer"
+                            htmlFor="transporter-name"
                             className={labelClass}
                         >
-                            Customer
-                        </label>
-
-                        <SearchableSelect
-                            id="client-exception-customer"
-                            variant="dashboard"
-                            value={form.customerId}
-                            onChange={(value) => {
-                                setForm((prev) => ({
-                                    ...prev,
-                                    customerId: value,
-                                }));
-
-                                setFieldErrors(current => {
-                                    const next = { ...current };
-                                    delete next.customerid;
-                                    return next;
-                                });
-                            }}
-                            options={customerOptions}
-                            placeholder="-- Select customer --"
-                            invalid={Boolean(fieldErrors.customerid?.length)}
-                            required
-                        />
-
-                        <ApiFieldError
-                            errors={fieldErrors}
-                            field="customerId"
-                        />
-
-                        {customersError && (
-                            <p className="mt-1.5 text-xs text-brand-warning">
-                                {customersError}
-                            </p>
-                        )}
-                    </div>
-
-                    <div>
-                        <label
-                            htmlFor="client-exception-origin"
-                            className={labelClass}
-                        >
-                            Origin Port
+                            Name
                         </label>
 
                         <input
-                            id="client-exception-origin"
-                            value={portName}
-                            disabled
-                            className={`${inputClass} bg-brand-surface-tint text-brand-muted`}
-                        />
-                    </div>
-
-                    <div>
-                        <label
-                            htmlFor="client-exception-destination"
-                            className={labelClass}
-                        >
-                            Destination
-                        </label>
-
-                        <input
-                            id="client-exception-destination"
-                            name="destination"
-                            value={form.destination}
+                            id="transporter-name"
+                            name="name"
+                            value={form.name}
                             onChange={handleChange}
-                            aria-invalid={Boolean(fieldErrors.destination?.length)}
-                            required
-                            list="client-exception-destination-options"
-                            className={inputClass}
-                        />
-
-                        <ApiFieldError
-                            errors={fieldErrors}
-                            field="destination"
-                        />
-
-                        <datalist id="client-exception-destination-options">
-                            {destinations.map((d) => (
-                                <option key={d} value={d} />
-                            ))}
-                        </datalist>
-                    </div>
-
-                    <div>
-                        <label
-                            htmlFor="client-exception-equipment"
-                            className={labelClass}
-                        >
-                            Equipment Type
-                        </label>
-
-                        <input
-                            id="client-exception-equipment"
-                            name="equipmentType"
-                            value={form.equipmentType}
-                            onChange={handleChange}
-                            aria-invalid={Boolean(fieldErrors.equipmenttype?.length)}
-                            required
-                            maxLength={50}
-                            list="client-exception-equipment-options"
-                            className={inputClass}
-                        />
-
-                        <ApiFieldError
-                            errors={fieldErrors}
-                            field="equipmentType"
-                        />
-
-                        <datalist id="client-exception-equipment-options">
-                            {equipmentTypes.map((e) => (
-                                <option key={e} value={e} />
-                            ))}
-                        </datalist>
-                    </div>
-
-                    <div>
-                        <label
-                            htmlFor="client-exception-price"
-                            className={labelClass}
-                        >
-                            Agreed Price (EGP)
-                        </label>
-
-                        <input
-                            id="client-exception-price"
-                            name="agreedPrice"
-                            type="number"
-                            min={0.01}
-                            step="0.01"
-                            value={form.agreedPrice}
-                            onChange={handleChange}
-                            aria-invalid={Boolean(fieldErrors.agreedprice?.length)}
+                            aria-invalid={Boolean(fieldErrors.name?.length)}
                             required
                             className={inputClass}
                         />
 
                         <ApiFieldError
                             errors={fieldErrors}
-                            field="agreedPrice"
+                            field="name"
                         />
                     </div>
 
                     <div>
                         <label
-                            htmlFor="client-exception-valid-from"
+                            htmlFor="transporter-contact-person"
                             className={labelClass}
                         >
-                            Valid From
+                            Contact Person
                         </label>
 
                         <input
-                            id="client-exception-valid-from"
-                            name="validFrom"
-                            type="date"
-                            value={form.validFrom}
+                            id="transporter-contact-person"
+                            name="contactPerson"
+                            value={form.contactPerson}
                             onChange={handleChange}
-                            aria-invalid={Boolean(fieldErrors.validfrom?.length)}
-                            required
+                            aria-invalid={Boolean(fieldErrors.contactperson?.length)}
                             className={inputClass}
                         />
 
                         <ApiFieldError
                             errors={fieldErrors}
-                            field="validFrom"
+                            field="contactPerson"
                         />
                     </div>
 
                     <div>
                         <label
-                            htmlFor="client-exception-valid-to"
+                            htmlFor="transporter-phone"
                             className={labelClass}
                         >
-                            Valid To
+                            Phone
                         </label>
 
                         <input
-                            id="client-exception-valid-to"
-                            name="validTo"
-                            type="date"
-                            value={form.validTo}
+                            id="transporter-phone"
+                            name="phone"
+                            value={form.phone}
                             onChange={handleChange}
-                            aria-invalid={Boolean(fieldErrors.validto?.length)}
-                            required
+                            aria-invalid={Boolean(fieldErrors.phone?.length)}
+
                             className={inputClass}
                         />
 
                         <ApiFieldError
                             errors={fieldErrors}
-                            field="validTo"
+                            field="phone"
                         />
                     </div>
 
                     <div className="md:col-span-2">
                         <label
-                            htmlFor="client-exception-reason"
+                            htmlFor="transporter-email"
                             className={labelClass}
                         >
-                            Reason
+                            Email
                         </label>
 
-                        <textarea
-                            id="client-exception-reason"
-                            name="reason"
-                            value={form.reason}
+                        <input
+                            id="transporter-email"
+                            name="email"
+                            type="email"
+                            value={form.email}
                             onChange={handleChange}
-                            aria-invalid={Boolean(fieldErrors.reason?.length)}
-                            maxLength={1000}
-                            rows={2}
-                            className={`${inputClass} resize-none`}
+                            aria-invalid={Boolean(fieldErrors.email?.length)}
+                            className={inputClass}
                         />
 
                         <ApiFieldError
                             errors={fieldErrors}
-                            field="reason"
+                            field="email"
                         />
                     </div>
+
+                    {isEdit && (
+                        <div className="md:col-span-2">
+                            <label className="flex cursor-pointer items-center gap-3 text-sm font-medium text-brand-text">
+                                <input
+                                    name="isActive"
+                                    type="checkbox"
+                                    checked={form.isActive}
+                                    onChange={handleChange}
+                                    aria-invalid={Boolean(fieldErrors.isactive?.length)}
+                                    className="ils-dashboard-checkbox h-4 w-4 border-brand-border"
+                                />
+
+                                Active
+                            </label>
+
+                            <ApiFieldError
+                                errors={fieldErrors}
+                                field="isActive"
+                            />
+                        </div>
+                    )}
 
                     {error && (
                         <div
@@ -379,18 +246,21 @@ export default function ClientExceptionFormModal({
 
                 <div className="ils-dashboard-modal-footer">
                     <DashboardButton
-                        type="button"
                         onClick={onClose}
                     >
                         Cancel
                     </DashboardButton>
 
                     <DashboardButton
+                        variant="primary"
                         type="submit"
                         disabled={saving}
-                        variant="primary"
                     >
-                        {saving ? 'Saving...' : 'Add Exception'}
+                        {saving
+                            ? 'Saving...'
+                            : isEdit
+                                ? 'Save Changes'
+                                : 'Add Transporter'}
                     </DashboardButton>
                 </div>
             </form>

@@ -4,7 +4,7 @@ import ManagementHeaderTitle from "./ManagementHeaderTitle";
  * These components own no API calls, permissions, filtering, or form state.
  * They can be adopted by Operations later without rewriting that business logic.
  */
-import { Search, Pencil, ShieldCheck, ShieldOff, UserPlus, Trash2, CheckCircle2, XCircle, UserMinus, Eye } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, Pencil, ShieldCheck, ShieldOff, UserPlus, Trash2, CheckCircle2, XCircle, UserMinus, Eye } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useLayoutEffect, useRef, useState } from 'react';
 import './dashboard-ui.css';
@@ -167,5 +167,51 @@ export function DashboardActionItem({ action, onClick, className = '', ...props 
             <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
             <span>{label}</span>
         </button>
+    );
+}
+
+/** Shared presentation only: callers retain page state, fetches and page-size rules. */
+export function DashboardStatCard({ label, value, icon: Icon, tone = 'neutral' }) {
+    return (
+        <div className="ils-dashboard-stat">
+            <div className="ils-dashboard-stat-content">
+                <div className="ils-dashboard-stat-copy">
+                    <p className="ils-dashboard-stat-label">{label}</p>
+                    <p className="ils-dashboard-stat-value">{value}</p>
+                </div>
+                {Icon && <div className={`ils-dashboard-stat-icon ils-dashboard-stat-icon--${tone}`}><Icon aria-hidden="true" /></div>}
+            </div>
+        </div>
+    );
+}
+
+export function DashboardPagination({
+    page, totalPages, totalItems, pageSize, onPrevious, onNext,
+    disabled = false, rangeStart, rangeEnd,
+}) {
+    const start = rangeStart ?? (totalItems === 0 ? 0 : (page - 1) * pageSize + 1);
+    const end = rangeEnd ?? Math.min(page * pageSize, totalItems);
+    const lastPage = Math.max(1, totalPages);
+    const atStart = disabled || page <= 1;
+    const atEnd = disabled || page >= lastPage;
+
+    return (
+        <nav className="ils-dashboard-pagination" aria-label="Pagination">
+            <div className="ils-dashboard-pagination-summary">
+                <span>Showing <strong>{start.toLocaleString()}–{end.toLocaleString()}</strong> of <strong>{totalItems.toLocaleString()}</strong> entries</span>
+
+            </div>
+            <div className="ils-dashboard-pagination-controls">
+                <button type="button" className="ils-dashboard-pagination-button" disabled={atStart} onClick={onPrevious}>
+                    <ChevronLeft size={16} aria-hidden="true" /> Previous
+                </button>
+                <span className="ils-dashboard-pagination-current" aria-live="polite">
+                    Page <strong>{page}</strong> of <strong>{lastPage}</strong>
+                </span>
+                <button type="button" className="ils-dashboard-pagination-button" disabled={atEnd} onClick={onNext}>
+                    Next <ChevronRight size={16} aria-hidden="true" />
+                </button>
+            </div>
+        </nav>
     );
 }

@@ -1,14 +1,16 @@
+import { DashboardPagination, DashboardStatCard } from "../../../components/dashboard/DashboardUI";
 import { DetailSkeleton } from "../../../components/dashboard/DashboardContentSkeleton";
 import { TableSkeletonRows } from "../../../components/common/TableSkeleton";
 import { DashboardPage, DashboardPageHeader, DashboardButton, DashboardToolbar, DashboardSearchField, DashboardTableSurface, DashboardActionMenu, DashboardActionItem } from '../../../components/dashboard/DashboardUI';
 import '../../../components/dashboard/management-contact.css';
 import { useEffect, useMemo, useState } from 'react';
 import {
-    Ellipsis,
     Mail,
+    FileText,
     Phone,
     RefreshCw,
     X,
+    Eye,
 } from 'lucide-react';
 
 import contactInquiriesService from '../../../services/contactInquiriesService';
@@ -151,35 +153,11 @@ export default function ContactInquiries() {
 
             {/* Stats */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="ils-contact-stat">
-                    <p className="text-sm font-medium text-brand-muted">
-                        Total Inquiries
-                    </p>
+                <DashboardStatCard label="Total Inquiries" value={<>{totalCount}</>} icon={Mail} />
 
-                    <p className="mt-2 text-2xl font-semibold text-brand-text">
-                        {totalCount}
-                    </p>
-                </div>
+                <DashboardStatCard label="Current Page" value={<>{filteredInquiries.length}</>} icon={Eye} />
 
-                <div className="ils-contact-stat">
-                    <p className="text-sm font-medium text-brand-muted">
-                        Current Page
-                    </p>
-
-                    <p className="mt-2 text-2xl font-semibold text-brand-text">
-                        {filteredInquiries.length}
-                    </p>
-                </div>
-
-                <div className="ils-contact-stat">
-                    <p className="text-sm font-medium text-brand-muted">
-                        Page
-                    </p>
-
-                    <p className="mt-2 text-2xl font-semibold text-brand-text">
-                        {page} / {totalPages}
-                    </p>
-                </div>
+                <DashboardStatCard label="Page" value={<>{page} / {totalPages}</>} icon={FileText} />
             </div>
 
             {/* Toolbar */}
@@ -198,15 +176,16 @@ export default function ContactInquiries() {
 
             {/* Error Banner */}
             {error && (
-                <div className="flex items-center justify-between rounded-xl border border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
+                <div className="flex items-center justify-between rounded-none border border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
                     <span>{error}</span>
                     <button
                         type="button"
                         onClick={() => setError('')}
-                        className="ml-3 font-bold text-brand-danger hover:text-brand-danger"
-                        title="Close"
+aria-label="Dismiss error"
+                        className="ils-dashboard-modal-close"
+
                     >
-                        ✕
+                        <X className="h-5 w-5" aria-hidden="true" />
                     </button>
                 </div>
             )}
@@ -317,24 +296,16 @@ export default function ContactInquiries() {
                                             </td>
 
                                             <td className="whitespace-nowrap px-6 py-4 text-right">
-                                                <button
-                                                    id={`contact-action-${inquiry.id}`}
-                                                    type="button"
-                                                    aria-label={`Actions for ${inquiry.fullName || 'inquiry'}`}
-                                                    aria-expanded={openActionId === inquiry.id}
-                                                    onClick={() => setOpenActionId((current) => current === inquiry.id ? null : inquiry.id)}
-                                                    className="ils-dashboard-action-trigger"
+                                                <DashboardButton
+                                                    variant="secondary"
+                                                    icon={Eye}
+                                                    onClick={() => {
+                                                        setOpenActionId(null);
+                                                        handleViewDetails(inquiry);
+                                                    }}
                                                 >
-                                                    <Ellipsis size={20} />
-                                                </button>
-                                                {openActionId === inquiry.id && (
-                                                    <>
-                                                        <button type="button" className="ils-contact-menu-backdrop" aria-label="Close actions" onClick={() => setOpenActionId(null)} />
-                                                        <DashboardActionMenu anchorId={`contact-action-${inquiry.id}`}>
-                                                            <DashboardActionItem action="view" onClick={() => { setOpenActionId(null); handleViewDetails(inquiry); }} />
-                                                        </DashboardActionMenu>
-                                                    </>
-                                                )}
+                                                    View
+                                                </DashboardButton>
                                             </td>
                                         </tr>
                                     )
@@ -346,58 +317,22 @@ export default function ContactInquiries() {
 
                 {/* Pagination */}
                 {totalCount > 0 && (
-                    <div className="flex items-center justify-between border-t border-brand-border px-6 py-4">
-                        <p className="text-sm text-brand-muted">
-                            Page {page} of {totalPages}
-                        </p>
-
-                        <div className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setPage((current) =>
-                                        Math.max(
-                                            1,
-                                            current - 1
-                                        )
-                                    )
-                                }
-                                disabled={
-                                    page === 1 ||
-                                    loading
-                                }
-                                className="rounded-lg border border-brand-border bg-brand-surface px-3 py-2 text-sm font-medium text-brand-text transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                Previous
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setPage((current) =>
-                                        Math.min(
-                                            totalPages,
-                                            current + 1
-                                        )
-                                    )
-                                }
-                                disabled={
-                                    page === totalPages ||
-                                    loading
-                                }
-                                className="rounded-lg border border-brand-border bg-brand-surface px-3 py-2 text-sm font-medium text-brand-text transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                Next
-                            </button>
-                        </div>
-                    </div>
+                    <DashboardPagination
+                        page={page}
+                        totalPages={totalPages}
+                        totalItems={totalCount}
+                        pageSize={pageSize}
+                        onPrevious={() => setPage((current) => Math.max(1, current - 1))}
+                        onNext={() => setPage((current) => Math.min(totalPages, current + 1))}
+                        disabled={loading}
+                    />
                 )}
             </DashboardTableSurface>
 
             {/* Details Modal */}
             {selectedInquiry && (
                 <div className="ils-dashboard-modal-overlay">
-                    <div className="ils-dashboard-modal-panel ils-contact-modal" role="dialog" aria-modal="true" aria-label="Contact Inquiry">
+                    <div className="ils-dashboard-modal-panel ils-dashboard-details-modal" role="dialog" aria-modal="true" aria-label="Contact Inquiry">
                         {/* Modal Header */}
                         <div className="ils-dashboard-modal-header flex items-center justify-between">
                             <div>
@@ -416,80 +351,80 @@ export default function ContactInquiries() {
                                 onClick={() =>
                                     setSelectedInquiry(null)
                                 }
-                                className="rounded-lg p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-text"
+                                className="ils-dashboard-modal-close"
                             >
                                 <X size={20} />
                             </button>
                         </div>
 
                         {/* Modal Body */}
-                        <div className="ils-dashboard-modal-body ils-contact-modal-body">
+                        <div className="ils-dashboard-details-body">
                             {detailsLoading ? (
                                 <DetailSkeleton fields={6} label="Loading inquiry details..." />
                             ) : (
                                 <div className="space-y-6">
-                                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                                        <div>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                        <div className="ils-dashboard-detail-card">
+                                            <p className="ils-dashboard-detail-label">
                                                 Full Name
                                             </p>
 
-                                            <p className="mt-1 text-sm font-medium text-brand-text">
+                                            <p className="ils-dashboard-detail-value">
                                                 {selectedInquiry.fullName ||
                                                     '—'}
                                             </p>
                                         </div>
 
-                                        <div>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
+                                        <div className="ils-dashboard-detail-card">
+                                            <p className="ils-dashboard-detail-label">
                                                 Company
                                             </p>
 
-                                            <p className="mt-1 text-sm font-medium text-brand-text">
+                                            <p className="ils-dashboard-detail-value">
                                                 {selectedInquiry.company ||
                                                     '—'}
                                             </p>
                                         </div>
 
-                                        <div>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
+                                        <div className="ils-dashboard-detail-card">
+                                            <p className="ils-dashboard-detail-label">
                                                 Email
                                             </p>
 
-                                            <p className="mt-1 break-all text-sm font-medium text-brand-text">
+                                            <p className="ils-dashboard-detail-value break-all">
                                                 {selectedInquiry.email ||
                                                     '—'}
                                             </p>
                                         </div>
 
-                                        <div>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
+                                        <div className="ils-dashboard-detail-card">
+                                            <p className="ils-dashboard-detail-label">
                                                 Phone
                                             </p>
 
-                                            <p className="mt-1 text-sm font-medium text-brand-text">
+                                            <p className="ils-dashboard-detail-value">
                                                 {selectedInquiry.phone ||
                                                     '—'}
                                             </p>
                                         </div>
 
-                                        <div>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
+                                        <div className="ils-dashboard-detail-card">
+                                            <p className="ils-dashboard-detail-label">
                                                 Service
                                             </p>
 
-                                            <p className="mt-1 text-sm font-medium text-brand-text">
+                                            <p className="ils-dashboard-detail-value">
                                                 {selectedInquiry.service ||
                                                     '—'}
                                             </p>
                                         </div>
 
-                                        <div>
-                                            <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
+                                        <div className="ils-dashboard-detail-card">
+                                            <p className="ils-dashboard-detail-label">
                                                 Submitted
                                             </p>
 
-                                            <p className="mt-1 text-sm font-medium text-brand-text">
+                                            <p className="ils-dashboard-detail-value">
                                                 {formatDate(
                                                     selectedInquiry.createdAtUtc
                                                 )}
@@ -498,7 +433,7 @@ export default function ContactInquiries() {
                                     </div>
 
                                     <div>
-                                        <p className="text-xs font-semibold uppercase tracking-wide text-brand-neutral">
+                                        <p className="ils-dashboard-detail-label">
                                             Message
                                         </p>
 

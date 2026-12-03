@@ -1,7 +1,7 @@
+import { DashboardPagination, DashboardStatCard } from "../../../components/dashboard/DashboardUI";
 import { DetailSkeleton } from "../../../components/dashboard/DashboardContentSkeleton";
 import { TableSkeletonRows } from "../../../components/common/TableSkeleton";
 import { DashboardPage, DashboardPageHeader, DashboardButton, DashboardToolbar, DashboardSearchField, DashboardTableSurface } from "../../../components/dashboard/DashboardUI";
-import "../../../components/dashboard/management-quotations.css";
 import { useEffect, useMemo, useState } from 'react';
 import {
     RefreshCw,
@@ -15,8 +15,7 @@ import {
     Calendar,
     Ship,
     MessageSquare,
-    ChevronLeft,
-    ChevronRight,
+
 } from 'lucide-react';
 
 import api from '../../../services/api';
@@ -339,23 +338,7 @@ export default function Quotations() {
 
             {/* Stats */}
             <div className="grid grid-cols-1 gap-4">
-                <div className="ils-quotations-stat">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <p className="text-sm font-medium text-brand-muted">
-                                Total Requests
-                            </p>
-
-                            <p className="mt-2 text-2xl font-semibold text-brand-text">
-                                {totalCount}
-                            </p>
-                        </div>
-
-                        <div className="flex h-10 w-10 items-center justify-center rounded-none bg-brand-surface-muted">
-                            <FileText className="h-5 w-5 text-brand-text" />
-                        </div>
-                    </div>
-                </div>
+                <DashboardStatCard label="Total Requests" value={<>{totalCount}</>} icon={FileText} />
             </div>
 
             {/* Main Card */}
@@ -365,14 +348,14 @@ export default function Quotations() {
                     <DashboardButton icon={RefreshCw} onClick={() => loadQuotations(true)} disabled={refreshing}>Refresh</DashboardButton>
                 }>
                     <DashboardSearchField
-                            type="search"
-                            value={search}
-                            onChange={(event) => {
-                                setSearch(event.target.value);
-                                setPage(1);
-                            }}
-                            placeholder="Search by name, company, country, email, phone, or service..." title="Search by name, company, country, email, phone, or service"
-                        />
+                        type="search"
+                        value={search}
+                        onChange={(event) => {
+                            setSearch(event.target.value);
+                            setPage(1);
+                        }}
+                        placeholder="Search by name, company, country, email, phone, or service..." title="Search by name, company, country, email, phone, or service"
+                    />
                 </DashboardToolbar>
 
                 {/* Error */}
@@ -382,10 +365,10 @@ export default function Quotations() {
                         <button
                             type="button"
                             onClick={() => setError('')}
-                            className="ml-3 text-brand-danger hover:text-brand-danger font-bold"
-                            title="Close"
+aria-label="Dismiss error"
+                             className="ils-dashboard-modal-close"
                         >
-                            ✕
+                            <X className="h-5 w-5" aria-hidden="true" />
                         </button>
                     </div>
                 )}
@@ -593,18 +576,13 @@ export default function Quotations() {
                                                 </td>
 
                                                 <td className="px-5 py-4 text-right">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            openDetails(
-                                                                quotation
-                                                            )
-                                                        }
-                                                        className="ils-quotations-view-action"
+                                                    <DashboardButton
+                                                        variant="secondary"
+                                                        icon={Eye}
+                                                        onClick={() => openDetails(quotation)}
                                                     >
-                                                        <Eye className="h-4 w-4" />
                                                         View
-                                                    </button>
+                                                    </DashboardButton>
                                                 </td>
                                             </tr>
                                         );
@@ -618,42 +596,14 @@ export default function Quotations() {
                 {/* Pagination */}
                 {!loading &&
                     filteredQuotations.length > 0 && (
-                        <div className="flex items-center justify-between border-t border-brand-border px-5 py-4">
-                            <p className="text-sm text-brand-muted">
-                                Page{' '}
-                                <span className="font-medium text-brand-text">
-                                    {page}
-                                </span>{' '}
-                                of{' '}
-                                <span className="font-medium text-brand-text">
-                                    {totalPages}
-                                </span>
-                            </p>
-
-                            <div className="flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={
-                                        goToPreviousPage
-                                    }
-                                    disabled={page <= 1}
-                                    className="inline-flex h-9 w-9 items-center justify-center rounded-none border border-brand-border bg-brand-surface text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                    <ChevronLeft className="h-4 w-4" />
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={goToNextPage}
-                                    disabled={
-                                        page >= totalPages
-                                    }
-                                    className="inline-flex h-9 w-9 items-center justify-center rounded-none border border-brand-border bg-brand-surface text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                    <ChevronRight className="h-4 w-4" />
-                                </button>
-                            </div>
-                        </div>
+                        <DashboardPagination
+                            page={page}
+                            totalPages={totalPages}
+                            totalItems={totalCount}
+                            pageSize={PAGE_SIZE}
+                            onPrevious={goToPreviousPage}
+                            onNext={goToNextPage}
+                        />
                     )}
             </DashboardTableSurface>
 
@@ -672,7 +622,7 @@ export default function Quotations() {
                             }
                         }}
                     >
-                        <div className="ils-dashboard-modal-panel ils-quotations-modal">
+                        <div className="ils-dashboard-modal-panel ils-dashboard-details-modal">
                             {/* Modal Header */}
                             <div className="ils-dashboard-modal-header flex items-center justify-between">
                                 <div>
@@ -689,14 +639,15 @@ export default function Quotations() {
                                 <button
                                     type="button"
                                     onClick={closeDetails}
-                                    className="ils-quotations-modal-close"
+                                    className="ils-dashboard-modal-close"
+                                    aria-label="Close dialog"
                                 >
-                                    <X className="h-5 w-5" />
+                                    <X className="h-5 w-5" aria-hidden="true" />
                                 </button>
                             </div>
 
                             {/* Modal Content */}
-                            <div className="ils-quotations-modal-content">
+                            <div className="ils-dashboard-details-body">
                                 {detailsLoading ? (
                                     <DetailSkeleton fields={8} label="Loading quotation details..." />
                                 ) : detailsError ? (
@@ -705,10 +656,10 @@ export default function Quotations() {
                                         <button
                                             type="button"
                                             onClick={() => setDetailsError('')}
-                                            className="ml-3 text-brand-danger hover:text-brand-danger font-bold"
-                                            title="Close"
+                                            className="ils-dashboard-modal-close"
+                                            aria-label="Close dialog"
                                         >
-                                            ✕
+                                            <X className="h-5 w-5" aria-hidden="true" />
                                         </button>
                                     </div>
                                 ) : selectedQuotation ? (
@@ -720,24 +671,24 @@ export default function Quotations() {
                                             </h3>
 
                                             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                                                <div className="rounded-none border border-brand-border bg-brand-surface-tint p-4">
-                                                    <p className="text-xs text-brand-neutral">
+                                                <div className="ils-dashboard-detail-card">
+                                                    <p className="ils-dashboard-detail-label">
                                                         Name
                                                     </p>
 
-                                                    <p className="mt-1 font-medium text-brand-text">
+                                                    <p className="ils-dashboard-detail-value">
                                                         {getFullName(
                                                             selectedQuotation
                                                         )}
                                                     </p>
                                                 </div>
 
-                                                <div className="rounded-none border border-brand-border bg-brand-surface-tint p-4">
-                                                    <p className="text-xs text-brand-neutral">
+                                                <div className="ils-dashboard-detail-card">
+                                                    <p className="ils-dashboard-detail-label">
                                                         Company
                                                     </p>
 
-                                                    <p className="mt-1 font-medium text-brand-text">
+                                                    <p className="ils-dashboard-detail-value">
                                                         {formatValue(
                                                             getValue(
                                                                 selectedQuotation,
@@ -748,12 +699,12 @@ export default function Quotations() {
                                                     </p>
                                                 </div>
 
-                                                <div className="rounded-none border border-brand-border bg-brand-surface-tint p-4">
-                                                    <p className="text-xs text-brand-neutral">
+                                                <div className="ils-dashboard-detail-card">
+                                                    <p className="ils-dashboard-detail-label">
                                                         Country
                                                     </p>
 
-                                                    <p className="mt-1 font-medium text-brand-text">
+                                                    <p className="ils-dashboard-detail-value">
                                                         {formatValue(
                                                             getValue(
                                                                 selectedQuotation,
@@ -764,12 +715,12 @@ export default function Quotations() {
                                                     </p>
                                                 </div>
 
-                                                <div className="rounded-none border border-brand-border bg-brand-surface-tint p-4">
-                                                    <p className="text-xs text-brand-neutral">
+                                                <div className="ils-dashboard-detail-card">
+                                                    <p className="ils-dashboard-detail-label">
                                                         Phone
                                                     </p>
 
-                                                    <p className="mt-1 font-medium text-brand-text">
+                                                    <p className="ils-dashboard-detail-value">
                                                         {formatValue(
                                                             getValue(
                                                                 selectedQuotation,
@@ -781,11 +732,11 @@ export default function Quotations() {
                                                 </div>
 
                                                 <div className="rounded-none border border-brand-border bg-brand-surface-tint p-4 md:col-span-2">
-                                                    <p className="text-xs text-brand-neutral">
+                                                    <p className="ils-dashboard-detail-label">
                                                         Email
                                                     </p>
 
-                                                    <p className="mt-1 font-medium text-brand-text">
+                                                    <p className="ils-dashboard-detail-value">
                                                         {formatValue(
                                                             getValue(
                                                                 selectedQuotation,
@@ -809,12 +760,12 @@ export default function Quotations() {
                                                     <div className="flex items-center gap-2">
                                                         <FileText className="h-4 w-4 text-brand-neutral" />
 
-                                                        <p className="text-xs text-brand-neutral">
+                                                        <p className="ils-dashboard-detail-label">
                                                             Interest Type
                                                         </p>
                                                     </div>
 
-                                                    <p className="mt-2 font-medium text-brand-text">
+                                                    <p className="ils-dashboard-detail-value">
                                                         {formatEnum(
                                                             getValue(
                                                                 selectedQuotation,
@@ -829,12 +780,12 @@ export default function Quotations() {
                                                     <div className="flex items-center gap-2">
                                                         <Ship className="h-4 w-4 text-brand-neutral" />
 
-                                                        <p className="text-xs text-brand-neutral">
+                                                        <p className="ils-dashboard-detail-label">
                                                             Transport Modes
                                                         </p>
                                                     </div>
 
-                                                    <p className="mt-2 font-medium text-brand-text">
+                                                    <p className="ils-dashboard-detail-value">
                                                         {formatTransportModes(
                                                             getValue(
                                                                 selectedQuotation,
@@ -849,12 +800,12 @@ export default function Quotations() {
                                                     <div className="flex items-center gap-2">
                                                         <FileText className="h-4 w-4 text-brand-neutral" />
 
-                                                        <p className="text-xs text-brand-neutral">
+                                                        <p className="ils-dashboard-detail-label">
                                                             Annual Shipments
                                                         </p>
                                                     </div>
 
-                                                    <p className="mt-2 font-medium text-brand-text">
+                                                    <p className="ils-dashboard-detail-value">
                                                         {formatEnum(
                                                             getValue(
                                                                 selectedQuotation,
@@ -877,7 +828,7 @@ export default function Quotations() {
                                                 </h3>
                                             </div>
 
-                                            <div className="rounded-none border border-brand-border bg-brand-surface-tint p-4">
+                                            <div className="ils-dashboard-detail-card">
                                                 <p className="whitespace-pre-wrap text-sm leading-6 text-brand-text">
                                                     {formatValue(
                                                         getValue(
