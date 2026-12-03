@@ -1,0 +1,5 @@
+# "after" runs are throw-away
+snapshots/after/
+# UI recordings hold real business data (clients, containers) and are large (~20 MB): keep local, never commit
+snapshots/*/ui-network.json
+snapshots/*/ui-scenarios.json

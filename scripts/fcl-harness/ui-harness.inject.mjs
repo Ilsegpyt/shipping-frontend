@@ -1,0 +1,373 @@
+/* FCL UI golden-master — injected into the running app (served by ui-receiver.mjs at /harness.js).
+ * Classic script (not a module). Usage from the browser tool, on a page that is NOT the FCL screen (e.g. /profile):
+ *   await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'http://127.0.0.1:5299/harness.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+ *   await __fcl.init('record')   // first time ("before"): real backend, records every FCL request + response
+ *   await __fcl.init('replay')   // after the split: answers FCL requests from the "before" recording, sends nothing
+ *   await __fcl.runAll({ writes: false })   // then: node scripts/fcl-harness/ui-compare.mjs
+ * In replay mode no FCL request reaches the backend (writes included); other app requests (auth, notifications) still do.
+ */
+(() => {
+  if (window.__fcl) return;
+  const RECV = 'http://127.0.0.1:5299';
+  const FCL_URL = /\/api\/(operations|fcl-approvals|fcl-suggestions)(\/|\?|$)/i;
+  const STORAGE_KEYS = /ocean|fcl|transport|draft|operation|pair|dash|lang|entry/i;
+  const LOOKUPS_CACHE_KEY = 'operations_lookups_cache_v7_port_terminals';
+  const RealDate = Date;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  const H = {
+    mode: null, fixedNow: null, seq: 0, pending: 0, lastNet: 0, lastDom: 0, current: '-',
+    net: [], queue: {}, snaps: [], errors: [], side: [], storage: null,
+  };
+
+  // ---------- helpers --------------------------------------------------------------------------
+  const normUrl = (u) => {
+    const x = new URL(u, location.origin);
+    const q = [...x.searchParams].sort(([a, b], [c, d]) => (a + b).localeCompare(c + d));
+    return x.pathname + (q.length ? `?${new URLSearchParams(q)}` : '');
+  };
+  const parseBody = (b) => {
+    if (b == null) return null;
+    if (typeof b === 'string') { try { return JSON.parse(b); } catch { return b; } }
+    if (b instanceof FormData) return { $formData: [...b.keys()] };
+    return { $type: Object.prototype.toString.call(b) };
+  };
+  const sha = async (buf) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 16);
+
+  // ---------- frozen clock ---------------------------------------------------------------------
+  function FakeDate(...a) {
+    if (!new.target) return new RealDate(H.fixedNow).toString();
+    return a.length ? new RealDate(...a) : new RealDate(H.fixedNow);
+  }
+  FakeDate.prototype = RealDate.prototype;
+  FakeDate.now = () => H.fixedNow;
+  FakeDate.UTC = RealDate.UTC;
+  FakeDate.parse = RealDate.parse;
+
+  // ---------- XHR record / replay (axios uses XHR in the browser) -----------------------------
+  const XO = XMLHttpRequest.prototype.open;
+  const XS = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    this.__fcl = { method: String(method).toUpperCase(), url: String(url) };
+    return XO.call(this, method, url, ...rest);
+  };
+  XMLHttpRequest.prototype.send = function (body) {
+    const info = this.__fcl;
+    if (!H.mode || !info || !FCL_URL.test(info.url)) return XS.call(this, body);
+    const key = `${info.method} ${normUrl(info.url)}`;
+    const entry = { seq: ++H.seq, scenario: H.current, key, body: parseBody(body) };
+    H.net.push(entry);
+    H.pending++;
+    if (H.mode === 'record') {
+      this.addEventListener('loadend', () => {
+        entry.status = this.status;
+        entry.response = this.responseText;
+        H.pending--; H.lastNet = performance.now();
+      });
+      return XS.call(this, body);
+    }
+    const q = H.queue[key];
+    const rec = q && q.length ? (q.length > 1 ? q.shift() : q[0]) : null;
+    entry.replayed = !!rec;
+    entry.status = rec ? rec.status : 599;
+    const xhr = this;
+    setTimeout(() => {
+      const text = rec ? rec.response : '{"error":"not recorded in before snapshot"}';
+      const def = (k, v) => Object.defineProperty(xhr, k, { value: v, configurable: true });
+      def('readyState', 4); def('status', entry.status); def('statusText', rec ? 'OK' : 'Not Recorded');
+      def('responseText', text); def('response', text); def('responseURL', info.url);
+      xhr.getAllResponseHeaders = () => 'content-type: application/json; charset=utf-8\r\n';
+      xhr.getResponseHeader = (n) => (/content-type/i.test(n) ? 'application/json; charset=utf-8' : null);
+      xhr.dispatchEvent(new Event('readystatechange'));
+      xhr.dispatchEvent(new ProgressEvent('load'));
+      xhr.dispatchEvent(new ProgressEvent('loadend'));
+      H.pending--; H.lastNet = performance.now();
+    }, 5);
+  };
+
+  // ---------- side effects: downloads, clipboard, mailto / window.open --------------------------
+  const blobs = new Map();
+  const realCreate = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = (obj) => { const u = realCreate(obj); if (obj instanceof Blob) blobs.set(u, obj); return u; };
+  const realClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (!H.mode) return realClick.call(this);
+    const href = this.href || '';
+    if (href.startsWith('blob:') && blobs.has(href)) {
+      const b = blobs.get(href);
+      const rec = { scenario: H.current, kind: 'download', name: this.download || '', size: b.size, type: b.type };
+      H.side.push(rec);
+      b.arrayBuffer().then(sha).then((h) => { rec.sha = h; });
+      return undefined; // do not save files on the user's disk
+    }
+    if (href.startsWith('mailto:')) { H.side.push({ scenario: H.current, kind: 'mailto', href: decodeURIComponent(href).slice(0, 4000) }); return undefined; }
+    return realClick.call(this);
+  };
+  const realOpen = window.open;
+  window.open = (...a) => { if (!H.mode) return realOpen(...a); H.side.push({ scenario: H.current, kind: 'window.open', url: String(a[0] || '').slice(0, 4000) }); return null; };
+  if (navigator.clipboard) {
+    const wt = navigator.clipboard.writeText?.bind(navigator.clipboard);
+    navigator.clipboard.writeText = async (t) => { if (H.mode) { H.side.push({ scenario: H.current, kind: 'clipboard', text: String(t).slice(0, 20000) }); return undefined; } return wt(t); };
+    navigator.clipboard.write = async () => { if (H.mode) H.side.push({ scenario: H.current, kind: 'clipboard-rich' }); };
+  }
+
+  new MutationObserver(() => { H.lastDom = performance.now(); }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
+
+  // ---------- storage --------------------------------------------------------------------------
+  const pickStorage = (st) => Object.fromEntries(Object.keys(st).filter((k) => STORAGE_KEYS.test(k) && k !== LOOKUPS_CACHE_KEY).map((k) => [k, st.getItem(k)]));
+  const restoreStorage = (st, saved) => {
+    Object.keys(st).filter((k) => STORAGE_KEYS.test(k)).forEach((k) => st.removeItem(k));
+    Object.entries(saved || {}).forEach(([k, v]) => st.setItem(k, v));
+  };
+
+  // ---------- public API -----------------------------------------------------------------------
+  const api = {
+    H,
+    async init(mode) {
+      if (!['record', 'replay'].includes(mode)) throw new Error('mode must be record or replay');
+      if (/\/(transport|ocean-transport)/.test(location.pathname)) throw new Error('Start from a non-FCL page (e.g. /profile) after a full reload');
+      if (mode === 'record') {
+        H.fixedNow = Math.floor(RealDate.now() / 60000) * 60000;
+        H.storage = { local: pickStorage(localStorage), session: pickStorage(sessionStorage) };
+      } else {
+        const r = await fetch(`${RECV}/snap/before/ui-network`);
+        if (!r.ok) throw new Error('No before/ui-network.json — record first');
+        const rec = await r.json();
+        H.fixedNow = rec.fixedNow;
+        H.storage = rec.storage;
+        rec.net.forEach((e) => { (H.queue[e.key] ??= []).push(e); });
+      }
+      restoreStorage(localStorage, H.storage.local);
+      restoreStorage(sessionStorage, H.storage.session);
+      sessionStorage.removeItem(LOOKUPS_CACHE_KEY);
+      window.Date = FakeDate;
+      H.mode = mode;
+      return { mode, fixedNow: new RealDate(H.fixedNow).toISOString(), queued: Object.keys(H.queue).length };
+    },
+    async go(path) {
+      history.pushState({}, '', path);
+      dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+      await api.idle();
+    },
+    async idle(maxMs = 25000) {
+      const t0 = performance.now();
+      await sleep(150);
+      while (performance.now() - t0 < maxMs) {
+        const now = performance.now();
+        if (H.pending === 0 && now - H.lastNet > 500 && now - H.lastDom > 400) return true;
+        await sleep(100);
+      }
+      H.errors.push({ scenario: H.current, error: `idle timeout (${H.pending} pending)` });
+      return false;
+    },
+    visible: (el) => !!(el && el.offsetParent !== null && el.getClientRects().length),
+    find(text, { sel = 'button,[role=button],a,[role=tab],label,summary', nth = 0, exact = true, starts = false, within = document } = {}) {
+      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+      const all = [...within.querySelectorAll(sel)].filter(api.visible);
+      const hits = all.filter((el) => {
+        const t = norm(el.innerText || el.getAttribute('title') || el.getAttribute('aria-label'));
+        const tt = norm(el.getAttribute('title'));
+        if (starts) return t.startsWith(text) || tt.startsWith(text);
+        return exact ? (t === text || tt === text) : (t.includes(text) || tt.includes(text));
+      });
+      return hits[nth] || null;
+    },
+    async click(text, opts = {}) {
+      const el = typeof text === 'string' ? api.find(text, opts) : text;
+      if (!el) throw new Error(`not found: ${typeof text === 'string' ? text : '(element)'}`);
+      el.scrollIntoView({ block: 'center' });
+      el.click();
+      await api.idle();
+      return true;
+    },
+    async type(el, value) {
+      if (typeof el === 'string') el = document.querySelector(el);
+      if (!el) throw new Error('input not found');
+      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      await sleep(900); // let search / rule debounces fire before waiting for the network
+      await api.idle();
+    },
+    text(root) {
+      const r = root || document.querySelector('main') || document.body;
+      return (r.innerText || '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+    },
+    overlays() {
+      // modals / drawers / toasts: outermost visible position:fixed elements (sidebar excluded: it has no fixed ancestor check issue)
+      const shown = (el) => el.getClientRects().length && (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      const fixed = [...document.querySelectorAll('body *')].filter((el) => getComputedStyle(el).position === 'fixed' && shown(el));
+      const top = fixed.filter((el) => !fixed.some((o) => o !== el && o.contains(el)));
+      return top.map((el) => api.text(el)).filter((t) => t && t.length > 2).join('\n---\n');
+    },
+    snap(label, extra = {}) {
+      const start = H.snaps.length ? H.snaps[H.snaps.length - 1].seqEnd : 0;
+      const reqs = H.net.filter((e) => e.seq > start).map((e) => ({ key: e.key, body: e.body, status: e.status }));
+      H.snaps.push({ scenario: H.current, label, url: location.pathname + location.search, text: api.text(), overlays: api.overlays(), requests: reqs, seqEnd: H.seq, ...extra });
+      return { label, lines: H.snaps[H.snaps.length - 1].text.split('\n').length, requests: reqs.length };
+    },
+    async runAll({ writes = false, only = null } = {}) {
+      const list = (window.__fclScenarios || []).filter((s) => (!s.write || writes) && (!only || only.includes(s.id)));
+      for (const s of list) {
+        H.current = s.id;
+        try { await s.run(api); } catch (e) { H.errors.push({ scenario: s.id, error: String(e.message || e) }); api.snap(`${s.id}:ERROR`); }
+      }
+      H.current = '-';
+      await sleep(300); // let download hashes settle
+      return { ran: list.map((s) => s.id), snaps: H.snaps.length, errors: H.errors, side: H.side.length, unrecorded: H.net.filter((e) => e.replayed === false).length };
+    },
+    async save(phase) {
+      const post = (name, data) => fetch(`${RECV}/save/${phase}/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then((r) => r.json());
+      // ONE request carrying every file: Vite reloads the page as soon as a snapshot file appears on disk,
+      // so a second request would be cut off.
+      const files = {
+        'ui-scenarios': {
+          mode: H.mode, fixedNow: H.fixedNow, snaps: H.snaps.map(({ seqEnd, ...s }) => s), side: H.side, errors: H.errors,
+          requests: H.net.map((e) => ({ seq: e.seq, scenario: e.scenario, key: e.key, body: e.body, status: e.status, replayed: e.replayed })),
+        },
+      };
+      if (H.mode === 'record') files['ui-network'] = { fixedNow: H.fixedNow, storage: H.storage, net: H.net };
+      return post('bundle', { $files: files });
+    },
+  };
+  api.select = async (el, value) => {
+    if (!el) throw new Error('select not found');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, value);
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    await api.idle();
+  };
+  // SearchableSelect: open by its title (= placeholder), type a query, click the first option
+  api.pick = async (title, query, within = document) => {
+    const trig = within.querySelector(`div[title="${title}"]`);
+    if (!trig) throw new Error(`dropdown not found: ${title}`);
+    trig.click(); await sleep(300);
+    const inp = document.querySelector('input[placeholder="Type to search..."]');
+    if (!inp) throw new Error(`dropdown did not open: ${title}`);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, query);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    await sleep(400);
+    const box = inp.closest('.fixed') || document;
+    const opt = [...box.querySelectorAll('.cursor-pointer')].find((d) => d !== inp && d.innerText.trim() && !d.contains(inp));
+    if (!opt) throw new Error(`no option for "${query}" in ${title}`);
+    opt.click();
+    await api.idle();
+    return opt.innerText.trim();
+  };
+  // typed date / time inputs commit on blur
+  api.typeCommit = async (el, value) => {
+    if (!el) throw new Error('input not found');
+    el.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.blur();
+    await api.idle();
+  };
+  // remount the FCL page from scratch (via /profile) so every scenario starts from the same state
+  api.waitFor = async (pred, what, maxMs = 30000) => {
+    const t0 = performance.now();
+    while (performance.now() - t0 < maxMs) { try { if (pred()) return true; } catch { /* not yet */ } await sleep(150); }
+    throw new Error(`timeout waiting for ${what}`);
+  };
+  // the FCL page is lazy-loaded, so "network quiet" alone is not enough: wait for a marker of the page too
+  const READY = {
+    '/transport/entry': () => document.querySelector('input[placeholder^="Search by Shipment"]') && document.querySelectorAll('main tbody tr').length > 0,
+    '/transport/dashboard': () => api.find('Save PDF'),
+    '/profile': () => !document.querySelector('input[placeholder^="Search by Shipment"]') && !api.find('Save PDF'),
+  };
+  api.fresh = async (path = '/transport/entry') => {
+    await api.go('/profile'); await api.waitFor(READY['/profile'], '/profile');
+    await api.go(path); await api.waitFor(READY[path], path); await api.idle();
+  };
+  window.__fcl = api;
+
+  // ================================ SCENARIOS ==================================================
+  // ids match the "UI" column of docs/fcl-behavior-map.md. write:true = changes data (record only with the user's OK).
+  const rulesBar = () => {
+    const b = api.find('Rule');
+    if (!b) throw new Error('rules toolbar not found');
+    return b.closest('div').parentElement;
+  };
+  const searchBox = () => document.querySelector('input[placeholder^="Search by Shipment"]');
+  window.__fclScenarios = [
+    { id: 'S1', title: 'Open Data Entry (Import tab)', run: async (h) => { await h.fresh(); h.snap('import-loaded'); } },
+    { id: 'S2', title: 'Search box', run: async (h) => {
+      await h.fresh();
+      await h.type(searchBox(), 'MSC'); await h.idle(); h.snap('search-MSC');
+      await h.type(searchBox(), ''); h.snap('search-cleared');
+    } },
+    { id: 'S3', title: 'Rules toolbar + sort + clear', run: async (h) => {
+      await h.fresh();
+      let sels = rulesBar().querySelectorAll('select');
+      await h.select(sels[0], 'cntr'); // text rule (Shipping Line etc. are dropdown facets)
+      await h.type(rulesBar().querySelector('input[placeholder="Value"]'), 'U'); await h.idle();
+      h.snap('rule-cntr-U');
+      sels = rulesBar().querySelectorAll('select');
+      await h.select(sels[sels.length - 2], 'cntr');
+      sels = rulesBar().querySelectorAll('select');
+      await h.select(sels[sels.length - 1], 'desc');
+      h.snap('rule-plus-sort-cntr-desc');
+      await h.click('Clear'); h.snap('rules-cleared');
+    } },
+    { id: 'S4', title: 'Paging next / previous', run: async (h) => {
+      await h.fresh(); await h.click('›'); h.snap('page-2'); await h.click('‹'); h.snap('page-1-again');
+    } },
+    { id: 'S5', title: 'Export tab', run: async (h) => { await h.fresh(); await h.click('↑ Export', { starts: true }); h.snap('export-tab'); } },
+    { id: 'S5b', title: 'Delivered archive + details', run: async (h) => {
+      await h.fresh(); await h.click('Delivered shipments', { starts: true }); h.snap('delivered-tab');
+      await h.click('View Full Operation Details'); h.snap('delivered-details');
+    } },
+    { id: 'S5c', title: 'Inactive archive + details', run: async (h) => {
+      await h.fresh(); await h.click('Inactive', { starts: true }); h.snap('inactive-tab');
+      await h.click('View Full Operation Details'); h.snap('inactive-details');
+    } },
+    { id: 'S6', title: 'FCL recommendations tab', run: async (h) => { await h.fresh(); await h.click('FCL Recommendations', { starts: true }); h.snap('fcl-tab'); } },
+    { id: 'S6b', title: 'Customs suggestions tab', run: async (h) => { await h.fresh(); await h.click('Customs Suggestions', { starts: true }); h.snap('customs-tab'); } },
+    { id: 'S7', title: 'Status history of first row', run: async (h) => { await h.fresh(); await h.click('Status History Timeline'); h.snap('status-history'); } },
+    { id: 'S13', title: 'Save as Excel modal + download', run: async (h) => {
+      await h.fresh(); await h.click('Save as Excel'); h.snap('excel-modal');
+      await h.click('Download Excel'); await h.idle(); h.snap('excel-downloaded');
+    } },
+    { id: 'S13b', title: 'Email it modal', run: async (h) => { await h.fresh(); await h.click('Email it'); h.snap('email-modal'); } },
+    { id: 'S10', title: 'Create form: submit empty (validation)', run: async (h) => { await h.fresh(); await h.click('Create operation'); h.snap('create-empty-validation'); } },
+    { id: 'S9', title: 'Switch to Arabic', run: async (h) => { await h.fresh(); await h.click('عربي'); h.snap('arabic'); } },
+    { id: 'S8', title: 'Dashboard view Import / Export', run: async (h) => {
+      await h.fresh(); await h.click('View Dashboard'); await h.waitFor(() => h.find('Save PDF'), 'dashboard'); await h.idle(); h.snap('dashboard-from-entry');
+      await h.fresh('/transport/dashboard'); h.snap('dashboard-route');
+      await h.click('Export', { starts: true }); h.snap('dashboard-export');
+    } },
+
+    // ---- write scenarios (one test shipment: create -> edit & save -> delete). Approved by the user 2026-12-03.
+    { id: 'S11', write: true, title: 'Create a test Import shipment', run: async (h) => {
+      await h.fresh();
+      const form = document.querySelector('input[placeholder="HUSG50003700"]').closest('form');
+      await h.type(form.querySelector('input[placeholder="HUSG50003700"]'), testBl());
+      await h.pick('-- Select Client --', 'ABC', form);
+      await h.pick('-- Select Shipping Line --', 'Admiral', form);
+      await h.pick('-- Select Destination --', '6TH', form);
+      await h.pick('-- Select Port (POD) --', 'Alexandria', form);
+      const dates = form.querySelectorAll('input[placeholder="DD-MMM-YYYY (e.g. 1/11)"]');
+      await h.typeCommit(dates[0], '25/12/2026');
+      await h.typeCommit(dates[1], '20/12/2026');
+      await h.typeCommit(form.querySelector('input[placeholder="HH:mm (e.g. 8 or 10p)"]'), '10:00');
+      await h.type(form.querySelector('input[type=number]'), '2');
+      h.snap('create-filled');
+      await h.click('Create operation'); await h.idle(); h.snap('created');
+    } },
+    { id: 'S12', write: true, title: 'Edit + save the test shipment', run: async (h) => {
+      await h.fresh();
+      await h.type(searchBox(), testBl()); h.snap('test-found');
+      await h.click('Edit'); h.snap('editing');
+      await h.typeCommit(document.querySelector('main tbody input[placeholder="010..."]'), '01000000000');
+      await h.click('Save'); await h.idle(); h.snap('saved');
+    } },
+    { id: 'S14', write: true, title: 'Delete the test shipment (soft delete -> Inactive)', run: async (h) => {
+      await h.fresh();
+      await h.type(searchBox(), testBl());
+      await h.click('Delete'); h.snap('delete-modal');
+      await h.click('Yes, Delete Shipment'); await h.idle(); h.snap('deleted');
+    } },
+  ];
+  // same value in record and replay (both use the recorded frozen clock)
+  function testBl() { return `FCLTEST${(H.fixedNow / 60000).toString(36).toUpperCase()}`; }
+})();
