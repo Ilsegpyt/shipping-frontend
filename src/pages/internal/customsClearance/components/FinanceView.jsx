@@ -73,6 +73,14 @@ const isBase = (code) => BASE_CURRENCIES.includes(code);
 const amountOf = (row, code) => (isBase(code) ? row?.[code] : row?.extraAmounts?.[code]);
 const label = (code) => code.toUpperCase();
 
+// Display-only: "REL-20261203-002" -> "REL · 03-Dec-2026 · #002". The stored reference is unchanged.
+const REF_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const formatRef = (ref) => {
+  const m = /^([A-Z]+)-(\d{4})(\d{2})(\d{2})-(\d+)$/.exec(ref || "");
+  if (!m || !REF_MONTHS[Number(m[3]) - 1]) return ref || "";
+  return `${m[1]} · ${m[4]}-${REF_MONTHS[Number(m[3]) - 1]}-${m[2]} · #${m[5]}`;
+};
+
 export default function FinanceView() {
   const { fmt, lang, toast } = useApp();
   const { t, fmtN, clientName, display } = fmt;
@@ -274,7 +282,7 @@ export default function FinanceView() {
       ? t("Excluded requests: on hold, or deferred to a later date. Restore one to send it back to the request list.", "الطلبات المستبعدة: موقوفة أو مؤجلة لتاريخ لاحق. استرجع أي طلب علشان يرجع لقائمة الطلبات.")
       : release
         ? t(
-            "Shipments whose customs pricing is completed (duties pending approval), plus deferred requests that are due and restored ones.",
+            "Shipments whose customs pricing is completed (duties pending approval, awaiting client confirmation, or duties paid), plus deferred requests that are due and restored ones.",
             "الشحنات اللي التثمين الجمركي بتاعها خلص (الرسوم في انتظار الموافقة)، ومعاها الطلبات المؤجلة اللي ميعادها جه والمسترجعة.",
           )
         : t(
@@ -760,8 +768,8 @@ export default function FinanceView() {
           onDone={(batch) =>
             done(
               t(
-                `Batch ${batch?.referenceNumber || ""} approved: ${selectedRows.length} shipment(s) moved to History.`,
-                `الدفعة ${batch?.referenceNumber || ""} اتعتمدت: ${fmtN(selectedRows.length)} شحنة اتنقلت للسجل.`,
+                `Batch ${formatRef(batch?.referenceNumber)} approved: ${selectedRows.length} shipment(s) moved to History.`,
+                `الدفعة ${formatRef(batch?.referenceNumber)} اتعتمدت: ${fmtN(selectedRows.length)} شحنة اتنقلت للسجل.`,
               ),
             )
           }
@@ -844,7 +852,7 @@ function HistoryList({ batches, kind, loading, extras, amount, date }) {
         return (
           <div key={b.id} className="rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
             <div className="p-3.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0f4c81] text-white font-mono font-bold tracking-wide">{b.referenceNumber}</span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0f4c81] text-white font-mono font-bold tracking-wide" title={b.referenceNumber}>{formatRef(b.referenceNumber)}</span>
               <div>
                 <div className="text-[10px] text-slate-400">{t("Approved (Cairo)", "الاعتماد (القاهرة)")}</div>
                 <div className="font-semibold text-slate-700">{cairoStamp(b.approvedAtUtc, ar)}</div>
