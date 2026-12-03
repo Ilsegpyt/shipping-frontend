@@ -62,7 +62,7 @@ Paths are relative to `src/pages/internal/operations/OceanTransport/`. `DET` = `
 | 4.5 | Save shipment (re-check lock, then PUT import / export; may create missing port) | `handleSaveShipmentAction`, `handleSaveShipment` | `updateImportOperation`, `updateExportOperation`, `createPort` | DET:1171; DASH:856 | S12 (write) |
 | 4.6 | Draft edits: restore / discard | `handleRestoreDraft`, `handleDiscardDraft`, `handleRestoreShipment` | — | DET:1402, 1444; DASH:1294 | S17 (write; draft restore) |
 | 4.7 | Save conflict modal: copy as Excel table / discard & view latest / re-acquire & save | `handleCopyConflictData`, `handleDiscardConflictAndRefresh`, `handleRetryLockAndSave`, `copyShipmentRowsToClipboard` | `lockOperation` | DET:1630, 1635, 1461, 1489 | S17 (fake 409; modal + close & refresh) |
-| 4.8 | Merge / unmerge 2×20' pair, per-column unmerge | `handleMergePair`, `handleUnmergePair`, `toggleUnmerge` | — | DET:2576, 2645, 2567 | S15 (write; merge only) |
+| 4.8 | Merge / unmerge 2×20' pair, per-column unmerge | `handleMergePair`, `handleUnmergePair`, `toggleUnmerge` | — | DET:2576, 2645, 2567 | S15 (write; merge), S20 (write; unmerge outside / inside edit, column toggle, save) |
 | 4.9 | Container updates (modal and drawer) | `openUpdatesModal`, `handleAddUpdate`, `handleDrawerAddUpdate`, `persistContainerUpdate` | `addContainerUpdate` | DET:2101, 2231, 2274, 2171 | S16 (write; modal), S19 (write; drawer, merged pair) |
 
 ## 5. Status, reopen, delete, history

@@ -415,6 +415,16 @@
       await h.click('+ Add update'); await h.idle(); h.snap('drawer-update-added');
       await h.click('Close', { sel: 'button' }); await h.idle(); h.snap('drawer-closed');
     } },
+    { id: 'S20', write: true, title: "Unmerge the 2x20' pair (blocked outside edit, then in edit) + column merge toggle + save", run: async (h) => {
+      await openTest(h);
+      await h.click('Enable edit mode first to unmerge', { sel: 'main tbody button' }); h.snap('unmerge-needs-edit'); await noToast(h);
+      await h.click('Edit');
+      await h.click('Unmerge', { sel: 'main tbody button' }); h.snap('unmerged'); await noToast(h);
+      const colBtn = () => document.querySelector('main tbody button.unmerge-btn');
+      await h.click(colBtn()); h.snap('column-merge-toggled');
+      await h.click(colBtn()); h.snap('column-merge-toggled-back');
+      await h.click('Save'); await h.idle(); h.snap('unmerge-saved'); await noToast(h);
+    } },
     { id: 'S17', write: true, title: 'Save hits "locked by another user" (fake 409) -> conflict modal, draft, restore draft', run: async (h) => {
       await openTest(h); await h.click('Edit');
       await h.typeCommit(document.querySelector('main tbody input[placeholder="010..."]'), '01111111111');
