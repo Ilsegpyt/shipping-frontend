@@ -159,7 +159,7 @@ export default function useServerPaging({
         }
       }
     },
-    [pageSize, inactivePageSize, serializeFilters]
+    [pageSize, inactivePageSize, serializeFilters, setIsPageLoading, setServerPageOperations, setServerPageRows, setServerTotalContainers, setServerTotalCount, setServerTotalPages]
   );
 
   // Server-side fetch: Instant 0ms execution on Tab switch & Pagination with Stale-While-Revalidate
@@ -186,7 +186,7 @@ export default function useServerPaging({
       // Immediate fetch (no delay!)
       fetchServerPage(page, cleanSearch, filters, currentDir, false);
     }
-  }, [isServerSide, page, debouncedSearchTerm, filters, currentDir, fetchServerPage, serializeFilters]);
+  }, [isServerSide, page, debouncedSearchTerm, filters, currentDir, fetchServerPage, serializeFilters, setIsPageLoading, setServerPageOperations, setServerPageRows, setServerTotalContainers, setServerTotalCount, setServerTotalPages]);
 
   // Pre-warm Export and Delivered page 1 in background on initial load so switching is instant 0ms
   const hasPrewarmedRef = useRef(false);
