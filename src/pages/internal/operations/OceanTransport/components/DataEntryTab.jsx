@@ -25,7 +25,7 @@ import { COLS, CONTAINER_TYPES, is20Container, PAIR_MERGE_COLS } from '../consta
 import { fmtDay, fmtTime12 } from '../tptEngine';
 import { normalizeContainerType, mapBackendOperationsToFrontend } from '../operationsAdapter';
 import { extractErrorMessage } from '../OceanTransportDashboard';
-import { addContainerUpdate, getCustomsSuggestionsCount, getFclFilterOptions, getOperationById, getOperationStatusAudits, getPagedOperations, lockOperation, unlockOperation, takeOverOperation } from '../../../../../services/operationsService';
+import { addContainerUpdate, getCustomsSuggestionsCount, getFclFilterOptions, getOperationById, getPagedOperations, lockOperation, unlockOperation, takeOverOperation } from '../../../../../services/operationsService';
 import { isEgyptianPort } from '../../../../../utils/ports';
 import { fclRulesJson, newFclRule } from '../fclRules';
 import { useAuth } from '../../../../../auth/AuthContext';
@@ -51,6 +51,8 @@ import LookupDatalists from './dataEntry/LookupDatalists';
 import DirectionTabsBar from './dataEntry/DirectionTabsBar';
 import FiltersToolbar from './dataEntry/FiltersToolbar';
 import NewOperationForm from './dataEntry/NewOperationForm';
+import useArchiveDetails from './dataEntry/hooks/useArchiveDetails';
+import useStatusHistory from './dataEntry/hooks/useStatusHistory';
 import useServerPaging from './dataEntry/hooks/useServerPaging';
 import { buildCustomerOptions, buildShippingLineOptions, buildShippingLineFilterOptions, buildPortOptions, buildPortTerminalOptions, buildDestinationOptions, buildTransporterOptions } from './dataEntry/lib/lookupOptions';
 import { isShipmentMatch, groupShipments, collectUniqueCreators, collectUniqueInactiveAuthors, filterShipments, countPagePairedDeduction } from './dataEntry/lib/shipmentList';
@@ -1269,91 +1271,16 @@ export default function DataEntryTab({
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isSubmittingDelete, setIsSubmittingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState('');
-  const [viewDeletedDetailOp, setViewDeletedDetailOp] = useState(null);
-  const [isLoadingDeletedDetail, setIsLoadingDeletedDetail] = useState(false);
-  const deletedDetailsCacheRef = useRef({});
-
-  const [viewDeliveredDetailOp, setViewDeliveredDetailOp] = useState(null);
-  const [isLoadingDeliveredDetail, setIsLoadingDeliveredDetail] = useState(false);
-  const deliveredDetailsCacheRef = useRef({});
-
-  const handleOpenDeliveredDetails = async (op) => {
-    if (!op) return;
-    const opId = op.id || op._operationId;
-
-    if (deliveredDetailsCacheRef.current[opId]) {
-      setViewDeliveredDetailOp(deliveredDetailsCacheRef.current[opId]);
-      return;
-    }
-
-    setViewDeliveredDetailOp(op);
-
-    const hasFullDetails = op.containers?.some(
-      (c) => c.driverName || c.transporterName || (c.updates && c.updates.length > 0)
-    );
-    if (hasFullDetails) {
-      deliveredDetailsCacheRef.current[opId] = op;
-      return;
-    }
-
-    setIsLoadingDeliveredDetail(true);
-    try {
-      const fullOp = await getOperationById(opId);
-      if (fullOp) {
-        const merged = {
-          ...op,
-          ...fullOp,
-          deliveredByName: fullOp.deliveredByName || op.deliveredByName,
-          deliveredAtUtc: fullOp.deliveredAtUtc || op.deliveredAtUtc,
-        };
-        deliveredDetailsCacheRef.current[opId] = merged;
-        setViewDeliveredDetailOp(merged);
-      }
-    } catch (err) {
-      console.warn('Failed to fetch delivered operation full details on demand:', err);
-    } finally {
-      setIsLoadingDeliveredDetail(false);
-    }
-  };
-
-  const handleOpenDeletedDetails = async (op) => {
-    if (!op) return;
-    const opId = op.id || op._operationId;
-
-    if (deletedDetailsCacheRef.current[opId]) {
-      setViewDeletedDetailOp(deletedDetailsCacheRef.current[opId]);
-      return;
-    }
-
-    setViewDeletedDetailOp(op);
-
-    const hasFullDetails = op.containers?.some(
-      (c) => c.driverName || c.transporterName || (c.updates && c.updates.length > 0)
-    );
-    if (hasFullDetails) {
-      deletedDetailsCacheRef.current[opId] = op;
-      return;
-    }
-
-    setIsLoadingDeletedDetail(true);
-    try {
-      const fullOp = await getOperationById(opId);
-      if (fullOp) {
-        const merged = {
-          ...op,
-          ...fullOp,
-          deletedByName: fullOp.deletedByName || op.deletedByName,
-          deletedAtUtc: fullOp.deletedAtUtc || op.deletedAtUtc,
-        };
-        deletedDetailsCacheRef.current[opId] = merged;
-        setViewDeletedDetailOp(merged);
-      }
-    } catch (err) {
-      console.warn('Failed to fetch deleted operation full details on demand:', err);
-    } finally {
-      setIsLoadingDeletedDetail(false);
-    }
-  };
+  const {
+    handleOpenDeletedDetails,
+    handleOpenDeliveredDetails,
+    isLoadingDeletedDetail,
+    isLoadingDeliveredDetail,
+    setViewDeletedDetailOp,
+    setViewDeliveredDetailOp,
+    viewDeletedDetailOp,
+    viewDeliveredDetailOp,
+  } = useArchiveDetails();
 
   const openDeleteModal = (shipRef, shipRows) => {
     if (!shipRows || shipRows.length === 0) return;
@@ -1780,165 +1707,23 @@ export default function DataEntryTab({
     }
   };
 
-  // Status History Drawer State & Fetcher
-  const [statusHistoryOpen, setStatusHistoryOpen] = useState(false);
-  const [statusHistoryTarget, setStatusHistoryTarget] = useState(null);
-  const [statusHistoryList, setStatusHistoryList] = useState([]);
-  const [isLoadingStatusHistory, setIsLoadingStatusHistory] = useState(false);
-
-  // Close active details drawer on Escape (unless Status History or Email/Excel modal is open on top)
-  useEffect(() => {
-    if (!activeDetailDrawer) return;
-    const handleEsc = (e) => {
-      if (e.key === 'Escape' && !statusHistoryOpen && !isExternalModalOpen) {
-        closeActiveDetailDrawer();
-      }
-    };
-    window.addEventListener('keydown', handleEsc);
-    return () => window.removeEventListener('keydown', handleEsc);
-  }, [activeDetailDrawer, statusHistoryOpen, isExternalModalOpen, closeActiveDetailDrawer]);
-
-  const openStatusHistoryModal = async (shipRef, shipRows) => {
-    if (!shipRows || shipRows.length === 0) return;
-    const firstRow = shipRows[0];
-    setStatusHistoryTarget({ shipRef, row: firstRow, rows: shipRows });
-    setIsLoadingStatusHistory(true);
-    setStatusHistoryOpen(true);
-
-    const resolveUserName = (rawVal, defaultFallback = '') => {
-      if (!rawVal) return defaultFallback || currentUserName;
-      const str = String(rawVal).trim();
-      const isGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
-      if (!isGuid) return str;
-
-      // Check current user ID match
-      const myId = user?.id || user?.userId || user?.sub || user?.profileId;
-      if (myId && String(myId).toLowerCase() === str.toLowerCase()) {
-        return currentUserName;
-      }
-
-      // Check operation creator
-      if (firstRow?._createdByName && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(firstRow._createdByName)) {
-        return firstRow._createdByName;
-      }
-
-      if (firstRow?.oper && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(firstRow.oper)) {
-        return firstRow.oper;
-      }
-
-      if (defaultFallback && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(defaultFallback)) {
-        return defaultFallback;
-      }
-
-      return currentUserName || 'Operations Team';
-    };
-
-    const events = [];
-
-    // 1. Current / Delivered event
-    if (firstRow.deliveredAtUtc || firstRow.deliveredAt || firstRow.status === 'Delivered') {
-      events.push({
-        id: 'delivered',
-        type: 'Delivered',
-        status: 'Delivered',
-        title: lang === 'ar' ? 'تم التسليم (Delivered)' : 'Marked as Delivered',
-        userName: resolveUserName(firstRow.deliveredByName || firstRow.deliveredBy, firstRow._createdByName),
-        timestamp: firstRow.deliveredAtUtc || firstRow.deliveredAt,
-        color: 'emerald',
-      });
-    }
-
-    // 2. Reopened event if exists
-    if (firstRow.reopenedAtUtc || firstRow.reopenedAt || firstRow.reopenReason) {
-      events.push({
-        id: 'reopened',
-        type: 'Reopened',
-        status: 'Open',
-        title: lang === 'ar' ? 'إعادة فتح العملية (Reopened to Open)' : 'Reopened to Open',
-        userName: resolveUserName(firstRow.reopenedByName || firstRow.reopenedBy, firstRow._createdByName),
-        timestamp: firstRow.reopenedAtUtc || firstRow.reopenedAt,
-        reason: firstRow.reopenReason,
-        color: 'amber',
-      });
-    }
-
-    // 3. Created event
-    events.push({
-      id: 'created',
-      type: 'Created',
-      status: 'Open',
-      title: lang === 'ar' ? 'إنشاء العملية (Created)' : 'Operation Created',
-      userName: resolveUserName(firstRow._createdByName || firstRow.createdByName, firstRow.oper),
-      timestamp: firstRow._createdAtUtc || firstRow.createdAtUtc,
-      color: 'sky',
-    });
-
-    try {
-      const opId = firstRow._operationId || firstRow.id;
-      if (opId && !String(opId).includes('dummy') && !String(opId).startsWith('imp_') && !String(opId).startsWith('exp_')) {
-        const audits = await getOperationStatusAudits(opId);
-        if (Array.isArray(audits) && audits.length > 0) {
-          const auditEvents = audits.map((a, idx) => ({
-            id: a.id || `audit_${idx}`,
-            type: a.afterStatus === 'Delivered' ? 'Delivered' : (a.afterStatus === 'Open' && a.beforeStatus === 'Delivered' ? 'Reopened' : 'StatusChange'),
-            status: a.afterStatus,
-            beforeStatus: a.beforeStatus,
-            title: a.afterStatus === 'Delivered'
-              ? (lang === 'ar' ? 'تم التسليم (Delivered)' : 'Marked as Delivered')
-              : (a.afterStatus === 'Open' && a.beforeStatus === 'Delivered'
-                ? (lang === 'ar' ? 'إعادة فتح العملية (Reopened to Open)' : 'Reopened to Open')
-                : (lang === 'ar' ? `تغيير الحالة إلى ${a.afterStatus}` : `Status changed to ${a.afterStatus}`)),
-            userName: resolveUserName(a.userName || a.userId, firstRow._createdByName),
-            timestamp: a.atUtc,
-            reason: a.reason || (a.afterStatus === 'Open' ? firstRow.reopenReason : null),
-            color: a.afterStatus === 'Delivered' ? 'emerald' : 'amber',
-          }));
-
-          const hasCreated = auditEvents.some((e) => e.type === 'Created');
-          if (!hasCreated) {
-            const cr = events.find((e) => e.type === 'Created');
-            if (cr) auditEvents.push(cr);
-          }
-          auditEvents.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
-          setStatusHistoryList(auditEvents);
-          setIsLoadingStatusHistory(false);
-          return;
-        }
-      }
-    } catch (err) {
-      console.warn('Could not fetch backend audit logs, using row events:', err);
-    }
-
-    events.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
-    setStatusHistoryList(events);
-    setIsLoadingStatusHistory(false);
-  };
-
-  // Helper to open Status History modal for a raw Operation object (from Delivered or Deleted archives)
-  const openStatusHistoryForOp = (op) => {
-    if (!op) return;
-    const isImport = op.operationType === 'Import' || op.operationType === 1;
-    const refNum = isImport ? op.importDetails?.mblNumber : op.exportDetails?.bookingNumber;
-    const fakeRow = {
-      _operationId: op.id,
-      id: op.id,
-      shipNo: op.shipmentNumber,
-      client: op.clientName,
-      status: op.status || (currentDir === 'Deleted' ? 'Deleted' : 'Delivered'),
-      deliveredAtUtc: op.deliveredAtUtc,
-      deliveredByName: op.deliveredByName,
-      reopenedAtUtc: op.reopenedAtUtc,
-      reopenedByName: op.reopenedByName,
-      reopenReason: op.reopenReason,
-      createdAtUtc: op.createdAtUtc,
-      _createdAtUtc: op.createdAtUtc,
-      _createdByName: op.createdByName,
-      oper: op.createdByName,
-    };
-    openStatusHistoryModal(op.shipmentNumber || refNum || op.id, [fakeRow]);
-  };
-
-  // Unified tab switcher that resets active search term when switching views and enables 0ms instant switch
+  const {
+    isLoadingStatusHistory,
+    openStatusHistoryForOp,
+    openStatusHistoryModal,
+    setStatusHistoryOpen,
+    statusHistoryList,
+    statusHistoryOpen,
+    statusHistoryTarget,
+  } = useStatusHistory({
+    activeDetailDrawer,
+    closeActiveDetailDrawer,
+    currentDir,
+    currentUserName,
+    isExternalModalOpen,
+    lang,
+    user,
+  });
   const handleTabClick = (tabKey) => {
     setPage(1);
     if (currentDir !== tabKey) {
