@@ -7,12 +7,13 @@ const isLink = (item) => ["link", "4"].includes(String(item?.type || "").toLower
 const isContainer = (item) => ["category", "1", "page", "2"].includes(String(item?.type || "").toLowerCase());
 
 async function findHeroLink(page) {
-  const rootsResponse = await contentService.getRootContent();
-  const roots = Array.isArray(rootsResponse?.data) ? rootsResponse.data : [];
+  const tree = await contentService.getTreeIndex();
+  const roots = tree.roots;
   const seen = new Set();
   let titleMatch = null;
 
-  async function walk(items) {
+  // Descends through both Category and Page parents.
+  function walk(items) {
     const containers = [];
     for (const item of items) {
       if (!item?.id || seen.has(item.id)) continue;
@@ -24,10 +25,9 @@ async function findHeroLink(page) {
       }
       if (isContainer(item)) containers.push(item);
     }
-    // Check siblings before making additional requests for deeper levels.
+    // Check siblings before deeper levels.
     for (const item of containers) {
-      const response = await contentService.getChildren(item.id);
-      const found = await walk(Array.isArray(response?.data) ? response.data : []);
+      const found = walk(tree.childrenOf(item.id));
       if (found) return found;
     }
     return null;
@@ -42,7 +42,7 @@ async function findHeroLink(page) {
     isContainer(item) && preferred.includes(normalizeTitle(item.title))
   );
   // Search the expected section first; preserve support for links moved elsewhere.
-  return (await walk(preferredRoots)) || (await walk(roots)) || titleMatch;
+  return walk(preferredRoots) || walk(roots) || titleMatch;
 }
 
 export default function useCmsStaticHeroImage(pathname, title = "") {
@@ -63,7 +63,7 @@ export default function useCmsStaticHeroImage(pathname, title = "") {
     (async () => {
       try {
         const link = await findHeroLink(page);
-        const image = link?.featuredImage; // Root/children already returns FeaturedImage.
+        const image = link?.featuredImage; // Tree nodes include FeaturedImage.
         if (active) setState({ key: pageKey, image: typeof image === "string" && image.trim() ? image.trim() : null, loading: false });
       } catch {
         if (active) setState({ key: pageKey, image: null, loading: false });

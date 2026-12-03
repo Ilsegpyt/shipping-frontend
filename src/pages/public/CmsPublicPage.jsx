@@ -41,38 +41,24 @@ export default function CmsPublicPage() {
         setLoading(true);
         setPage(null);
         setError("");
-const requestedPath = decodeURI(location.pathname)
-  .replace(/\/$/, "")
-  .toLowerCase();
+        const requestedPath = decodeURI(location.pathname)
+          .replace(/\/$/, "")
+          .toLowerCase();
 
-let allPages = await collectCmsPages(
-  contentService,
-  true,
-  contentId ? "" : requestedPath
-);
+        // One cached tree call resolves paths, titles and Link targets.
+        const tree = await contentService.getTreeIndex();
+        const allPages = collectCmsPages(tree, true);
 
-let matched = contentId
-  ? allPages.find(
-      (item) => String(item.id) === String(contentId)
-    )
-  : allPages.find(
-      (item) => item.publicPath.toLowerCase() === requestedPath
-    );
+        const matched = contentId
+          ? allPages.find(
+              (item) => String(item.id) === String(contentId)
+            )
+          : allPages.find(
+              (item) => item.publicPath.toLowerCase() === requestedPath
+            );
 
-// Preserve the original full lookup for missing pages
-// and CMS links that may point to another category.
-if (
-  !contentId &&
-  (!matched || getTypeName(matched.type) === "Link")
-) {
-  allPages = await collectCmsPages(contentService, true);
-
-  matched = allPages.find(
-    (item) => item.publicPath.toLowerCase() === requestedPath
-  );
-}
         if (!matched) throw new Error("This CMS page could not be found.");
-        const content = matched; // collectCmsPages retains the complete ContentDto.
+        const content = matched; // Tree node: no Body/PageContentOrder.
 
         if (getTypeName(content.type) === "Link") {
           if (isHiddenCertificatesPage(content)) {
@@ -92,8 +78,16 @@ if (
           throw new Error("This CMS page could not be found.");
         }
 
+        // Full ContentDto (PageIntroText, PageContentOrder, Body) for rendering.
+        const fullResponse = await contentService.getById(content.id);
+        const fullPage = fullResponse?.data;
+
+        if (!fullPage?.id || getTypeName(fullPage.type) !== "Page") {
+          throw new Error("This CMS page could not be found.");
+        }
+
         if (active) {
-          setPage(content);
+          setPage({ ...fullPage, publicPath: matched.publicPath });
           if (contentId && matched.publicPath.startsWith("/pages/")) {
             navigate(matched.publicPath, { replace: true });
           }

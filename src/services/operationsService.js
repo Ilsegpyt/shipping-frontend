@@ -247,11 +247,6 @@ export const addContainerUpdate = async (containerId, details) => {
   return response.data;
 };
 
-export const importTrips = async (payload) => {
-  const response = await api.post('/api/imports', payload);
-  return response.data;
-};
-
 export const deleteOperation = async (id) => {
   const response = await api.delete(`/api/operations/${id}`);
   return response.data;

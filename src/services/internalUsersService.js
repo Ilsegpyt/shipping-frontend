@@ -28,6 +28,12 @@ export async function updateInternalUserEmail(id, email) {
     });
 }
 
+export async function updateInternalUserRole(id, roleId) {
+    await api.put(`/api/internal-users/${id}/role`, {
+        roleId,
+    });
+}
+
 export async function activateInternalUser(id) {
     await api.put(`/api/internal-users/${id}/activate`);
 }

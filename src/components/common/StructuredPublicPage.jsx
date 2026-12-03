@@ -29,9 +29,8 @@ export default function StructuredPublicPage({
         setLoading(true);
         setError("");
 
-        const rootsResponse = await contentService.getRootContent();
-        const roots = Array.isArray(rootsResponse.data) ? rootsResponse.data : [];
-        const parent = roots.find(
+        const tree = await contentService.getTreeIndex();
+        const parent = tree.roots.find(
           (item) =>
             getTypeName(item.type) === "Category" &&
             normalize(item.title) === normalize(parentCategoryTitle),
@@ -41,9 +40,7 @@ export default function StructuredPublicPage({
           throw new Error(`${parentCategoryTitle} category was not found in CMS.`);
         }
 
-        const childrenResponse = await contentService.getChildren(parent.id);
-        const children = Array.isArray(childrenResponse.data) ? childrenResponse.data : [];
-        const summary = children.find(
+        const summary = tree.childrenOf(parent.id).find(
           (item) =>
             getTypeName(item.type) === "Page" &&
             normalize(item.title) === normalize(pageTitle),
@@ -53,14 +50,14 @@ export default function StructuredPublicPage({
           throw new Error(`${pageTitle} page was not found under ${parentCategoryTitle} in CMS.`);
         }
 
-        // Children already returns the full ContentDto.
-        const fullResponse = summary;
-        if (!fullResponse) {
+        // Tree nodes omit page content; load the full ContentDto to render.
+        const fullResponse = await contentService.getById(summary.id);
+        if (!fullResponse?.data?.id) {
           throw new Error(`${pageTitle} page details could not be loaded from CMS.`);
         }
 
         if (active) {
-          setPage(fullResponse);
+          setPage(fullResponse.data);
           setParentTitle(parent.title || parentCategoryTitle);
         }
       } catch (e) {

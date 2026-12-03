@@ -1,61 +1,73 @@
 
 import contentService from "./contentService";
-import { getAccessToken } from "./api";
+import { readThroughCache } from "./contentCache";
+import { buildContentTreeIndex } from "../utils/contentTree";
 
-const CACHE_TTL = 5000;
+// Public CMS data is the same for every visitor, so the cache key does not
+// include the access token (a token refresh must not empty the cache).
 
-const pending = new Map();
-const cache = new Map();
+const hasItems = (response) =>
+  Array.isArray(response?.data) && response.data.length > 0;
 
-function read(key, request, cacheResponse = false) {
-  const token = getAccessToken() || "";
-  const requestKey = JSON.stringify([token, key]);
-  const now = Date.now();
+const isList = (response) => Array.isArray(response?.data);
 
-  // Remove expired cache entries.
-  for (const [key, entry] of cache) {
-    if (entry.expiresAt <= now) {
-      cache.delete(key);
-    }
-  }
+const isContentRecord = (response) =>
+  response?.data != null &&
+  typeof response.data === "object" &&
+  response.data.id != null;
 
-  // Reuse a valid cached response.
-  if (cacheResponse && cache.has(requestKey)) {
-    return Promise.resolve(cache.get(requestKey).response);
-  }
+const isPagedResult = (response) => Array.isArray(response?.data?.items);
 
-  // Reuse an ongoing request.
-  if (pending.has(requestKey)) {
-    return pending.get(requestKey);
-  }
+// Stable cache key: same params in any order (and without empty values) share one entry.
+const serializeParams = (params = {}) =>
+  Object.keys(params)
+    .filter((key) => params[key] != null && params[key] !== "")
+    .sort()
+    .map((key) => `${key}=${String(params[key])}`)
+    .join("&");
 
-  const promise = request()
-    .then((response) => {
-      if (cacheResponse) {
-        cache.set(requestKey, {
-          response,
-          expiresAt: Date.now() + CACHE_TTL,
-        });
-      }
+const publicContentService = {
+  // Empty tree/root responses are never cached: they usually mean a
+  // transient backend/database problem rather than an empty CMS.
+  getTree: () =>
+    readThroughCache("tree", () => contentService.getTree(), hasItems),
 
-      return response;
-    })
-    .finally(() => {
-      pending.delete(requestKey);
-    });
+  // Lookup helpers (roots, childrenOf, byId) over the single cached tree call.
+  getTreeIndex: async () => {
+    const response = await publicContentService.getTree();
+    return buildContentTreeIndex(response?.data);
+  },
 
-  pending.set(requestKey, promise);
-
-  return promise;
-}
-
-export default {
   getRootContent: () =>
-    read("root", () => contentService.getRootContent(), true),
+    readThroughCache("root", () => contentService.getRootContent(), hasItems),
 
   getChildren: (id) =>
-    read(`children/${id}`, () => contentService.getChildren(id), true),
+    readThroughCache(
+      `children/${id}`,
+      () => contentService.getChildren(id),
+      isList,
+    ),
 
   getById: (id) =>
-    read(`content/${id}`, () => contentService.getById(id)),
+    readThroughCache(
+      `content/${id}`,
+      () => contentService.getById(id),
+      isContentRecord,
+    ),
+
+  getPosts: (params = {}) =>
+    readThroughCache(
+      `posts?${serializeParams(params)}`,
+      () => contentService.getPosts(params),
+      isPagedResult,
+    ),
+
+  getPostBySlug: (slug) =>
+    readThroughCache(
+      `posts/by-slug/${slug}`,
+      () => contentService.getPostBySlug(slug),
+      isContentRecord,
+    ),
 };
+
+export default publicContentService;

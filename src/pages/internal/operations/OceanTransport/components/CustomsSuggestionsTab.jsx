@@ -289,7 +289,7 @@ function ApproveModal({ suggestion, lookups, lang, onClose, onApproved, notify }
             </div>
             <div>
               <label className={label}>{ar ? 'مكان التعتيق' : 'Destination'} *</label>
-              <SearchableSelect value={form.destination} options={destinationOptions} allowCustom
+              <SearchableSelect value={form.destination} options={destinationOptions}
                 onChange={(v) => set({ destination: v || '' })} placeholder={ar ? '-- اختر --' : '-- Select --'} />
             </div>
             <div>

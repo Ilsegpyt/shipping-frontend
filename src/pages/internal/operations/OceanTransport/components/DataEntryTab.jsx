@@ -10,7 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Mail,
-  Upload,
   RefreshCw,
   Edit3,
   X,
@@ -25,7 +24,6 @@ import {
   RotateCcw,
   LayoutDashboard,
   Globe,
-  Database,
   History,
   Clock,
   ArrowRight,
@@ -34,6 +32,8 @@ import {
   Copy,
   Check,
   ClipboardCheck,
+  AlertCircle,
+  Info,
 } from 'lucide-react';
 import FclTab from './FclTab';
 import CustomsSuggestionsTab from './CustomsSuggestionsTab';
@@ -374,12 +374,9 @@ export default function DataEntryTab({
   onRestoreShipment,
   onReopenOperation,
   onExportExcel,
-  onOpenUploadModal,
   onSwitchToDashboard,
   onEmailIt,
   onToggleLang,
-  onSaveAllToDatabase,
-  unsavedDraftsCount = 0,
   onDeleteOperation,
   deletedOperations = [],
   isLoadingDeleted = false,
@@ -1752,11 +1749,6 @@ export default function DataEntryTab({
     user?.isSuperAdmin ||
     user?.role === 'SuperAdmin' ||
     user?.permissions?.includes('operations.delete')
-  );
-  const canUploadReport = Boolean(
-    user?.isSuperAdmin ||
-    user?.role === 'SuperAdmin' ||
-    user?.permissions?.includes('reports.upload')
   );
   const canCreate = Boolean(
     user?.isSuperAdmin ||
@@ -4067,7 +4059,6 @@ export default function DataEntryTab({
                     <SearchableSelect
                       value={newOp.dest}
                       options={destinationOptions}
-                      allowCustom={true}
                       placeholder={lang === 'ar' ? '-- اختر الوجهة --' : '-- Select Destination --'}
                       onChange={(val) => setNewOp({ ...newOp, dest: val })}
                     />
@@ -4211,7 +4202,7 @@ export default function DataEntryTab({
 
       {/* 2. Direction Tabs & Action Strip (Merged Sections 5 & 2) */}
       <div className="ebar flex flex-wrap items-center justify-between gap-3">
-        {/* Left Side: Direction Tabs + Deleted + Upload Report */}
+        {/* Left Side: Direction Tabs + Deleted */}
         <div className="etabs flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
@@ -4255,18 +4246,6 @@ export default function DataEntryTab({
             <span>{lang === 'ar' ? 'غير النشطة' : 'Inactive'}</span>
             <span className="cnt bg-rose-100 text-rose-700 border-rose-200">{counts?.inactiveCount ?? (currentDir === 'Deleted' ? serverTotalCount : deletedOperations.length)}</span>
           </button>
-
-          {/* Upload Report Button */}
-          {canUploadReport && (
-            <button
-              type="button"
-              onClick={onOpenUploadModal}
-              className="ebtn text-xs font-semibold flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs"
-            >
-              <Upload size={13} className="text-slate-600" />
-              <span>{lang === 'ar' ? 'رفع التقرير' : 'Upload Report'}</span>
-            </button>
-          )}
 
           {/* FCL Recommendations Button */}
           <button
@@ -4343,18 +4322,6 @@ export default function DataEntryTab({
                 <FileSpreadsheet size={13} className="text-emerald-600" />
               )}
               <span>{isExportExcelLoading ? (lang === 'ar' ? 'جاري التحميل...' : 'Loading...') : (lang === 'ar' ? 'حفظ كاكسيل' : 'Save as Excel')}</span>
-            </button>
-          )}
-
-          {canUploadReport && unsavedDraftsCount > 0 && onSaveAllToDatabase && (
-            <button
-              type="button"
-              onClick={onSaveAllToDatabase}
-              className="ebtn text-xs font-bold flex items-center gap-1.5 text-white bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 shadow-sm transition active:scale-95 animate-pulse"
-              title={lang === 'ar' ? 'حفظ كافة الشحنات غير المسجلة في قاعدة البيانات SQL Server' : 'Save all unpersisted shipments to SQL Server'}
-            >
-              <Database size={13} />
-              <span>{lang === 'ar' ? `حفظ في الداتا بيز (${unsavedDraftsCount})` : `Save to DB (${unsavedDraftsCount})`}</span>
             </button>
           )}
 
@@ -6974,9 +6941,19 @@ export default function DataEntryTab({
                                         compact={true}
                                         value={val}
                                         disabled={isDisabled || isReadOnly}
-                                        allowCustom={true}
                                         placeholder={lang === 'ar' ? '-- اختر الوجهة --' : '-- Select Destination --'}
-                                        options={destinationOptions}
+                                        options={(() => {
+                                          // Legacy rows may hold a destination no longer in the lookup list:
+                                          // show it for this row only, without allowing new custom values.
+                                          const saved = val == null ? '' : String(val).trim();
+                                          if (!saved) return destinationOptions;
+                                          const key = saved.toLowerCase();
+                                          const known = destinationOptions.some((o) =>
+                                            String(o.value).toLowerCase().trim() === key ||
+                                            String(o.label).toLowerCase().trim() === key
+                                          );
+                                          return known ? destinationOptions : [...destinationOptions, { value: val, label: saved }];
+                                        })()}
                                         onChange={(selectedVal) => {
                                           if (isMergedCol) {
                                             handleMergedColChange(shipRows, c.k, selectedVal);

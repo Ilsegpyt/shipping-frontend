@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   Anchor,
   Banknote,
@@ -64,8 +64,12 @@ const ITEM_OPTIONS = [
   { value: ITEM_OTHER, ar: "أخرى" },
 ];
 
+const MAX_ITEMS = 50;
+const MAX_EXTRAS = 20;
+
 const addDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const isBase = (code) => BASE_CURRENCIES.includes(code);
+// Works for shipment rows (rolled-up totals) and for single items: both carry egp / eur / usd / extraAmounts.
 const amountOf = (row, code) => (isBase(code) ? row?.[code] : row?.extraAmounts?.[code]);
 const label = (code) => code.toUpperCase();
 
@@ -88,6 +92,7 @@ export default function FinanceView() {
   const [answer, setAnswer] = useState({ key: "", items: [], totalCount: 0, today: "", totals: null, extras: [], error: "" });
   const [counts, setCounts] = useState({ Arrival: null, Release: null });
   const [selected, setSelected] = useState({}); // Approved Requests: id -> row
+  const [openItems, setOpenItems] = useState({}); // Release item breakdown: id -> user-toggled open/closed (default: open when <= 3 items)
   const [modal, setModal] = useState(null); // { type: "approve" | "exclude" | "amounts" | "batch", row? }
   const [exporting, setExporting] = useState(false);
   const seq = useRef(0);
@@ -232,12 +237,9 @@ export default function FinanceView() {
     if (d === 0) return t("arrived today", "وصلت النهارده");
     return t(`day ${d} of 15`, `يوم ${fmtN(d)} من 15`);
   };
-  const itemLabel = (name) => {
-    if (kind === "Arrival") return "DTHC";
-    if (!name) return null;
-    const o = ITEM_OPTIONS.find((x) => x.value === name);
-    return o ? t(o.value, o.ar) : name;
-  };
+  const itemLabel = (name) => (kind === "Arrival" ? "DTHC" : itemText(name, t));
+  // Item names of a shipment row (Arrival: always DTHC; Release: one per priced item).
+  const itemNames = (r) => (kind === "Arrival" ? ["DTHC"] : (r.items || []).map((i) => itemLabel(i.itemName) || t("(no type)", "(من غير نوع)")));
 
   const showSelect = tab === "Approved" && canAct;
   const selectedRows = Object.values(selected);
@@ -289,7 +291,8 @@ export default function FinanceView() {
     ),
   }[tab];
 
-  const colCount = (showSelect ? 1 : 0) + 4 + (tab === "Request" || tab === "Approved" ? 1 : 0) + 1 + currencies.length + (canAct ? 1 : 0);
+  const leadCols = (showSelect ? 1 : 0) + 4 + (tab === "Request" || tab === "Approved" ? 1 : 0); // columns before "Item"
+  const colCount = leadCols + 1 + currencies.length + (canAct ? 1 : 0);
 
   return (
     <div className="ccl-tw">
@@ -514,9 +517,12 @@ export default function FinanceView() {
                       ))
                     : rows.map((r) => {
                         const approvedBadge = r.financeStatus === "Approved" || r.financeStatus === "Disbursed";
-                        const item = itemLabel(r.itemName);
+                        const names = itemNames(r);
+                        const multi = release && (r.items || []).length > 1; // per-item breakdown rows below the shipment
+                        const open = multi && (openItems[r.id] ?? r.items.length <= 3); // many items start collapsed
                         return (
-                          <tr key={r.id} className={`hover:bg-sky-50/40 transition ${selected[r.id] ? "bg-emerald-50/50" : ""}`}>
+                          <Fragment key={r.id}>
+                          <tr className={`hover:bg-sky-50/40 transition ${selected[r.id] ? "bg-emerald-50/50" : ""}`}>
                             {showSelect && (
                               <td className="py-2.5 px-3">
                                 <input
@@ -569,8 +575,19 @@ export default function FinanceView() {
                               </td>
                             )}
                             <td className="py-2.5 px-3" dir="auto">
-                              {item ? (
-                                <span className={`px-2 py-0.5 rounded-md font-semibold ${release ? "bg-indigo-50 text-indigo-800" : "bg-sky-50 text-sky-800"}`}>{item}</span>
+                              {multi ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenItems((s) => ({ ...s, [r.id]: !open }))}
+                                  aria-expanded={open}
+                                  title={names.join(" · ")}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold bg-indigo-50 text-indigo-800 hover:bg-indigo-100 cursor-pointer transition"
+                                >
+                                  {open ? <ChevronDown size={12} /> : ar ? <ChevronLeft size={12} /> : <ChevronRight size={12} />}
+                                  {t(`${names.length} items`, `${fmtN(names.length)} بنود`)}
+                                </button>
+                              ) : names.length ? (
+                                <span className={`px-2 py-0.5 rounded-md font-semibold ${release ? "bg-indigo-50 text-indigo-800" : "bg-sky-50 text-sky-800"}`}>{names[0]}</span>
                               ) : (
                                 <span className="text-slate-300">—</span>
                               )}
@@ -636,6 +653,21 @@ export default function FinanceView() {
                               </td>
                             )}
                           </tr>
+                          {open &&
+                            r.items.map((i) => (
+                              <ItemBreakdownRow
+                                key={i.id}
+                                item={i}
+                                name={itemLabel(i.itemName)}
+                                leadCols={leadCols}
+                                currencies={currencies}
+                                amount={amount}
+                                trailing={canAct ? 1 : 0}
+                                t={t}
+                                fmtN={fmtN}
+                              />
+                            ))}
+                          </Fragment>
                         );
                       })}
                 </tbody>
@@ -722,7 +754,7 @@ export default function FinanceView() {
         <BatchApproveModal
           rows={selectedRows}
           kind={kind}
-          itemLabel={itemLabel}
+          itemNames={itemNames}
           amount={amount}
           onClose={() => setModal(null)}
           onDone={(batch) =>
@@ -880,23 +912,37 @@ function HistoryList({ batches, kind, loading, extras, amount, date }) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {(b.items || []).map((i) => (
-                      <tr key={i.id}>
-                        <td className="py-2 px-3 font-bold text-slate-800" dir="auto">
-                          {i.shipmentNumber || "—"}
-                          <div className="text-[10.5px] font-mono font-normal text-slate-400">{i.mbl}</div>
-                        </td>
-                        <td className="py-2 px-3 font-semibold text-slate-700" dir="auto">{clientName(i.clientId) || "—"}</td>
-                        <td className="py-2 px-3 text-slate-700" dir="auto">{i.shippingLine || "—"}</td>
-                        <td className="py-2 px-3 whitespace-nowrap">{date(i.referenceDate)}</td>
-                        <td className="py-2 px-3" dir="auto">{itemText(i.itemName, t) || "—"}</td>
-                        {currencies.map((c) => (
-                          <td key={c} className="py-2 px-3 text-end font-semibold tabular-nums">
-                            {amount(amountOf(i, c))}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
+                    {(b.items || []).map((i) => {
+                      // Lines = the shipment's priced items at approval time; the row itself holds the shipment totals.
+                      const lines = i.items || [];
+                      const multi = lines.length > 1;
+                      const lineName = (l) => (release ? itemText(l.itemName, t) : "DTHC");
+                      return (
+                        <Fragment key={i.id}>
+                          <tr>
+                            <td className="py-2 px-3 font-bold text-slate-800" dir="auto">
+                              {i.shipmentNumber || "—"}
+                              <div className="text-[10.5px] font-mono font-normal text-slate-400">{i.mbl}</div>
+                            </td>
+                            <td className="py-2 px-3 font-semibold text-slate-700" dir="auto">{clientName(i.clientId) || "—"}</td>
+                            <td className="py-2 px-3 text-slate-700" dir="auto">{i.shippingLine || "—"}</td>
+                            <td className="py-2 px-3 whitespace-nowrap">{date(i.referenceDate)}</td>
+                            <td className="py-2 px-3" dir="auto">
+                              {multi ? t(`${lines.length} items`, `${fmtN(lines.length)} بنود`) : (lines[0] && lineName(lines[0])) || (release ? "—" : "DTHC")}
+                            </td>
+                            {currencies.map((c) => (
+                              <td key={c} className="py-2 px-3 text-end font-semibold tabular-nums">
+                                {amount(amountOf(i, c))}
+                              </td>
+                            ))}
+                          </tr>
+                          {multi &&
+                            lines.map((l) => (
+                              <ItemBreakdownRow key={l.id} item={l} name={lineName(l)} leadCols={4} currencies={currencies} amount={amount} trailing={0} t={t} fmtN={fmtN} />
+                            ))}
+                        </Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -913,6 +959,25 @@ const itemText = (name, t) => {
   const o = ITEM_OPTIONS.find((x) => x.value === name);
   return o ? t(o.value, o.ar) : name;
 };
+
+// One priced item under its shipment row (Release with several items): name + its own currency amounts.
+function ItemBreakdownRow({ item, name, leadCols, currencies, amount, trailing, t, fmtN }) {
+  return (
+    <tr className="bg-slate-50/70 text-[11px]">
+      <td colSpan={leadCols} className="py-1.5 px-3" />
+      <td className="py-1.5 px-3 ps-5 text-slate-600" dir="auto">
+        <span className="text-slate-400 me-1">{fmtN(item.ordinal)}.</span>
+        {name || <span className="text-slate-400 italic">{t("(no type)", "(من غير نوع)")}</span>}
+      </td>
+      {currencies.map((c) => (
+        <td key={c} className="py-1.5 px-3 text-end tabular-nums text-slate-500">
+          {amount(amountOf(item, c))}
+        </td>
+      ))}
+      {trailing > 0 && <td colSpan={trailing} />}
+    </tr>
+  );
+}
 
 /* ---------- popups ---------- */
 function ModalShell({ title, icon, tone, row, wide = false, onClose, children, footer }) {
@@ -1114,7 +1179,7 @@ function ExcludeModal({ row, kind, today, onClose, onDone }) {
 }
 
 /* ---------- batch approval (Approved Requests -> History) ---------- */
-function BatchApproveModal({ rows, kind, itemLabel, amount, onClose, onDone }) {
+function BatchApproveModal({ rows, kind, itemNames, amount, onClose, onDone }) {
   const { fmt } = useApp();
   const { t, fmtN, clientName } = fmt;
   const [note, setNote] = useState("");
@@ -1204,7 +1269,7 @@ function BatchApproveModal({ rows, kind, itemLabel, amount, onClose, onDone }) {
                   <div className="text-[10.5px] font-mono font-normal text-slate-400">{r.mbl}</div>
                 </td>
                 <td className="py-2 px-3 font-semibold text-slate-700" dir="auto">{clientName(r.clientId) || "—"}</td>
-                <td className="py-2 px-3" dir="auto">{itemLabel(r.itemName) || "—"}</td>
+                <td className="py-2 px-3 max-w-[260px]" dir="auto">{itemNames(r).join(" · ") || "—"}</td>
                 {currencies.map((c) => (
                   <td key={c} className="py-2 px-3 text-end font-semibold tabular-nums">
                     {amount(amountOf(r, c))}
@@ -1243,6 +1308,7 @@ function AmountsButton({ t, onClick }) {
   );
 }
 
+
 // Blank = null (no amount). Only 0 or more with up to 2 decimals, like the API validator.
 const toAmount = (text) => {
   const v = String(text ?? "").trim();
@@ -1254,69 +1320,102 @@ const CURRENCY_CODE = /^[A-Z0-9]{2,6}$/;
 let extraKey = 0;
 const newExtra = (code = "", value = "") => ({ key: ++extraKey, code, value });
 
+// One editable item: a Release expense type (known option, or "Other" with a free-text description) and its own amounts.
+let itemKey = 0;
+const newItem = (src = null, release = true) => {
+  const name = src?.itemName || "";
+  const known = ITEM_OPTIONS.some((o) => o.value === name);
+  return {
+    key: ++itemKey,
+    choice: !release || !name ? "" : known ? name : ITEM_OTHER,
+    custom: release && name && !known ? name : "",
+    values: Object.fromEntries(BASE_CURRENCIES.map((c) => [c, src?.[c] == null ? "" : String(src[c])])),
+    extras: Object.entries(src?.extraAmounts || {}).map(([code, v]) => newExtra(code, String(v))),
+  };
+};
+
 function AmountsModal({ row, kind, onClose, onDone }) {
-  const { fmt } = useApp();
-  const { t } = fmt;
+  const { fmt, lang } = useApp();
+  const { t, fmtN } = fmt;
+  const ar = lang === "ar";
   const release = kind === "Release";
-  const [values, setValues] = useState(() => Object.fromEntries(BASE_CURRENCIES.map((c) => [c, row[c] == null ? "" : String(row[c])])));
-  const [extras, setExtras] = useState(() => Object.entries(row.extraAmounts || {}).map(([code, v]) => newExtra(code, String(v))));
-  // Release item: a known option, or "Other" with a free-text description.
-  const [item, setItem] = useState(() => {
-    const name = row.itemName || "";
-    if (!release || !name) return "";
-    return ITEM_OPTIONS.some((o) => o.value === name) ? name : ITEM_OTHER;
-  });
-  const [customItem, setCustomItem] = useState(() => {
-    const name = row.itemName || "";
-    return release && name && !ITEM_OPTIONS.some((o) => o.value === name) ? name : "";
+  // Arrival: exactly one DTHC item. Release: the saved items, or one blank item to start with.
+  const [items, setItems] = useState(() => {
+    const saved = row.items || [];
+    if (!release) return [newItem(saved[0], false)];
+    return saved.length ? saved.map((s) => newItem(s)) : [newItem()];
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const setExtra = (key, patch) => setExtras((list) => list.map((e) => (e.key === key ? { ...e, ...patch } : e)));
-  const removeExtra = (key) => setExtras((list) => list.filter((e) => e.key !== key));
+  const patchItem = (key, patch) => setItems((list) => list.map((it) => (it.key === key ? { ...it, ...(typeof patch === "function" ? patch(it) : patch) } : it)));
+  const setValue = (key, c, v) => patchItem(key, (it) => ({ values: { ...it.values, [c]: v } }));
+  const setExtra = (key, eKey, patch) => patchItem(key, (it) => ({ extras: it.extras.map((e) => (e.key === eKey ? { ...e, ...patch } : e)) }));
+  const addExtra = (key) => patchItem(key, (it) => ({ extras: [...it.extras, newExtra()] }));
+  const removeExtra = (key, eKey) => patchItem(key, (it) => ({ extras: it.extras.filter((e) => e.key !== eKey) }));
+  const addItem = () => setItems((list) => [...list, newItem()]);
+  const removeItem = (key) => setItems((list) => list.filter((it) => it.key !== key));
+
+  // Live shipment totals = sum across items (only shown for Release with several items).
+  const totals = (() => {
+    const sums = {};
+    for (const it of items) {
+      for (const c of BASE_CURRENCIES) {
+        if (validAmount(it.values[c]) && it.values[c].trim() !== "") sums[c] = (sums[c] || 0) + Number(it.values[c]);
+      }
+      for (const e of it.extras) {
+        const code = e.code.trim().toUpperCase();
+        if (CURRENCY_CODE.test(code) && !isBase(code.toLowerCase()) && e.value.trim() !== "" && validAmount(e.value))
+          sums[code] = (sums[code] || 0) + Number(e.value);
+      }
+    }
+    return sums;
+  })();
+  const totalCodes = [...BASE_CURRENCIES.filter((c) => totals[c] != null), ...Object.keys(totals).filter((c) => !isBase(c)).sort()];
+  const money = (v) => Number(v).toLocaleString(ar ? "ar-EG" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const submit = async () => {
-    const bad = BASE_CURRENCIES.filter((c) => !validAmount(values[c]));
-    if (bad.length) {
-      setError(t(`Enter 0 or more with up to 2 decimals: ${bad.map(label).join(", ")}.`, `اكتب رقم 0 أو أكبر وبحد أقصى رقمين عشريين: ${bad.map(label).join("، ")}.`));
-      return;
-    }
+    const payload = [];
+    for (const [index, it] of items.entries()) {
+      const prefix = release && items.length > 1 ? t(`Item ${index + 1}: `, `البند ${fmtN(index + 1)}: `) : "";
+      const fail = (en, arText) => {
+        setError(prefix + t(en, arText));
+        return false;
+      };
 
-    // Extra currencies: skip fully empty rows; otherwise both code and amount are required.
-    const filled = extras.map((e) => ({ code: e.code.trim().toUpperCase(), value: e.value.trim() })).filter((e) => e.code || e.value);
-    const seen = new Set();
-    for (const e of filled) {
-      if (!CURRENCY_CODE.test(e.code)) {
-        setError(t("Currency codes must be 2 to 6 letters or digits (e.g. GBP).", "كود العملة لازم يكون من 2 لـ 6 حروف أو أرقام (مثلاً GBP)."));
-        return;
-      }
-      if (isBase(e.code.toLowerCase())) {
-        setError(t(`${e.code} has its own field above.`, `${e.code} ليها خانة خاصة فوق.`));
-        return;
-      }
-      if (seen.has(e.code)) {
-        setError(t(`${e.code} is added twice.`, `${e.code} متضافة مرتين.`));
-        return;
-      }
-      seen.add(e.code);
-      if (e.value === "" || !validAmount(e.value)) {
-        setError(t(`Enter an amount (0 or more, up to 2 decimals) for ${e.code}.`, `اكتب مبلغ (0 أو أكبر وبحد أقصى رقمين عشريين) لـ ${e.code}.`));
-        return;
-      }
-    }
+      const bad = BASE_CURRENCIES.filter((c) => !validAmount(it.values[c]));
+      if (bad.length)
+        return fail(`Enter 0 or more with up to 2 decimals: ${bad.map(label).join(", ")}.`, `اكتب رقم 0 أو أكبر وبحد أقصى رقمين عشريين: ${bad.map(label).join("، ")}.`);
 
-    const itemName = release ? (item === ITEM_OTHER ? customItem.trim() || ITEM_OTHER : item || null) : null;
+      // Extra currencies: skip fully empty rows; otherwise both code and amount are required.
+      // A code can appear once per item; other items of the same shipment may use it too.
+      const filled = it.extras.map((e) => ({ code: e.code.trim().toUpperCase(), value: e.value.trim() })).filter((e) => e.code || e.value);
+      const seen = new Set();
+      for (const e of filled) {
+        if (!CURRENCY_CODE.test(e.code)) return fail("Currency codes must be 2 to 6 letters or digits (e.g. GBP).", "كود العملة لازم يكون من 2 لـ 6 حروف أو أرقام (مثلاً GBP).");
+        if (isBase(e.code.toLowerCase())) return fail(`${e.code} has its own field above.`, `${e.code} ليها خانة خاصة فوق.`);
+        if (seen.has(e.code)) return fail(`${e.code} is added twice in this item.`, `${e.code} متضافة مرتين في البند ده.`);
+        seen.add(e.code);
+        if (e.value === "" || !validAmount(e.value))
+          return fail(`Enter an amount (0 or more, up to 2 decimals) for ${e.code}.`, `اكتب مبلغ (0 أو أكبر وبحد أقصى رقمين عشريين) لـ ${e.code}.`);
+      }
+
+      const name = release ? (it.choice === ITEM_OTHER ? it.custom.trim() || ITEM_OTHER : it.choice) : "";
+      const hasAmounts = BASE_CURRENCIES.some((c) => it.values[c].trim() !== "") || filled.length > 0;
+      if (release && !name && !hasAmounts) continue; // a fully blank Release item is simply dropped
+      if (release && !name) return fail("Choose the item / expense type.", "اختار البند / نوع المصروف.");
+
+      payload.push({
+        itemName: release ? name : null, // Arrival is always DTHC on the server
+        ...Object.fromEntries(BASE_CURRENCIES.map((c) => [c, toAmount(it.values[c])])),
+        extraAmounts: filled.map((e) => ({ currencyCode: e.code, amount: Number(e.value) })),
+      });
+    }
 
     setBusy(true);
     setError("");
     try {
-      await customsClearanceService.updateFinanceAmounts(row.id, {
-        kind,
-        ...Object.fromEntries(BASE_CURRENCIES.map((c) => [c, toAmount(values[c])])),
-        itemName,
-        extraAmounts: filled.map((e) => ({ currencyCode: e.code, amount: Number(e.value) })),
-      });
+      await customsClearanceService.updateFinanceAmounts(row.id, { kind, items: payload });
       onDone();
     } catch (err) {
       setError(apiError(err, "Could not save the amounts."));
@@ -1330,6 +1429,7 @@ function AmountsModal({ row, kind, onClose, onDone }) {
       icon={<Banknote size={18} className="text-sky-600" />}
       tone="bg-sky-50/70 border-sky-100 text-sky-900"
       row={row}
+      wide={release}
       onClose={onClose}
       footer={
         <>
@@ -1346,104 +1446,168 @@ function AmountsModal({ row, kind, onClose, onDone }) {
         </>
       }
     >
-      {release ? (
-        <div className="space-y-1.5">
-          <label className="block space-y-1">
-            <span className="font-semibold text-slate-600">{t("Item / Expense Type", "البند / نوع المصروف")}</span>
-            <select value={item} onChange={(e) => setItem(e.target.value)} className={NOTE_CLASS}>
-              <option value="">{t("Select expense type", "اختار نوع المصروف")}</option>
-              {ITEM_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {t(o.value, o.ar)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {item === ITEM_OTHER && (
-            <input
-              type="text"
-              maxLength={150}
-              dir="auto"
-              value={customItem}
-              onChange={(e) => setCustomItem(e.target.value)}
-              placeholder={t("Describe the item (optional)", "اكتب وصف البند (اختياري)")}
-              className={NOTE_CLASS}
-            />
-          )}
-        </div>
-      ) : (
+      {!release && (
         <div className="flex items-center gap-2 text-slate-600">
           <span className="font-semibold">{t("Item", "البند")}:</span>
           <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 font-semibold">DTHC</span>
         </div>
       )}
 
-      <p className="text-slate-600">{t("Leave a field blank for no amount.", "سيب الخانة فاضية لو مفيش مبلغ.")}</p>
-      <div className="grid grid-cols-3 gap-2.5">
-        {BASE_CURRENCIES.map((c) => (
-          <label key={c} className="block space-y-1">
-            <span className="font-semibold text-slate-600">{label(c)}</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              dir="ltr"
-              value={values[c]}
-              onChange={(e) => setValues((v) => ({ ...v, [c]: e.target.value }))}
-              onKeyDown={(e) => e.key === "Enter" && submit()}
-              className={NOTE_CLASS + " tabular-nums"}
-            />
-          </label>
+      <p className="text-slate-600">
+        {release
+          ? t(
+              "Each item has its own amounts; leave a field blank for no amount. Shipment totals are the sum of the items.",
+              "كل بند ليه مبالغه الخاصة؛ سيب الخانة فاضية لو مفيش مبلغ. إجمالي الشحنة هو مجموع البنود.",
+            )
+          : t("Leave a field blank for no amount.", "سيب الخانة فاضية لو مفيش مبلغ.")}
+      </p>
+
+      <div className="space-y-3">
+        {items.map((it, index) => (
+          <div key={it.key} className={release ? "rounded-xl border border-slate-200 bg-slate-50/40 p-3 space-y-2.5" : "space-y-2.5"}>
+            {release && (
+              <div className="flex items-start gap-2">
+                <span className="mt-2 w-6 h-6 shrink-0 rounded-full bg-indigo-50 text-indigo-800 font-bold flex items-center justify-center">{fmtN(index + 1)}</span>
+                <div className="flex-1 space-y-1.5">
+                  <label className="block space-y-1">
+                    <span className="font-semibold text-slate-600">{t("Item / Expense Type", "البند / نوع المصروف")}</span>
+                    <select value={it.choice} onChange={(e) => patchItem(it.key, { choice: e.target.value })} className={NOTE_CLASS}>
+                      <option value="">{t("Select expense type", "اختار نوع المصروف")}</option>
+                      {ITEM_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {t(o.value, o.ar)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {it.choice === ITEM_OTHER && (
+                    <input
+                      type="text"
+                      maxLength={150}
+                      dir="auto"
+                      value={it.custom}
+                      onChange={(e) => patchItem(it.key, { custom: e.target.value })}
+                      placeholder={t("Describe the item (optional)", "اكتب وصف البند (اختياري)")}
+                      className={NOTE_CLASS}
+                    />
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeItem(it.key)}
+                  className="mt-6 w-8 h-8 shrink-0 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
+                  aria-label={t("Remove item", "حذف البند")}
+                  title={t("Remove item", "حذف البند")}
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-2.5">
+              {BASE_CURRENCIES.map((c) => (
+                <label key={c} className="block space-y-1">
+                  <span className="font-semibold text-slate-600">{label(c)}</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="0.01"
+                    dir="ltr"
+                    value={it.values[c]}
+                    onChange={(e) => setValue(it.key, c, e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && submit()}
+                    className={NOTE_CLASS + " tabular-nums"}
+                  />
+                </label>
+              ))}
+            </div>
+
+            {it.extras.length > 0 && (
+              <div className="space-y-2">
+                {it.extras.map((e) => (
+                  <div key={e.key} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      maxLength={6}
+                      dir="ltr"
+                      value={e.code}
+                      onChange={(ev) => setExtra(it.key, e.key, { code: ev.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })}
+                      placeholder={t("Code (GBP)", "الكود (GBP)")}
+                      aria-label={t("Currency code", "كود العملة")}
+                      className={NOTE_CLASS + " max-w-[110px] font-mono uppercase"}
+                    />
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      dir="ltr"
+                      value={e.value}
+                      onChange={(ev) => setExtra(it.key, e.key, { value: ev.target.value })}
+                      placeholder="0.00"
+                      aria-label={t("Amount", "المبلغ")}
+                      className={NOTE_CLASS + " tabular-nums"}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeExtra(it.key, e.key)}
+                      className="w-8 h-8 shrink-0 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
+                      aria-label={t("Remove currency", "حذف العملة")}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              disabled={it.extras.length >= MAX_EXTRAS}
+              onClick={() => addExtra(it.key)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-dashed border-violet-300 bg-violet-50/50 text-violet-700 hover:bg-violet-50 font-semibold cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Plus size={12} />
+              {t("Add Currency", "إضافة عملة")}
+            </button>
+          </div>
         ))}
+
+        {release && !items.length && (
+          <div className="py-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-slate-400 italic">
+            {t("No items: saving clears this shipment's amounts.", "مفيش بنود: الحفظ هيمسح مبالغ الشحنة دي.")}
+          </div>
+        )}
       </div>
 
-      {extras.length > 0 && (
-        <div className="space-y-2">
-          {extras.map((e) => (
-            <div key={e.key} className="flex items-center gap-2">
-              <input
-                type="text"
-                maxLength={6}
-                dir="ltr"
-                value={e.code}
-                onChange={(ev) => setExtra(e.key, { code: ev.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })}
-                placeholder={t("Code (GBP)", "الكود (GBP)")}
-                aria-label={t("Currency code", "كود العملة")}
-                className={NOTE_CLASS + " max-w-[110px] font-mono uppercase"}
-              />
-              <input
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
-                dir="ltr"
-                value={e.value}
-                onChange={(ev) => setExtra(e.key, { value: ev.target.value })}
-                placeholder="0.00"
-                aria-label={t("Amount", "المبلغ")}
-                className={NOTE_CLASS + " tabular-nums"}
-              />
-              <button
-                type="button"
-                onClick={() => removeExtra(e.key)}
-                className="w-8 h-8 shrink-0 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
-                aria-label={t("Remove currency", "حذف العملة")}
-              >
-                <Trash2 size={13} />
-              </button>
+      {release && (
+        <button
+          type="button"
+          disabled={items.length >= MAX_ITEMS}
+          onClick={addItem}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-dashed border-indigo-300 bg-indigo-50/50 text-indigo-700 hover:bg-indigo-50 font-semibold cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <Plus size={12} />
+          {t("Add Item", "إضافة بند")}
+        </button>
+      )}
+
+      {release && items.length > 1 && (
+        <div className="p-3 rounded-xl border border-emerald-100 bg-emerald-50/60">
+          <div className="text-[10.5px] font-bold uppercase text-emerald-800 mb-1">{t("Shipment total", "إجمالي الشحنة")}</div>
+          {totalCodes.length ? (
+            <div className="flex flex-wrap gap-1.5">
+              {totalCodes.map((c) => (
+                <span key={c} className="px-2 py-1 rounded-lg bg-white border border-emerald-100 font-semibold tabular-nums text-slate-800">
+                  {label(c)} {money(totals[c])}
+                </span>
+              ))}
             </div>
-          ))}
+          ) : (
+            <span className="text-slate-400 italic">{t("No amounts yet", "مفيش مبالغ لسه")}</span>
+          )}
         </div>
       )}
-      <button
-        type="button"
-        onClick={() => setExtras((list) => [...list, newExtra()])}
-        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-dashed border-violet-300 bg-violet-50/50 text-violet-700 hover:bg-violet-50 font-semibold cursor-pointer transition"
-      >
-        <Plus size={12} />
-        {t("Add Currency", "إضافة عملة")}
-      </button>
 
       {error && (
         <p role="alert" className="text-rose-700 font-semibold">

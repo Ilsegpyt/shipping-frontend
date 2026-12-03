@@ -14,51 +14,6 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
 const getImageUrl = (image) => cleanImageUrl(image, API_BASE_URL);
 
-const stripHtml = (html) => {
-  if (!html) {
-    return "";
-  }
-
-  const temp = document.createElement("div");
-
-  temp.innerHTML = html;
-
-  return temp.textContent || temp.innerText || "";
-};
-
-const getExcerpt = (body, maxLength = 180) => {
-  const text = stripHtml(body).replace(/\s+/g, " ").trim();
-
-  if (text.length <= maxLength) {
-    return text;
-  }
-
-  return `${text.slice(0, maxLength).trim()}...`;
-};
-
-const getContentTypeName = (type) => {
-  if (typeof type === "string") {
-    return type;
-  }
-
-  switch (type) {
-    case 1:
-      return "Category";
-
-    case 2:
-      return "Page";
-
-    case 3:
-      return "Post";
-
-    case 4:
-      return "Link";
-
-    default:
-      return "";
-  }
-};
-
 const formatDate = (date) => {
   if (!date) {
     return "";
@@ -107,75 +62,15 @@ export default function News() {
 
         setError("");
 
-        const rootResponse = await contentService.getRootContent();
+        // Posts come back newest first (unpublished last). There is no
+        // pagination UI, so request the maximum page size (100).
+        const response = await contentService.getPosts({ pageSize: 100 });
 
-        if (!Array.isArray(rootResponse.data)) {
-          throw new Error("Invalid response from GET /api/content/root.");
+        if (!Array.isArray(response?.data?.items)) {
+          throw new Error("Invalid response from GET /api/content/posts.");
         }
 
-        const rootContent = rootResponse.data;
-
-        if (rootContent.length === 0) {
-          throw new Error("GET /api/content/root returned no content.");
-        }
-
-        const visited = new Set();
-
-        const allContent = [];
-
-        const loadTree = async (items) => {
-          await Promise.all(
-            items.map(async (item) => {
-              if (!item?.id || visited.has(item.id)) {
-                return;
-              }
-
-              visited.add(item.id);
-
-              allContent.push(item);
-
-              if (!["Category", "Page"].includes(getContentTypeName(item.type))) return;
-
-              try {
-                const childrenResponse = await contentService.getChildren(
-                  item.id,
-                );
-
-                const children = Array.isArray(childrenResponse.data)
-                  ? childrenResponse.data
-                  : [];
-
-                if (children.length > 0) {
-                  await loadTree(children);
-                }
-              } catch (childError) {
-                console.error(
-                  `Failed to load children for content ${item.id}:`,
-                  childError,
-                );
-              }
-            }),
-          );
-        };
-
-        await loadTree(rootContent);
-
-        const posts = allContent
-
-          .filter((item) => getContentTypeName(item.type) === "Post")
-
-          .sort((a, b) => {
-            if (!a.publishedAt && !b.publishedAt) return 0;
-
-            if (!a.publishedAt) return 1;
-
-            if (!b.publishedAt) return -1;
-
-            return (
-              new Date(b.publishedAt).getTime() -
-              new Date(a.publishedAt).getTime()
-            );
-          })
+        const posts = response.data.items
 
           .map((item) => ({
             id: item.id,
@@ -190,7 +85,7 @@ export default function News() {
 
             title: item.title,
 
-            excerpt: getExcerpt(item.body),
+            excerpt: item.excerpt || "",
 
             to: `/news/${item.id}`,
           }));

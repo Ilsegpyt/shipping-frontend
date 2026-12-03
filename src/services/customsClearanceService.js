@@ -190,10 +190,11 @@ const customsClearanceService = {
         });
     },
 
-    // { kind, egp, eur, usd, itemName, extraAmounts: [{ currencyCode, amount }] }: numbers or null (blank).
-    // Not allowed on approved / disbursed requests. itemName is forced to DTHC for Arrival.
-    updateFinanceAmounts: async (id, { kind = 'Arrival', egp = null, eur = null, usd = null, itemName = null, extraAmounts = [] } = {}) => {
-        await api.put(`/api/customs-clearance/finance/${id}/amounts`, { kind, egp, eur, usd, itemName, extraAmounts });
+    // { kind, items: [{ itemName, egp, eur, usd, extraAmounts: [{ currencyCode, amount }] }] }: numbers or null (blank).
+    // The list replaces the stored items. Arrival is one DTHC item; Release has 0..50 items, each with its own currencies.
+    // Not allowed on approved / disbursed requests.
+    updateFinanceAmounts: async (id, { kind = 'Arrival', items = [] } = {}) => {
+        await api.put(`/api/customs-clearance/finance/${id}/amounts`, { kind, items });
     },
 
     restoreFinance: async (id, kind = 'Arrival') => {

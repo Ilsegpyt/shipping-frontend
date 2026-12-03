@@ -131,6 +131,7 @@ const ACTION_PRESENTATION = {
     view: { label: 'View Details', Icon: Eye, tone: 'neutral' },
     remove: { label: 'Remove', Icon: UserMinus, tone: 'danger' },
     'change-manager': { label: 'Change Manager', Icon: UserPlus, tone: 'neutral' },
+    'change-role': { label: 'Change Role', Icon: ShieldCheck, tone: 'neutral' },
     permissions: { label: 'Permissions', Icon: ShieldCheck, tone: 'neutral' },
     activate: { label: 'Activate', Icon: ShieldCheck, tone: 'success' },
     deactivate: { label: 'Deactivate', Icon: ShieldOff, tone: 'danger' },

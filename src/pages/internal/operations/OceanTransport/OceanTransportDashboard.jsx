@@ -58,7 +58,6 @@ import AnalyticsTab from './components/AnalyticsTab';
 import FclDashboardEmailModal from './components/FclDashboardEmailModal';
 import { FCL_DASHBOARD_CAPTURE_ID, collectFclDashboard } from './fclDashboardSnapshot';
 import { buildDashboardPdf, saveBlob } from '../../../../utils/dashboardExport';
-import UploadModal from './components/UploadModal';
 import DataQualityModal from './components/DataQualityModal';
 import EmailDraftModal from './components/EmailDraftModal';
 import ExportExcelModal from './components/ExportExcelModal';
@@ -88,11 +87,6 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
     user?.role === 'SuperAdmin' ||
     user?.permissions?.includes('reports.download') ||
     isExecutiveMaritime
-  );
-  const canUploadReport = Boolean(
-    user?.isSuperAdmin ||
-    user?.role === 'SuperAdmin' ||
-    user?.permissions?.includes('reports.upload')
   );
 
   // Detect mode from URL: if path contains 'entry', start on entry mode, else dashboard
@@ -242,61 +236,19 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
     }
   };
 
-  // Helper to process active operations and merge localStorage drafts
+  // Helper to process active operations
   const processOperationsResult = (opsList) => {
     if (!Array.isArray(opsList)) return;
     const { entry: mappedEntry, ships: mappedShips } = mapBackendOperationsToFrontend(opsList);
 
-    let savedDraft = null;
-    if (canUploadReport) {
-      try {
-        const draftJson = localStorage.getItem('ocean_transport_uploaded_draft');
-        if (draftJson) savedDraft = JSON.parse(draftJson);
-      } catch (e) { }
-    }
-
-    const finalEntry = {
+    setEntry({
       Import: [...mappedEntry.Import],
       Export: [...mappedEntry.Export],
-    };
-    const finalShips = {
+    });
+    setShips({
       Import: { ...mappedShips.Import },
       Export: { ...mappedShips.Export },
-    };
-
-    if (savedDraft?.Import?.length || savedDraft?.Export?.length) {
-      ['Import', 'Export'].forEach((dir) => {
-        (savedDraft[dir] || []).forEach((draftRow) => {
-          const exists = finalEntry[dir].some(
-            (r) =>
-              (draftRow._operationId && r._operationId === draftRow._operationId) ||
-              (draftRow._rowId && r._rowId === draftRow._rowId) ||
-              (draftRow.cntr && r.cntr && r.cntr === draftRow.cntr && (r.bl === draftRow.bl || r.booking === draftRow.booking))
-          );
-          if (!exists) {
-            const newIdx = finalEntry[dir].length;
-            finalEntry[dir].push(draftRow);
-            const ref = draftRow._ref || (dir === 'Import' ? draftRow.bl : draftRow.booking) || `DRAFT_${newIdx}`;
-            if (!finalShips[dir][ref]) {
-              finalShips[dir][ref] = {
-                id: null,
-                ref,
-                dir,
-                status: draftRow.status || 'Open',
-                day: draftRow.reqDate || new Date().toISOString().slice(0, 10),
-                user: draftRow.oper || '',
-                rows: [],
-                unmerged: [],
-              };
-            }
-            finalShips[dir][ref].rows.push(newIdx);
-          }
-        });
-      });
-    }
-
-    setEntry(finalEntry);
-    setShips(finalShips);
+    });
   };
 
   // Ultra-fast refresh for Counts (< 20ms) and Active Operations (only if on Dashboard view)
@@ -378,7 +330,6 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
   };
 
   // Modals
-  const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [qualityModalOpen, setQualityModalOpen] = useState(false);
   const [emailModalOpen, setEmailModalOpen] = useState(false);
   const [emailSelectedRefs, setEmailSelectedRefs] = useState([]);
@@ -977,19 +928,6 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
 
           const newOpId = await createOperation(createPayload);
           if (newOpId) {
-            // Remove from local draft as it is now in the database
-            try {
-              const draftJson = localStorage.getItem('ocean_transport_uploaded_draft');
-              if (draftJson) {
-                const parsedDraft = JSON.parse(draftJson);
-                const targetDir = isImp ? 'Import' : 'Export';
-                parsedDraft[targetDir] = (parsedDraft[targetDir] || []).filter(
-                  (r) => r.bl !== refCode && r.booking !== refCode && r.shipNo !== refCode
-                );
-                localStorage.setItem('ocean_transport_uploaded_draft', JSON.stringify(parsedDraft));
-              }
-            } catch (e) { }
-
             if (!isBulk) {
               await refreshActiveOperations();
               if (!silent) {
@@ -1035,7 +973,7 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
         if (isBulk) return false;
       }
 
-      // Fallback: save to React state and localStorage draft so refresh doesn't lose it
+      // Fallback: keep the edits in React state (not persisted across refresh)
       setEntry((prev) => {
         const dirs = dir === 'Delivered' ? ['Import', 'Export'] : [dir];
         const next = { ...prev };
@@ -1051,17 +989,14 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
           });
           next[d] = list;
         }
-        try {
-          localStorage.setItem('ocean_transport_uploaded_draft', JSON.stringify(next));
-        } catch (e) { }
         return next;
       });
 
       if (!silent) {
         showToast(
           lang === 'ar'
-            ? 'تم حفظ التعديلات في المسودة بنجاح (محفوظة حتى مع عمل رفرش)'
-            : 'Saved in draft successfully (persists across page refreshes)',
+            ? 'تم حفظ التعديلات مؤقتاً في الصفحة (لن تُحفظ بعد عمل رفرش)'
+            : 'Changes kept on this page only (not saved to the database)',
           'info'
         );
       }
@@ -1587,209 +1522,6 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
     );
   };
 
-  const handleUploadSuccess = async (parsed, fileName, options = {}) => {
-    const newEntry = {
-      Import: parsed.Import?.length ? parsed.Import : entry.Import,
-      Export: parsed.Export?.length ? parsed.Export : entry.Export,
-    };
-
-    // Rebuild ships mapping so group collapsing and table rendering work seamlessly
-    const newShips = { Import: {}, Export: {} };
-    ['Import', 'Export'].forEach((dir) => {
-      const rows = newEntry[dir] || [];
-      rows.forEach((r, idx) => {
-        const ref = r._ref || (dir === 'Import' ? r.bl : r.booking) || r.shipNo || `REF_${idx}`;
-        if (!newShips[dir][ref]) {
-          newShips[dir][ref] = {
-            id: r._operationId || null,
-            ref,
-            dir,
-            status: r.status || 'Open',
-            day: r.reqDate || new Date().toISOString().slice(0, 10),
-            user: r.oper || '',
-            rows: [],
-            unmerged: [],
-          };
-        }
-        newShips[dir][ref].rows.push(idx);
-      });
-    });
-
-    setEntry(newEntry);
-    setShips(newShips);
-
-    try {
-      localStorage.setItem('ocean_transport_uploaded_draft', JSON.stringify(newEntry));
-    } catch (e) { }
-
-    const totalCount = (parsed.Import?.length || 0) + (parsed.Export?.length || 0);
-
-    if (options.saveToDb) {
-      await handleSaveAllDraftsToDatabase(newEntry);
-    } else {
-      showToast(
-        lang === 'ar'
-          ? `تم استيراد ${totalCount} صف في المسودة بنجاح. لحفظها نهائياً بالسيرفر اضغط "حفظ في الداتا بيز".`
-          : `Loaded ${totalCount} rows as draft. Click "Save to DB" to insert into SQL Server.`,
-        'success'
-      );
-    }
-  };
-
-  const unsavedDrafts = useMemo(() => {
-    if (!canUploadReport) return [];
-    const list = [];
-    ['Import', 'Export'].forEach((dir) => {
-      const rows = entry[dir] || [];
-      const grouped = {};
-      rows.forEach((r) => {
-        if (!r._operationId) {
-          const ref = r._ref || (dir === 'Import' ? r.bl : r.booking) || r.shipNo;
-          if (ref) {
-            if (!grouped[ref]) grouped[ref] = [];
-            grouped[ref].push(r);
-          }
-        }
-      });
-      Object.keys(grouped).forEach((ref) => {
-        list.push({ dir, ref, rows: grouped[ref] });
-      });
-    });
-    return list;
-  }, [entry, canUploadReport]);
-
-  const handleSaveAllDraftsToDatabase = async (targetEntry = null) => {
-    // If invoked from an onClick event handler, targetEntry is a SyntheticEvent object, not a data dictionary
-    const validTarget = (targetEntry && (Array.isArray(targetEntry.Import) || Array.isArray(targetEntry.Export))) ? targetEntry : null;
-    const currentEntry = validTarget || entry;
-    setIsLoadingData(true);
-    let successCount = 0;
-    let duplicateCount = 0;
-    let failCount = 0;
-
-    const shipmentsToSave = [];
-    ['Import', 'Export'].forEach((dir) => {
-      const rows = currentEntry[dir] || [];
-      const grouped = {};
-      rows.forEach((r) => {
-        if (!r._operationId) {
-          const ref = r._ref || (dir === 'Import' ? r.bl : r.booking) || r.shipNo || `SHIP_${Math.random()}`;
-          if (!grouped[ref]) grouped[ref] = [];
-          grouped[ref].push(r);
-        }
-      });
-      Object.keys(grouped).forEach((ref) => {
-        shipmentsToSave.push({ dir, ref, rows: grouped[ref] });
-      });
-    });
-
-    if (shipmentsToSave.length === 0) {
-      // Clear any stale local storage key so the button doesn't remain stuck
-      try {
-        localStorage.removeItem('ocean_transport_uploaded_draft');
-      } catch (e) { }
-      showToast(
-        lang === 'ar' ? 'جميع الشحنات محفوظة بالفعل في قاعدة البيانات.' : 'All shipments are already saved in database.',
-        'info'
-      );
-      setIsLoadingData(false);
-      return;
-    }
-
-    showToast(
-      lang === 'ar'
-        ? `جاري فحص وحفظ ${shipmentsToSave.length} عملية في قاعدة البيانات SQL Server...`
-        : `Checking and saving ${shipmentsToSave.length} operations to SQL Server...`,
-      'info'
-    );
-
-    for (const item of shipmentsToSave) {
-      const outInfo = { isDuplicate: false, error: null };
-      try {
-        const ok = await handleSaveShipment(item.dir, item.ref, item.rows, {
-          silent: true,
-          isBulk: true,
-          outInfo,
-        });
-        if (ok) {
-          successCount++;
-        } else {
-          if (outInfo.isDuplicate) {
-            duplicateCount++;
-          } else {
-            failCount++;
-          }
-        }
-      } catch (e) {
-        failCount++;
-      }
-    }
-
-    try {
-      localStorage.removeItem('ocean_transport_uploaded_draft');
-    } catch (e) { }
-
-    await loadData();
-    setIsLoadingData(false);
-
-    if (successCount > 0 && duplicateCount === 0 && failCount === 0) {
-      showToast(
-        lang === 'ar'
-          ? `تم حفظ جميع الشحنات (${successCount} عملية) بنجاح تام في قاعدة بيانات SQL Server!`
-          : `Finished: All ${successCount} operations saved successfully to SQL Server!`,
-        'success',
-        {
-          title: lang === 'ar' ? 'اكتمل الحفظ بنجاح' : 'Save Completed',
-          duration: 12000,
-        }
-      );
-    } else if (successCount === 0 && duplicateCount > 0) {
-      showToast(
-        lang === 'ar'
-          ? `لم يتم حفظ أي عملية: تم فحص جميع الشحنات (${duplicateCount}) ووجد أنها مسجلة ومحفوظة بالفعل مسبقاً في قاعدة البيانات (تم منع التكرار بنجاح).`
-          : `No operations saved: All ${duplicateCount} shipments already exist in the database (duplicates prevented).`,
-        'warning',
-        {
-          title: lang === 'ar' ? 'تنبيه: جميع الشحنات مسجلة مسبقاً' : 'Duplicate Shipments Notice',
-          duration: 14000,
-        }
-      );
-    } else if (successCount > 0 && duplicateCount > 0) {
-      showToast(
-        lang === 'ar'
-          ? `اكتمل الفحص: تم حفظ ${successCount} عملية جديدة بنجاح في قاعدة البيانات، وتم تخطي ${duplicateCount} عملية لأنها مسجلة مسبقاً لمنع التكرار.`
-          : `Save complete: Saved ${successCount} new operations successfully, and skipped ${duplicateCount} duplicate operations.`,
-        'info',
-        {
-          title: lang === 'ar' ? 'تقرير حفظ الشحنات' : 'Save Report',
-          duration: 14000,
-        }
-      );
-    } else if (failCount > 0 && successCount === 0) {
-      showToast(
-        lang === 'ar'
-          ? `تعذر حفظ ${failCount} عملية في قاعدة البيانات. يرجى مراجعة بيانات الشحنات والتأكد من مطابقتها.`
-          : `Failed to save ${failCount} operations to database. Please review shipment details.`,
-        'error',
-        {
-          title: lang === 'ar' ? 'تعذر الحفظ' : 'Save Failed',
-          duration: 14000,
-        }
-      );
-    } else {
-      showToast(
-        lang === 'ar'
-          ? `تم الانتهاء: تم حفظ ${successCount} عملية بنجاح، وتخطي ${duplicateCount + failCount} عملية.`
-          : `Finished: ${successCount} saved, ${duplicateCount + failCount} skipped/failed.`,
-        'info',
-        {
-          title: lang === 'ar' ? 'تقرير العمليات' : 'Operation Report',
-          duration: 12000,
-        }
-      );
-    }
-  };
-
   const handleExportExcel = (selectedRefs = [], activeRows = []) => {
     setExportExcelSelectedRefs(Array.isArray(selectedRefs) ? selectedRefs : []);
     setExportExcelActiveRows(Array.isArray(activeRows) ? activeRows : []);
@@ -1961,7 +1693,6 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
           onRestoreShipment={handleRestoreShipment}
           onReopenOperation={handleReopenOperation}
           onExportExcel={handleExportExcel}
-          onOpenUploadModal={() => setUploadModalOpen(true)}
           onSwitchToDashboard={() => switchToView('dashboard')}
           onEmailIt={(selectedRefs = [], activeRows = []) => {
             setEmailSelectedRefs(selectedRefs);
@@ -1969,8 +1700,6 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
             setEmailModalOpen(true);
           }}
           onToggleLang={toggleLang}
-          onSaveAllToDatabase={handleSaveAllDraftsToDatabase}
-          unsavedDraftsCount={unsavedDrafts.length}
           onDeleteOperation={handleDeleteOperation}
           onRefreshDeleted={refreshActiveOperations}
           showToast={showToast}
@@ -1988,13 +1717,6 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
       )}
 
       {/* Modals */}
-      <UploadModal
-        isOpen={uploadModalOpen}
-        onClose={() => setUploadModalOpen(false)}
-        onUploadSuccess={handleUploadSuccess}
-        lang={lang}
-      />
-
       <DataQualityModal
         isOpen={qualityModalOpen}
         onClose={() => setQualityModalOpen(false)}

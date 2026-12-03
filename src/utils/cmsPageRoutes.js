@@ -1,4 +1,5 @@
 import { resolveCmsLinkDestination } from "./staticLinkPages.js";
+import { contentTypeName } from "./contentTree.js";
 
 // Public CMS URLs are derived from the category hierarchy and page title.
 export const cmsSlug = (value) => String(value || "").trim().toLowerCase()
@@ -11,51 +12,23 @@ export const cmsPagePath = (categoryTitles, page) => {
   return parts.length ? `/pages/${parts.join("/")}` : `/cms/${page.id}`;
 };
 
-export const collectCmsPages = async (
-  contentService,
-  includeLinks = false,
-  requestedPath = ""
-) => {
-  const rootsResponse = await contentService.getRootContent();
-
-  const roots = Array.isArray(rootsResponse?.data)
-    ? rootsResponse.data
-    : [];
-
+// Lists every public Page (and Link, if requested) reachable through Category
+// parents, with its /pages/... path. Pages are leaves here: content under a
+// Page parent is not given a public CMS route. `tree` is buildContentTreeIndex().
+// Items are tree nodes (no Body/PageContentOrder): use getById to render one.
+export const collectCmsPages = (tree, includeLinks = false) => {
   const pages = [];
   const visited = new Set();
 
-  const targetPath = requestedPath
-    .replace(/\/$/, "")
-    .toLowerCase();
-
-  const typeName = (type) =>
-    typeof type === "string"
-      ? type
-      : ({
-          1: "Category",
-          2: "Page",
-          3: "Post",
-          4: "Link",
-        }[type] || "");
-
-  async function walk(item, parents = []) {
+  function walk(item, parents = []) {
     if (!item?.id || visited.has(String(item.id))) return;
 
     visited.add(String(item.id));
 
-    const type = typeName(item.type);
+    const type = contentTypeName(item.type);
 
     if (type === "Page" || (includeLinks && type === "Link")) {
-      const publicPath = cmsPagePath(parents, item);
-
-      if (
-        !targetPath ||
-        publicPath.toLowerCase() === targetPath
-      ) {
-        pages.push({ ...item, publicPath });
-      }
-
+      pages.push({ ...item, publicPath: cmsPagePath(parents, item) });
       return;
     }
 
@@ -63,39 +36,13 @@ export const collectCmsPages = async (
 
     const nextParents = [...parents, item.title];
 
-    // Skip unrelated categories when looking for a specific page.
-    if (targetPath) {
-      const categoryParts = nextParents
-        .map(cmsSlug)
-        .filter(Boolean);
-
-      const categoryPath = `/pages/${categoryParts.join("/")}`;
-
-      if (
-        categoryParts.length &&
-        !targetPath.startsWith(`${categoryPath}/`)
-      ) {
-        return;
-      }
-    }
-
-    const response = await contentService.getChildren(item.id);
-
-    const children = Array.isArray(response?.data)
-      ? response.data
-      : [];
-
-    for (const child of children) {
-      await walk(child, nextParents);
-
-      if (targetPath && pages.length) return;
+    for (const child of tree.childrenOf(item.id)) {
+      walk(child, nextParents);
     }
   }
 
-  for (const root of roots) {
-    await walk(root);
-
-    if (targetPath && pages.length) break;
+  for (const root of tree.roots) {
+    walk(root);
   }
 
   return pages;

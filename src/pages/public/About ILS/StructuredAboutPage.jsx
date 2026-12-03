@@ -13,19 +13,13 @@ const getTypeName = (type) =>
 const normalizeTitle = (value = "") =>
   value.trim().toLowerCase().replace(/&/g, "and").replace(/\s+/g, " ");
 
-const getItems = (response) => {
-  if (Array.isArray(response?.data)) return response.data;
-  if (Array.isArray(response?.data?.items)) return response.data.items;
-  return [];
-};
-
-async function findPageInCategory(category, pageTitle, visited = new Set()) {
+// Searches the category, then its sub-categories (not Page parents), in the tree.
+function findPageInCategory(tree, category, pageTitle, visited = new Set()) {
   if (!category?.id || visited.has(String(category.id))) return null;
 
   visited.add(String(category.id));
 
-  const response = await contentService.getChildren(category.id);
-  const children = getItems(response);
+  const children = tree.childrenOf(category.id);
 
   const page = children.find(
     (item) =>
@@ -38,7 +32,7 @@ async function findPageInCategory(category, pageTitle, visited = new Set()) {
   for (const child of children) {
     if (getTypeName(child.type) !== "Category") continue;
 
-    const found = await findPageInCategory(child, pageTitle, visited);
+    const found = findPageInCategory(tree, child, pageTitle, visited);
     if (found) return found;
   }
 
@@ -64,10 +58,9 @@ export default function StructuredAboutPage({
         setError("");
         setPage(null);
 
-        const rootsResponse = await contentService.getRootContent();
-        const roots = getItems(rootsResponse);
+        const tree = await contentService.getTreeIndex();
 
-        const category = roots.find(
+        const category = tree.roots.find(
           (item) =>
             getTypeName(item.type) === "Category" &&
             normalizeTitle(item.title) === normalizeTitle(parentCategoryTitle),
@@ -79,7 +72,7 @@ export default function StructuredAboutPage({
           );
         }
 
-        const summary = await findPageInCategory(category, pageTitle);
+        const summary = findPageInCategory(tree, category, pageTitle);
 
         if (!summary?.id) {
           throw new Error(
@@ -87,15 +80,15 @@ export default function StructuredAboutPage({
           );
         }
 
-        // Children already returns the full ContentDto.
-        const fullResponse = summary;
+        // Tree nodes omit page content; load the full ContentDto to render.
+        const fullResponse = await contentService.getById(summary.id);
 
-        if (!fullResponse) {
+        if (!fullResponse?.data?.id) {
           throw new Error(`Could not load "${pageTitle}" from CMS.`);
         }
 
         if (active) {
-          setPage(fullResponse);
+          setPage(fullResponse.data);
           setParentTitle(category.title || parentCategoryTitle);
         }
       } catch (err) {

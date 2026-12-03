@@ -3,7 +3,8 @@ import customsClearanceService from "../../../../services/customsClearanceServic
 import { cairoStamp } from "./drawerHelpers.js";
 
 // Customs Finance History (approval batches) -> Excel, styled like the other Customs exports (xlsx-js-style).
-// Sheet "Batches": one row per approval batch. Sheet "Shipments": one row per shipment inside each batch.
+// Sheet "Batches": one row per approval batch. Sheet "Shipments": one row per priced item of each shipment in each
+// batch (Release can have several items per shipment; Arrival is one DTHC item).
 
 const BASE_CURRENCIES = [
   { key: "egp", label: "EGP" },
@@ -76,6 +77,8 @@ const num = (v) => (v == null || v === "" ? "" : Number(v));
 const extraCodesOf = (batches) =>
   [...new Set(batches.flatMap((b) => [...Object.keys(b.extraTotals || {}), ...(b.items || []).flatMap((i) => Object.keys(i.extraAmounts || {}))]))].sort();
 
+const lineName = (kind, l) => (kind === "Arrival" ? "DTHC" : l.itemName || "");
+
 const sum = (values) => {
   const known = values.filter((v) => v != null && v !== "");
   return known.length ? known.reduce((a, v) => a + Number(v), 0) : "";
@@ -102,17 +105,26 @@ export function exportFinanceHistoryExcel({ batches, kind, clientName, fileTag =
     { header: "Note", width: 36, value: (b) => b.note || "" },
   ];
 
-  const itemRows = batches.flatMap((b) => (b.items || []).map((i) => ({ ...i, batch: b })));
-  const itemCols = [
-    { header: "Reference #", width: 20, value: (i) => i.batch.referenceNumber },
-    { header: "Approved At (Cairo)", width: 22, value: (i) => stamp(i.batch.approvedAtUtc) },
-    { header: "Shipment #", width: 14, value: (i) => i.shipmentNumber || "" },
-    { header: "Client", width: 28, value: (i) => clientName(i.clientId) || "" },
-    { header: "MB/L", width: 20, value: (i) => i.mbl },
-    { header: "Shipping Line", width: 20, value: (i) => i.shippingLine || "" },
-    { header: dateLabel, width: 13, value: (i) => i.referenceDate || "" },
-    { header: "Item", width: 26, value: (i) => i.itemName || "" },
-    ...currencyCols((i, key, extra) => (extra ? i.extraAmounts?.[key] : i[key])),
+  // One row per priced item: amounts are the item's own, so the TOTAL row sums each amount exactly once
+  // (it matches the batch totals). A shipment without lines (should not happen after the backfill) falls back
+  // to one row with its shipment totals.
+  const shipmentRows = batches.flatMap((b) =>
+    (b.items || []).flatMap((s) => {
+      const lines = s.items?.length ? s.items : [{ ordinal: 1, itemName: null, egp: s.egp, eur: s.eur, usd: s.usd, extraAmounts: s.extraAmounts }];
+      return lines.map((l) => ({ ...l, shipment: s, batch: b, count: lines.length }));
+    }),
+  );
+  const shipmentCols = [
+    { header: "Reference #", width: 20, value: (r) => r.batch.referenceNumber },
+    { header: "Approved At (Cairo)", width: 22, value: (r) => stamp(r.batch.approvedAtUtc) },
+    { header: "Shipment #", width: 14, value: (r) => r.shipment.shipmentNumber || "" },
+    { header: "Client", width: 28, value: (r) => clientName(r.shipment.clientId) || "" },
+    { header: "MB/L", width: 20, value: (r) => r.shipment.mbl },
+    { header: "Shipping Line", width: 20, value: (r) => r.shipment.shippingLine || "" },
+    { header: dateLabel, width: 13, value: (r) => r.shipment.referenceDate || "" },
+    { header: "Item #", width: 8, value: (r) => `${r.ordinal} / ${r.count}` },
+    { header: "Item", width: 30, value: (r) => lineName(kind, r) },
+    ...currencyCols((r, key, extra) => (extra ? r.extraAmounts?.[key] : r[key])),
   ];
 
   const totalsFor = (cols, rows) =>
@@ -120,7 +132,7 @@ export function exportFinanceHistoryExcel({ batches, kind, clientName, fileTag =
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, buildSheet(batchCols, batches, totalsFor(batchCols, batches)), "Batches");
-  XLSX.utils.book_append_sheet(wb, buildSheet(itemCols, itemRows, totalsFor(itemCols, itemRows)), "Shipments");
+  XLSX.utils.book_append_sheet(wb, buildSheet(shipmentCols, shipmentRows, totalsFor(shipmentCols, shipmentRows)), "Shipments");
 
   const today = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `ILS_Customs_Finance_${kind}_History${fileTag ? `_${fileTag}` : ""}_${today}.xlsx`);

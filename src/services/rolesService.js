@@ -11,6 +11,14 @@ const rolesService = {
         return response.data;
     },
 
+    update: async (roleId, data) => {
+        const response = await api.put(`/api/roles/${roleId}`, {
+            name: data.name,
+            description: data.description,
+        });
+        return response.data;
+    },
+
     getPermissions: async (roleId) => {
         const response = await api.get(
             `/api/roles/${roleId}/permissions`

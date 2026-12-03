@@ -153,67 +153,54 @@ const getExcerpt = (body, maxLength = 180) => {
   return `${text.slice(0, maxLength).trim()}...`;
 };
 
-// Share the CMS request while Home news and Solutions are loading.
-let allContentPromise = null;
+// Industry cards: prefer the tree's plain-text excerpt (up to 180 chars),
+// cut to 140 the same way getExcerpt does; fall back to the body if present.
+const getCardDescription = (item, maxLength = 140) => {
+  const excerpt = String(item?.excerpt || "").replace(/\s+/g, " ").trim();
 
-async function getAllContent() {
-  if (allContentPromise) return allContentPromise;
+  if (excerpt) {
+    return excerpt.length <= maxLength
+      ? excerpt
+      : `${excerpt.slice(0, maxLength).trim()}...`;
+  }
 
-  allContentPromise = (async () => {
-    const response = await contentService.getRootContent();
-    const roots = Array.isArray(response.data) ? response.data : [];
-    const allContent = [];
-    const visited = new Set();
+  return item?.body ? getExcerpt(item.body, maxLength) : "";
+};
 
-    async function collect(items) {
-      await Promise.all(items.map(async (item) => {
-        if (!item?.id || visited.has(item.id)) return;
+// Same nodes the old root/children crawl collected: the "ILS Solutions",
+// "ILS Industries" and "Media Room" roots and everything below them,
+// descending only through Category/Page nodes. One cached /api/content/tree call.
+async function getSectionContent() {
+  const { roots, childrenOf } = await contentService.getTreeIndex();
+  const allContent = [];
+  const visited = new Set();
 
-        visited.add(item.id);
-        allContent.push(item);
+  const requiredCategories = new Set([
+    "ils solutions",
+    "ils industries",
+    "media room",
+  ]);
 
-        if (!["Category", "Page"].includes(
-          getContentTypeName(item.type)
-        )) return;
+  const collect = (items) => {
+    for (const item of items) {
+      if (!item?.id || visited.has(item.id)) continue;
 
-        try {
-          const childrenResponse =
-            await contentService.getChildren(item.id);
+      visited.add(item.id);
+      allContent.push(item);
 
-          const children = Array.isArray(childrenResponse.data)
-            ? childrenResponse.data
-            : [];
-
-          if (children.length > 0) await collect(children);
-        } catch (childError) {
-          console.error(
-            `Failed to load children for content ${item.id}:`,
-            childError
-          );
-        }
-      }));
+      if (["Category", "Page"].includes(getContentTypeName(item.type))) {
+        collect(childrenOf(item.id));
+      }
     }
+  };
 
-    const requiredCategories = new Set([
-      "ils solutions",
-      "ils industries",
-      "media room",
-    ]);
+  collect(
+    roots.filter((item) =>
+      requiredCategories.has(String(item.title || "").trim().toLowerCase())
+    )
+  );
 
-    await collect(
-      roots.filter((item) =>
-        requiredCategories.has(
-          String(item.title || "").trim().toLowerCase()
-        )
-      )
-    );
-
-    return allContent;
-  })().finally(() => {
-    allContentPromise = null;
-  });
-
-  return allContentPromise;
+  return allContent;
 }
 
 function HomeBelowFold() {
@@ -281,24 +268,14 @@ function HomeBelowFold() {
 
     const loadNews = async () => {
       try {
-        const allContent = await getAllContent();
+        // Posts come back newest first (unpublished last).
+        const response = await contentService.getPosts({ pageSize: 3 });
 
-        const posts = allContent
+        const items = Array.isArray(response?.data?.items)
+          ? response.data.items
+          : [];
 
-          .filter((item) => getContentTypeName(item.type) === "Post")
-
-          .sort((a, b) => {
-            if (!a.publishedAt && !b.publishedAt) return 0;
-
-            if (!a.publishedAt) return 1;
-
-            if (!b.publishedAt) return -1;
-
-            return (
-              new Date(b.publishedAt).getTime() -
-              new Date(a.publishedAt).getTime()
-            );
-          })
+        const posts = items
 
           .slice(0, 3)
 
@@ -313,7 +290,7 @@ function HomeBelowFold() {
 
             title: item.title,
 
-            excerpt: getExcerpt(item.body),
+            excerpt: item.excerpt || "",
 
             to: `/news/${item.id}`,
           }));
@@ -334,7 +311,7 @@ function HomeBelowFold() {
 
     const loadSolutionsContent = async () => {
       try {
-        const allContent = await getAllContent();
+        const allContent = await getSectionContent();
 
         const airFreight = allContent.find(
           (item) => item?.title?.trim().toLowerCase() === "air freight",
@@ -505,9 +482,8 @@ function HomeBelowFold() {
                 healthcareLogisticsContent?.title || "Healthcare Logistics"
               }
               description={
-                healthcareLogisticsContent?.body
-                  ? getExcerpt(healthcareLogisticsContent.body, 140)
-                  : "Tailor-made logistics solutions covering transport, storage and cold chain services."
+                getCardDescription(healthcareLogisticsContent) ||
+                "Tailor-made logistics solutions covering transport, storage and cold chain services."
               }
               to="/industries/healthcare"
             />
@@ -518,9 +494,8 @@ function HomeBelowFold() {
                 automotiveLogisticsContent?.title || "Automotive Logistics"
               }
               description={
-                automotiveLogisticsContent?.body
-                  ? getExcerpt(automotiveLogisticsContent.body, 140)
-                  : "Specialized logistics expertise supporting efficient manufacturing and vehicle supply chains."
+                getCardDescription(automotiveLogisticsContent) ||
+                "Specialized logistics expertise supporting efficient manufacturing and vehicle supply chains."
               }
               to="/industries/automotive"
             />
@@ -529,9 +504,8 @@ function HomeBelowFold() {
               icon={<Wind size={24} strokeWidth={1.8} />}
               title={energyContent?.title || "Energy"}
               description={
-                energyContent?.body
-                  ? getExcerpt(energyContent.body, 140)
-                  : "Safe and economic transport solutions for wind and solar energy industries."
+                getCardDescription(energyContent) ||
+                "Safe and economic transport solutions for wind and solar energy industries."
               }
               to="/industries/energy"
             />
@@ -580,12 +554,13 @@ function HomeBelowFold() {
               </p>
             </div>
 
-            <a href="/solutions"              
+            <Link
+              to="/solutions"
               className="inline-flex min-h-12 w-fit max-w-full items-center justify-center gap-2  border border-slate-200 px-4 py-3 text-center text-sm font-semibold text-brand-primary transition hover:border-sky-200 hover:text-brand-accent-text sm:px-5"
             >
               Explore Solutions
               <ArrowUpRight size={17} />
-            </a>
+            </Link>
           </div>
 
           <div className="mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-5 lg:mt-14">
@@ -742,13 +717,13 @@ function HomeBelowFold() {
               </p>
             </div>
 
-            <a
-              href="/news"
+            <Link
+              to="/news"
               className="inline-flex min-h-12 w-fit max-w-full items-center justify-center gap-2  border border-slate-200 px-4 py-3 text-center text-sm font-semibold text-brand-primary transition hover:border-sky-200 hover:text-brand-accent-text sm:px-5"
             >
               View All News
               <ArrowUpRight size={17} />
-            </a>
+            </Link>
           </div>
 
           <div className="mt-8 grid grid-cols-1 gap-5 sm:mt-10 sm:grid-cols-2 sm:gap-6 lg:mt-14 lg:grid-cols-3">

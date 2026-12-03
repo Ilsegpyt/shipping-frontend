@@ -22,12 +22,9 @@ export default function useSolutionHeroImages(
 
     async function load() {
       try {
-        const rootsResponse =
-          await contentService.getRootContent();
-
-        const roots = Array.isArray(rootsResponse.data)
-          ? rootsResponse.data
-          : [];
+        // One cached /api/content/tree call shared with the rest of the site.
+        const { roots, childrenOf } =
+          await contentService.getTreeIndex();
 
         const category = roots.find(
           (item) =>
@@ -37,12 +34,7 @@ export default function useSolutionHeroImages(
 
         if (!category?.id) return;
 
-        const childrenResponse =
-          await contentService.getChildren(category.id);
-
-        const children = Array.isArray(childrenResponse.data)
-          ? childrenResponse.data
-          : [];
+        const children = childrenOf(category.id);
 
         const pages = children.filter(
           (item) =>

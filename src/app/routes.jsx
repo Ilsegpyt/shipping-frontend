@@ -51,10 +51,10 @@ if (
     // Keep normal React.lazy error handling.
   });
 
-  // Warm up CMS root data alongside route loading.
+  // Warm up the CMS content tree (used by CmsPublicPage) alongside route loading.
   import("../services/publicContentService")
     .then(({ default: contentService }) =>
-      contentService.getRootContent()
+      contentService.getTree()
     )
     .catch(() => {
       // Keep normal page-level error handling.

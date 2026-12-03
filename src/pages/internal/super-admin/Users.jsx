@@ -19,6 +19,7 @@ import {
     createInternalUser,
     updateInternalUserProfile,
     updateInternalUserEmail,
+    updateInternalUserRole,
     activateInternalUser,
     deactivateInternalUser,
     deleteInternalUsers,
@@ -51,6 +52,13 @@ export default function Users() {
     const [modalError, setModalError] = useState('');
     const [modalErrorFields, setModalErrorFields] = useState({});
 
+    // Change Role
+    const [roleUser, setRoleUser] = useState(null);
+    const [roleFormId, setRoleFormId] = useState('');
+    const [changingRole, setChangingRole] = useState(false);
+    const [roleModalError, setRoleModalError] = useState('');
+    const [roleModalErrorFields, setRoleModalErrorFields] = useState({});
+
     const [statusUser, setStatusUser] = useState(null);
     const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
     const [changingStatus, setChangingStatus] = useState(false);
@@ -82,6 +90,30 @@ export default function Users() {
     });
 
     const [debouncedSearch, setDebouncedSearch] = useState('');
+
+    // Change Role modal: active roles only, plus the user's current role if it is inactive.
+    const changeRoleOptions = useMemo(() => {
+        const isRoleActive = (role) =>
+            role.status === 0 || String(role.status).toLowerCase() === 'active';
+
+        const options = roles
+            .filter((role) => isRoleActive(role) || role.id === roleUser?.roleId)
+            .map((role) => ({ ...role, isActive: isRoleActive(role) }));
+
+        if (
+            roleUser?.roleId &&
+            !rolesLoading &&
+            !options.some((role) => role.id === roleUser.roleId)
+        ) {
+            options.push({
+                id: roleUser.roleId,
+                name: roleUser.roleName ?? 'Current role',
+                isActive: false,
+            });
+        }
+
+        return options;
+    }, [roles, rolesLoading, roleUser]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -209,6 +241,23 @@ export default function Users() {
         ]);
     }
 
+    // ---------------- Roles Lookup (cached per view, cleared on Refresh) ----------------
+
+    async function ensureRolesLoaded(setErrorFn) {
+        if (roles.length > 0) return;
+
+        try {
+            setRolesLoading(true);
+            const result = await getRoles();
+            setRoles(result ?? []);
+        } catch (error) {
+            console.error(error);
+            setErrorFn(extractApiErrorMessage(error, 'Failed to load roles.'));
+        } finally {
+            setRolesLoading(false);
+        }
+    }
+
     // ---------------- Add User ----------------
 
     async function openAddUserModal() {
@@ -226,17 +275,7 @@ export default function Users() {
         setCreateSuccess(false);
         setIsAddUserModalOpen(true);
 
-        try {
-            setRolesLoading(true);
-
-            const result = await getRoles();
-            setRoles(result ?? []);
-        } catch (error) {
-            console.error(error);
-            setAddUserError('Failed to load roles.');
-        } finally {
-            setRolesLoading(false);
-        }
+        await ensureRolesLoaded(setAddUserError);
     }
 
     function closeAddUserModal() {
@@ -317,7 +356,6 @@ export default function Users() {
         });
 
         setModalError('');
-
         setModalErrorFields({});
         setIsEditModalOpen(true);
     }
@@ -358,18 +396,34 @@ export default function Users() {
             return;
         }
 
+        const profileChanged =
+            name !== (selectedUser.name ?? '').trim() ||
+            phone !== (selectedUser.phone ?? '').trim();
+        const emailChanged = email !== (selectedUser.email ?? '').trim();
+
+        if (!profileChanged && !emailChanged) {
+            setIsEditModalOpen(false);
+            setSelectedUser(null);
+            return;
+        }
+
         try {
             setSaving(true);
             setModalError('');
             setModalErrorFields({});
 
-            await updateInternalUserProfile(
-                selectedUser.id,
-                name,
-                phone
-            );
+            if (profileChanged) {
+                await updateInternalUserProfile(
+                    selectedUser.id,
+                    name,
+                    phone
+                );
+                setSelectedUser((current) =>
+                    current ? { ...current, name, phone } : current
+                );
+            }
 
-            if (email !== selectedUser.email) {
+            if (emailChanged) {
                 await updateInternalUserEmail(
                     selectedUser.id,
                     email
@@ -386,6 +440,61 @@ export default function Users() {
             setModalError(extractApiErrorMessage(error, 'Failed to update user.'));
         } finally {
             setSaving(false);
+        }
+    }
+
+    // ---------------- Change Role ----------------
+
+    async function openChangeRoleModal(user) {
+        setOpenMenuId(null);
+        setRoleUser(user);
+        setRoleFormId(user.roleId ?? '');
+        setRoleModalError('');
+        setRoleModalErrorFields({});
+
+        await ensureRolesLoaded(setRoleModalError);
+    }
+
+    function closeChangeRoleModal() {
+        if (changingRole) return;
+
+        setRoleUser(null);
+        setRoleFormId('');
+        setRoleModalError('');
+        setRoleModalErrorFields({});
+    }
+
+    async function handleConfirmRoleChange() {
+        if (!roleUser) return;
+
+        if (!roleFormId) {
+            setRoleModalError('Role is required.');
+            return;
+        }
+
+        if (roleFormId === roleUser.roleId) {
+            setRoleUser(null);
+            setRoleFormId('');
+            return;
+        }
+
+        try {
+            setChangingRole(true);
+            setRoleModalError('');
+            setRoleModalErrorFields({});
+
+            await updateInternalUserRole(roleUser.id, roleFormId);
+
+            setRoleUser(null);
+            setRoleFormId('');
+
+            await loadUsers(pageNumber);
+        } catch (error) {
+            console.error(error);
+            setRoleModalErrorFields(extractApiFieldErrors(error));
+            setRoleModalError(extractApiErrorMessage(error, 'Failed to update user role.'));
+        } finally {
+            setChangingRole(false);
         }
     }
 
@@ -506,6 +615,11 @@ export default function Users() {
             return;
         }
 
+        if (action === 'ChangeRole') {
+            openChangeRoleModal(user);
+            return;
+        }
+
         if (action === 'Status') {
             handleStatusAction(user);
             return;
@@ -536,7 +650,7 @@ export default function Users() {
                             Delete Selected <span className="bg-brand-surface/20 px-1.5 py-0.5 text-xs">{selectedUserIds.length}</span>
                         </DashboardButton>
                     )}
-                    <DashboardButton onClick={() => loadUsers(pageNumber)} disabled={loading}>
+                    <DashboardButton onClick={() => { setRoles([]); loadUsers(pageNumber); }} disabled={loading}>
                         <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
                         Refresh
                     </DashboardButton>
@@ -688,10 +802,14 @@ export default function Users() {
                                                 </button>
 
                                                 {isMenuOpen && (
-                                                    <DashboardActionMenu anchorId={`dashboard-user-actions-${user.id}`} width={176}>
+                                                    <DashboardActionMenu anchorId={`dashboard-user-actions-${user.id}`} width={192}>
                                                         <DashboardActionItem
                                                             action="edit"
                                                             onClick={() => handleAction('Edit', user)}
+                                                        />
+                                                        <DashboardActionItem
+                                                            action="change-role"
+                                                            onClick={() => handleAction('ChangeRole', user)}
                                                         />
                                                         <DashboardActionItem
                                                             action={active ? 'deactivate' : 'activate'}
@@ -1068,6 +1186,116 @@ export default function Users() {
                                 )}
 
                                 {saving ? 'Saving...' : 'Save Changes'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Change Role Modal */}
+            {roleUser && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/40 px-4"
+                    onClick={closeChangeRoleModal}
+                >
+                    <div
+                        className="ils-dashboard-dialog w-full max-w-md rounded-2xl bg-brand-surface shadow-2xl"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between border-b border-brand-border px-6 py-5">
+                            <div>
+                                <h2 className="text-lg font-semibold text-brand-text">
+                                    Change Role
+                                </h2>
+                                <p className="mt-1 text-sm text-brand-muted">
+                                    Assign a new role for{' '}
+                                    <span className="font-semibold text-brand-text">
+                                        {roleUser.name}
+                                    </span>
+                                    .
+                                </p>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={closeChangeRoleModal}
+                                disabled={changingRole}
+                                aria-label="Close modal"
+                                className="rounded-lg p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                <X className="h-5 w-5" />
+                            </button>
+                        </div>
+
+                        <div className="space-y-4 px-6 py-6">
+                            {roleModalError && (
+                                <div className="rounded-lg border border-brand-danger-soft bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
+                                    {roleModalError}
+                                </div>
+                            )}
+
+                            <div>
+                                <label
+                                    htmlFor="change-user-role"
+                                    className="mb-2 block text-sm font-medium text-brand-text"
+                                >
+                                    Role *
+                                </label>
+
+                                <select
+                                    id="change-user-role"
+                                    aria-invalid={Boolean(roleModalErrorFields["roleid"]?.length)}
+                                    name="roleId"
+                                    value={roleFormId}
+                                    onChange={(event) => {
+                                        setRoleModalErrorFields({});
+                                        setRoleFormId(event.target.value);
+                                    }}
+                                    disabled={changingRole || rolesLoading}
+                                    className="h-11 w-full rounded-lg border border-brand-border bg-brand-surface px-3 text-sm text-brand-text outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue disabled:cursor-not-allowed disabled:bg-brand-surface-tint"
+                                >
+                                    <option value="">
+                                        {rolesLoading
+                                            ? 'Loading roles...'
+                                            : 'Select a role'}
+                                    </option>
+
+                                    {changeRoleOptions.map((role) => (
+                                        <option
+                                            key={role.id}
+                                            value={role.id}
+                                        >
+                                            {role.isActive
+                                                ? role.name
+                                                : `${role.name} (Inactive)`}
+                                        </option>
+                                    ))}
+                                </select>
+                                <ApiFieldError errors={roleModalErrorFields} field="roleId" />
+                            </div>
+                        </div>
+
+                        <div className="flex justify-end gap-3 border-t border-brand-border px-6 py-4">
+                            <button
+                                type="button"
+                                onClick={closeChangeRoleModal}
+                                disabled={changingRole}
+                                className="rounded-lg border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={handleConfirmRoleChange}
+                                disabled={changingRole || rolesLoading}
+                                className="inline-flex items-center gap-2 rounded-lg bg-brand-primary px-4 py-2.5 text-sm font-medium text-brand-inverse transition hover:bg-brand-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {changingRole && (
+                                    <RefreshCw className="h-4 w-4 animate-spin" />
+                                )}
+
+                                {changingRole ? 'Saving...' : 'Save Role'}
                             </button>
                         </div>
                     </div>

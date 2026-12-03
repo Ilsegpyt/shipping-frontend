@@ -140,29 +140,21 @@ const SOLUTION_PUBLIC_ROUTES = {
   "cargo insurance": "/solutions/cargo-insurance",
 };
 
-async function getDynamicPageLinks(rootCategory) {
+// Builds a root category's links from the cached content tree (no per-level requests).
+function getDynamicPageLinks(tree, rootCategory) {
   const links = [];
   const visited = new Set();
   const isSolutions =
   normalizeNavTitle(rootCategory?.title || "") === "solutions";
 
-  async function walk(category, categoryTrail = []) {
+  function walk(category, categoryTrail = []) {
     if (!category?.id || visited.has(String(category.id))) return;
     visited.add(String(category.id));
 
-    let response;
-    try {
-      response = await contentService.getChildren(category.id);
-    } catch (error) {
-      console.error("Failed to load navigation children:", error);
-      return;
-    }
-
-    const children = Array.isArray(response?.data) ? response.data : [];
-    for (const child of children) {
+    for (const child of tree.childrenOf(category.id)) {
       const type = getContentTypeName(child.type);
       if (type === "Category") {
-        await walk(child, [...categoryTrail, child.title].filter(Boolean));
+        walk(child, [...categoryTrail, child.title].filter(Boolean));
       } else if ((type === "Page" || type === "Link") && child.id && child.title) {
         const prefix = categoryTrail.length
           ? `${categoryTrail.join(" / ")} / `
@@ -181,7 +173,7 @@ async function getDynamicPageLinks(rootCategory) {
     }
   }
 
-  await walk(rootCategory);
+  walk(rootCategory);
   return links;
 }
 
@@ -262,15 +254,14 @@ export default function WebsiteNavbar() {
 
     async function loadCmsNavigation() {
       try {
-        const response = await contentService.getRootContent();
-        const roots = Array.isArray(response?.data) ? response.data : [];
-        const categoryRoots = roots.filter(
+        const tree = await contentService.getTreeIndex();
+        const categoryRoots = tree.roots.filter(
           (item) => getContentTypeName(item.type) === "Category" && item.id && item.title,
         );
 
         const nextGroups = navGroups.map((group) => ({ ...group, links: [...group.links] }));
 
-        const categoryLinks = await Promise.all(categoryRoots.map(getDynamicPageLinks));
+        const categoryLinks = categoryRoots.map((root) => getDynamicPageLinks(tree, root));
         for (const [index, root] of categoryRoots.entries()) {
           const links = categoryLinks[index];
 

@@ -380,6 +380,13 @@ export default function Roles() {
 
     const [activatingRole, setActivatingRole] = useState(false);
 
+    // Edit Role
+    const [roleToEdit, setRoleToEdit] = useState(null);
+    const [editRoleForm, setEditRoleForm] = useState({ name: '', description: '' });
+    const [savingRole, setSavingRole] = useState(false);
+    const [editRoleError, setEditRoleError] = useState('');
+    const [editRoleErrorFields, setEditRoleErrorFields] = useState({});
+
     async function loadRoles() {
 
         try {
@@ -552,6 +559,85 @@ export default function Roles() {
 
         }
 
+    }
+
+    // ---------------- Edit Role ----------------
+
+    function openEditRoleModal(role) {
+        setOpenMenuId(null);
+        setRoleToEdit(role);
+        setEditRoleForm({
+            name: role.name ?? '',
+            description: role.description ?? '',
+        });
+        setEditRoleError('');
+        setEditRoleErrorFields({});
+    }
+
+    function closeEditRoleModal() {
+        if (savingRole) return;
+
+        setRoleToEdit(null);
+        setEditRoleError('');
+        setEditRoleErrorFields({});
+    }
+
+    function handleEditRoleChange(event) {
+        setEditRoleErrorFields(current => { const next = { ...current }; delete next[event.target.name.toLowerCase()]; return next; });
+        const { name, value } = event.target;
+
+        setEditRoleForm((current) => ({
+            ...current,
+            [name]: value,
+        }));
+    }
+
+    async function handleSaveRole() {
+        if (!roleToEdit) return;
+
+        const name = editRoleForm.name.trim();
+        const description = editRoleForm.description.trim();
+
+        if (!name) {
+            setEditRoleError('Role name is required.');
+            return;
+        }
+
+        if (name.length > 100) {
+            setEditRoleError('Role name must be 100 characters or fewer.');
+            return;
+        }
+
+        if (description.length > 500) {
+            setEditRoleError('Description must be 500 characters or fewer.');
+            return;
+        }
+
+        const currentName = (roleToEdit.name ?? '').trim();
+        const currentDescription = (roleToEdit.description ?? '').trim();
+
+        if (name === currentName && description === currentDescription) {
+            setRoleToEdit(null);
+            return;
+        }
+
+        try {
+            setSavingRole(true);
+            setEditRoleError('');
+            setEditRoleErrorFields({});
+
+            await rolesService.update(roleToEdit.id, { name, description });
+
+            setRoleToEdit(null);
+
+            await loadRoles();
+        } catch (error) {
+            console.error(error);
+            setEditRoleErrorFields(extractApiFieldErrors(error));
+            setEditRoleError(extractApiErrorMessage(error, 'Failed to update role.'));
+        } finally {
+            setSavingRole(false);
+        }
     }
 
     // ---------------- Permissions ----------------
@@ -932,11 +1018,16 @@ export default function Roles() {
 
                                                     </div>
 
-                                                    <span className="text-sm font-medium text-brand-text">
-
-                                                        {role.name}
-
-                                                    </span>
+                                                    <div className="min-w-0">
+                                                        <span className="text-sm font-medium text-brand-text">
+                                                            {role.name}
+                                                        </span>
+                                                        {role.description && (
+                                                            <p className="max-w-md truncate text-xs text-brand-muted" title={role.description}>
+                                                                {role.description}
+                                                            </p>
+                                                        )}
+                                                    </div>
 
                                                 </div>
 
@@ -992,6 +1083,10 @@ export default function Roles() {
                                                 {isMenuOpen && (
 
                                                     <DashboardActionMenu anchorId={`dashboard-role-actions-${role.id}`} width={248}>
+                                                        <DashboardActionItem
+                                                            action="edit"
+                                                            onClick={() => openEditRoleModal(role)}
+                                                        />
                                                         <DashboardActionItem
                                                             action="permissions"
                                                             onClick={() => openPermissionsModal(role)}
@@ -1052,6 +1147,116 @@ export default function Roles() {
                 </div>
 
             </DashboardTableSurface>
+
+            {/* Edit Role Modal */}
+            {roleToEdit && (
+                <div
+                    className="ils-dashboard-modal-overlay"
+                    onClick={closeEditRoleModal}
+                >
+                    <div
+                        className="ils-dashboard-dialog ils-dashboard-modal-panel ils-dashboard-modal-panel--form"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <div className="ils-dashboard-modal-header flex items-center justify-between">
+                            <div>
+                                <h2 className="text-lg font-semibold text-brand-text">
+                                    Edit Role
+                                </h2>
+                                <p className="mt-1 text-sm text-brand-muted">
+                                    Update the role name and description.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={closeEditRoleModal}
+                                disabled={savingRole}
+                                aria-label="Close modal"
+                                className="rounded-none p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                <X className="h-5 w-5" />
+                            </button>
+                        </div>
+
+                        <div className="ils-dashboard-modal-body">
+                            {editRoleError && (
+                                <div className="rounded-none border border-brand-danger-soft bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
+                                    {editRoleError}
+                                </div>
+                            )}
+
+                            <div>
+                                <label
+                                    htmlFor="edit-role-name"
+                                    className="mb-2 block text-sm font-medium text-brand-text"
+                                >
+                                    Role Name *
+                                </label>
+                                <input
+                                    id="edit-role-name"
+                                    aria-invalid={Boolean(editRoleErrorFields["name"]?.length)}
+                                    name="name"
+                                    type="text"
+                                    maxLength={100}
+                                    value={editRoleForm.name}
+                                    onChange={handleEditRoleChange}
+                                    disabled={savingRole || Boolean(roleToEdit.isSystemRole)}
+                                    className="h-11 w-full rounded-none border border-brand-border px-3 text-sm text-brand-text outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue disabled:cursor-not-allowed disabled:bg-brand-surface-tint"
+                                />
+                                {roleToEdit.isSystemRole && (
+                                    <p className="mt-1 text-xs text-brand-muted">
+                                        This is a system role; its name cannot be changed.
+                                    </p>
+                                )}
+                                <ApiFieldError errors={editRoleErrorFields} field="name" />
+                            </div>
+
+                            <div>
+                                <label
+                                    htmlFor="edit-role-description"
+                                    className="mb-2 block text-sm font-medium text-brand-text"
+                                >
+                                    Description
+                                </label>
+                                <textarea
+                                    id="edit-role-description"
+                                    aria-invalid={Boolean(editRoleErrorFields["description"]?.length)}
+                                    name="description"
+                                    rows="4"
+                                    maxLength={500}
+                                    value={editRoleForm.description}
+                                    onChange={handleEditRoleChange}
+                                    disabled={savingRole}
+                                    className="w-full rounded-none border border-brand-border px-3 py-3 text-sm text-brand-text outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue disabled:cursor-not-allowed disabled:bg-brand-surface-tint"
+                                />
+                                <ApiFieldError errors={editRoleErrorFields} field="description" />
+                            </div>
+                        </div>
+
+                        <div className="ils-dashboard-modal-footer">
+                            <DashboardButton
+                                type="button"
+                                onClick={closeEditRoleModal}
+                                disabled={savingRole}
+                                variant="secondary"
+                            >
+                                Cancel
+                            </DashboardButton>
+                            <DashboardButton
+                                type="button"
+                                onClick={handleSaveRole}
+                                disabled={savingRole}
+                                variant="primary"
+                            >
+                                {savingRole && (
+                                    <RefreshCw className="h-4 w-4 animate-spin" />
+                                )}
+                                {savingRole ? 'Saving...' : 'Save Changes'}
+                            </DashboardButton>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Add Role Modal */}
 

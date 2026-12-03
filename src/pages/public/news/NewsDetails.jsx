@@ -10,16 +10,6 @@ import { cleanImageUrl, cleanHtmlImages, prioritizeContentImages } from '../../.
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
-function createSlug(title = '') {
-    return title
-        .toLowerCase()
-        .trim()
-        .replace(/&/g, 'and')
-        .replace(/[^a-z0-9\s-]/g, '')
-        .replace(/\s+/g, '-')
-        .replace(/-+/g, '-');
-}
-
 function getImageUrl(image) {
     return cleanImageUrl(image, API_BASE_URL);
 }
@@ -60,39 +50,17 @@ function formatDate(value) {
         .replace(/ /g, '-');
 }
 
-async function getAllContent() {
-    const response = await contentService.getRootContent();
-    const roots = Array.isArray(response.data) ? response.data : [];
-
-    const allContent = [];
-
-    async function collect(items) {
-        for (const item of items) {
-            allContent.push(item);
-
-            if (!['Category', 'Page'].includes(getContentTypeName(item.type))) continue;
-
-            try {
-                const childrenResponse = await contentService.getChildren(item.id);
-                const children = Array.isArray(childrenResponse.data)
-                    ? childrenResponse.data
-                    : [];
-
-                if (children.length > 0) {
-                    await collect(children);
-                }
-            } catch {
-                // A content item may not have children.
-            }
-        }
+// Legacy title-based links: the backend applies the same slug rules the old
+// client-side createSlug() used. A 404 means no post matches the slug.
+async function getPostBySlug(slug) {
+    try {
+        const response = await contentService.getPostBySlug(slug);
+        return response.data ?? null;
+    } catch (err) {
+        if (err?.response?.status === 404) return null;
+        throw err;
     }
-
-    await collect(roots);
-
-    return allContent;
 }
-
-const cachedArticles = new Map();
 
 export default function NewsDetails() {
     const { slug } = useParams();
@@ -111,30 +79,19 @@ export default function NewsDetails() {
                 setLoading(true);
                 setError('');
 
-                let post = cachedArticles.get(slug);
+                let post = null;
 
-                if (!post) {
-                    // News links normally contain a numeric or UUID content ID.
-                    const isContentId = /^\d+$/.test(slug) ||
-                        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slug);
+                // News links normally contain a numeric or UUID content ID.
+                const isContentId = /^\d+$/.test(slug) ||
+                    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slug);
 
-                    if (isContentId) {
-                        const response = await contentService.getById(slug);
-                        const candidate = response.data?.data ?? response.data;
+                // Both calls are cached by publicContentService.
+                const candidate = isContentId
+                    ? await contentService.getById(slug).then((response) => response.data?.data ?? response.data)
+                    : await getPostBySlug(slug);
 
-                        if (candidate && getContentTypeName(candidate.type).toLowerCase() === 'post') {
-                            post = candidate;
-                        }
-                    } else {
-                        // Preserve old title-based links without changing routing.
-                        const allContent = await getAllContent();
-                        post = allContent.find((item) =>
-                            getContentTypeName(item.type).toLowerCase() === 'post' &&
-                            createSlug(item.title) === slug
-                        );
-                    }
-
-                    if (post) cachedArticles.set(slug, post);
+                if (candidate && getContentTypeName(candidate.type).toLowerCase() === 'post') {
+                    post = candidate;
                 }
 
                 if (!post) {
@@ -191,7 +148,7 @@ export default function NewsDetails() {
                     <div className="overflow-hidden border border-brand-primary-hover bg-brand-surface">
                         {imageUrl && (
                             <div className="aspect-[16/9] overflow-hidden bg-brand-surface">
-                                <img loading="lazy" fetchPriority="low" decoding="async"
+                                <img loading="eager" fetchPriority="high" decoding="async"
                                     src={imageUrl}
                                     alt={content.title}
                                     className="h-full w-full object-cover"
