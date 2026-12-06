@@ -10,8 +10,9 @@ import {
   canViewCustomsFinance,
 } from "../services/customsClearanceService";
 
-const loadWebsiteLayout = () => import("../layouts/WebsiteLayout");
-const WebsiteLayout = lazy(loadWebsiteLayout);
+import { loadWebsiteLayout, loadHome, initialHomeRoute } from "./initialHomeRoute";
+
+const LazyWebsiteLayout = lazy(loadWebsiteLayout);
 const InternalLayout = lazy(() => import("../layouts/InternalLayout"));
 const CustomerLayout = lazy(() => import("../layouts/CustomerLayout"));
 const SubAccountLayout = lazy(() => import("../layouts/SubAccountLayout"));
@@ -19,17 +20,7 @@ const SubAccountLayout = lazy(() => import("../layouts/SubAccountLayout"));
 // Public pages
 const PrivacyPolicy = lazy(() => import("../pages/legal/PrivacyPolicy"));
 const CookiePolicy = lazy(() => import("../pages/legal/CookiePolicy"));
-const loadHome = () => import("../pages/public/Home");
-const Home = lazy(loadHome);
-
-if (window.location.pathname === "/") {
-  Promise.all([
-    loadWebsiteLayout(),
-    loadHome(),
-  ]).catch(() => {
-    // Keep normal React.lazy error handling.
-  });
-}
+const LazyHome = lazy(loadHome);
 const loadCmsPublicPage = () =>
   import("../pages/public/CmsPublicPage");
 
@@ -185,6 +176,9 @@ function PublicNotFound() {
 }
 
 export default function AppRoutes() {
+  const WebsiteLayout = initialHomeRoute.WebsiteLayout ?? LazyWebsiteLayout;
+  const Home = initialHomeRoute.Home ?? LazyHome;
+
   return (
     <Suspense fallback={<LoadingScreen />}>
     <Routes>
