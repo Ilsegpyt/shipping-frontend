@@ -44,7 +44,7 @@ Behavior must stay identical. Every stage is verified by `scripts/fcl-harness` (
 | 7e | (done; 4,558 → 4,379 lines. `pairPromptModal` state → `usePairMerge()` in place; the 9 handlers incl. `checkDuplicateCarOn20` → `createPairMergeActions(...)`, called after `activeExportRows`, same pattern as 7d. `selectedOps` / `mergedCols` states stay in the parent) `usePairMerge` — `toggleSelectOp`, `toggleUnmerge`, `handleMergePair`, `handleUnmergePair`, `handleMob/Car/Driver/MergedColChange` | | | |
 | 7f | (done; 4,379 → 4,068 lines. `isEmailLoading` / `isExportExcelLoading` states → `useExportEmail()` in place; the 3 handlers → `createExportEmailActions(...)`, called where the email/export handlers were (after `rows`). `copyShipmentRowsToClipboard` is now declared after `handleCopyConflictData`, which only calls it on click, so that is safe) `useExportEmail` — `copyShipmentRowsToClipboard`, `handleEmailItClick`, `handleExportExcelClick` | | | |
 | 7g | (done; 4,068 → 3,351 lines. The ref, 5 states and both effects (unload keepalive unlock, 3.5-min heartbeat) → `useShipmentEditLock({ editingShipments })` in place, byte-identical incl. effect deps; the 12 handlers → `createShipmentEditLockActions(...)`, called after the export/email actions because they read `copyShipmentRowsToClipboard`, `user`, `currentUserName`. Heartbeat + unload checked in the browser with a captured timer and stubbed fetch, in replay mode) `useShipmentEditLock` (last, riskiest) — `startEditingShipment`, `cancelEditingShipment`, `handleTakeOverShipment`, `handleCheckAndEditShipment`, `handleSaveShipmentAction`, drafts (`handleRestoreDraft`, `handleDiscardDraft`), conflict (`handleRetryLockAndSave`, `handleCopyConflictData`, `handleDiscardConflictAndRefresh`), lock heartbeat effects | | high (locks, drafts, save payloads) | yes, S11–S14 |
-| 8 | Active table: `ShipmentRow` component for the `renderedRows` map body (≈1,600 lines) and `ActiveShipmentsTable` around it | JSX → component | high (per-row closures, inline edit inputs, focus, keys) | yes |
+| 8 | (done; 3,351 → 1,642 lines. The `shipRows.map((r, rIdx) => {...})` body → `ShipmentRow` (1,659 lines, 56 props incl. `r`, `rIdx`; outer `key` copied from the `<tr key>`; text identical to the old body apart from indentation), then the `space-y-1` block (top scrollbar + table) → `ActiveShipmentsTable` (61 props). 23 imports that only the row used were removed from the parent. Lint unchanged: 244. `--strict` only flags the `onUpdateCell={onUpdateCell}` prop pass-through as "new JSX wiring") Active table: `ShipmentRow` component for the `renderedRows` map body (≈1,600 lines) and `ActiveShipmentsTable` around it | JSX → component | high (per-row closures, inline edit inputs, focus, keys) | yes |
 
 Why this order:
 - Stages 2–5 only move render code; any mistake shows up as a build/lint error or a UI snapshot diff.
@@ -59,13 +59,14 @@ modal and draft restore are covered by S15–S18, the details drawer update (pic
 
 ## Where we stopped (2026-12-03) and how to resume
 
-- Done and committed on `feature/frontend-work` (not pushed): stages 1–7f; 7g done but NOT committed yet. `DataEntryTab.jsx` is 3,351 lines (from 9,393).
+- Done and committed on `feature/frontend-work` (not pushed): stages 1–7g; 8 done but NOT committed yet. `DataEntryTab.jsx` is 1,642 lines (from 9,393). All planned stages are done.
   UI harness has 59 snapshots (S1–S21); the baseline in `snapshots/before/` (git-ignored) was recorded from the
   original `868f5ed` file and the current code passes it.
 - 7f (done): `useExportEmail` (`copyShipmentRowsToClipboard`, `handleEmailItClick`, `handleExportExcelClick` + their
   2 loading states). Export/email is covered by S13.
 - 7g (done): `useShipmentEditLock` (edit / lock / take-over / cancel / save / drafts / conflict + heartbeat and unload effects).
-  Covered by S11–S14, S17, S21. Next: 8 (table row).
+  Covered by S11–S14, S17, S21.
+- 8 (done): `ShipmentRow` + `ActiveShipmentsTable` (script `fcl-row8.cjs` for the map-callback body, then `fcl-extract-jsx-by-line.cjs`). UI 59/59. Next: the lint cleanup step (agreed with the user, separate from the split).
 - Lint after 7g: 244 (224 errors / 20 warnings). The +9 are React Compiler lint rules that now analyze the component
   (before, it bailed out on code that moved to the hook): old `setState` in effects, old `useMemo`s, and `react-hooks/refs`
   on the 4 `create…Actions(...)` calls. The compiler is not in the Vite build, so nothing changes at runtime.
@@ -76,6 +77,6 @@ modal and draft restore are covered by S15–S18, the details drawer update (pic
   `fcl-analyze6.cjs`, `fcl-stage6.cjs`, `fcl-extract3.cjs`.
   Usage: `node fcl-hook7.cjs "C:/Projects/shipping-frontend" <hookName> <startLine> <endLine> [--write]` (dry run first).
 - Per-stage check: `node scripts/fcl-harness/run-all.mjs --allow-changed=DataEntryTab`, `npm run build`,
-  `npm run lint` (baseline 215 errors / 20 warnings up to 7f; 224 / 20 after 7g, see above), UI replay at 1280×800 (README). If a recording shows a toast
+  `npm run lint` (baseline 215 errors / 20 warnings up to 7f; 224 / 20 after 7g and 8, see above), UI replay at 1280×800 (README). If a recording shows a toast
   difference only, it is timing (slow backend while recording): re-record, don't patch the snapshot.
 - To re-record the baseline: put `git show 868f5ed:<DataEntryTab path>` in place, record, then restore the current file.
