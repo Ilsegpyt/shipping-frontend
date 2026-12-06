@@ -32,7 +32,8 @@ They are used in record and replay alike and never reach the backend. App sideba
    `node scripts/fcl-harness/ui-receiver.mjs` (port 5299, localhost only; serves the recorder and saves results).
    The backend must run too, but only for login: in replay mode **no FCL request reaches the backend** — they are all
    answered from `snapshots/before/ui-network.json`, so the data is identical and nothing is written.
-2. User logs in. Open `/profile` with a full page load (not the FCL page — its caches must be empty).
+2. Set the browser pane to desktop size first (`resize_window` 1280×800): below 640 px the app hides some text (e.g. the "Ctrl K" hint) and the sidebar floats, which shows up as false differences.
+   User logs in. Open `/profile` with a full page load (not the FCL page — its caches must be empty).
 3. In the page (javascript tool):
    ```js
    await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'http://127.0.0.1:5299/harness.js?t=' + Date.now(); s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
