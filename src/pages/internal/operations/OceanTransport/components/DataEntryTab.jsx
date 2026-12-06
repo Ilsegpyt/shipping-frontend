@@ -1,10 +1,7 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   Plus,
-  ChevronRight,
   RefreshCw,
-  Filter,
-  ArrowRight,
 } from 'lucide-react';
 import FclTab from './FclTab';
 import CustomsSuggestionsTab from './CustomsSuggestionsTab';
@@ -47,10 +44,8 @@ import ActiveShipmentsTable from './dataEntry/ActiveShipmentsTable';
 
 export default function DataEntryTab({
   entry = { Import: [], Export: [] },
-  ships = { Import: {}, Export: {} },
   lookups = {},
   isLoading = false,
-  onRefresh,
   currentDir = 'Import',
   onChangeDir,
   onCreateOperation,
@@ -65,7 +60,6 @@ export default function DataEntryTab({
   onToggleLang,
   onDeleteOperation,
   deletedOperations = [],
-  isLoadingDeleted = false,
   onRefreshDeleted,
   counts = {},
   deliveredOperations = [],

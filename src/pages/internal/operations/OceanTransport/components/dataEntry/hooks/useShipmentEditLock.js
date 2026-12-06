@@ -43,7 +43,7 @@ export default function useShipmentEditLock({
             body: JSON.stringify({ force: false }),
             keepalive: true,
           });
-        } catch (e) {
+        } catch {
           // ignore keepalive beacon errors during unload
         }
       }
@@ -271,7 +271,7 @@ export function createShipmentEditLockActions({
           });
         }
       }
-    } catch (e) {
+    } catch {
       // ignore localStorage errors
     }
 
@@ -503,7 +503,9 @@ export function createShipmentEditLockActions({
                 })
               );
               setAvailableDrafts((prev) => ({ ...prev, [shipRef]: true }));
-            } catch (e) { }
+            } catch {
+              /* draft not saved (localStorage full or unavailable): ignored on purpose */
+            }
 
             setConflictModal({
               isOpen: true,
@@ -535,7 +537,9 @@ export function createShipmentEditLockActions({
                 })
               );
               setAvailableDrafts((prev) => ({ ...prev, [shipRef]: true }));
-            } catch (e) { }
+            } catch {
+              /* draft not saved (localStorage full or unavailable): ignored on purpose */
+            }
 
             setConflictModal({
               isOpen: true,
@@ -577,7 +581,7 @@ export function createShipmentEditLockActions({
               delete next[shipRef];
               return next;
             });
-          } catch (e) {
+          } catch {
             // ignore
           }
           delete editingShipmentOpIdsRef.current[shipRef];

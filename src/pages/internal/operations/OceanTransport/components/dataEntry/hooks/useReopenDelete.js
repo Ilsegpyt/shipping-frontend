@@ -189,7 +189,7 @@ export default function useReopenDelete({
       if (isServerSide) {
         fetchServerPage(page, searchTerm, filters, currentDir);
       }
-    } catch (err) {
+    } catch {
       // Revert if API failed
       if (isServerSide) {
         fetchServerPage(page, searchTerm, filters, currentDir);

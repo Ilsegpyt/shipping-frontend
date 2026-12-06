@@ -102,7 +102,9 @@ export function createPairMergeActions({
       saved[rowId1] = pairId;
       saved[rowId2] = pairId;
       localStorage.setItem('ocean_container_pairs', JSON.stringify(saved));
-    } catch (e) {}
+    } catch {
+      /* localStorage unavailable or bad JSON: pair is still kept in memory */
+    }
 
     notify(
       lang === 'ar'
@@ -137,7 +139,9 @@ export function createPairMergeActions({
         if (saved[k] === pairId) delete saved[k];
       });
       localStorage.setItem('ocean_container_pairs', JSON.stringify(saved));
-    } catch (e) {}
+    } catch {
+      /* localStorage unavailable or bad JSON: pair is still kept in memory */
+    }
 
     notify(
       lang === 'ar' ? 'تم فك دمج الحاويتين' : 'Containers unmerged',

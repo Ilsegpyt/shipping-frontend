@@ -187,9 +187,6 @@ export default function ActiveShipmentsTable({
                 const rowSpan = shipRows.length;
                 const shipRef = shipRows[0]?._ref || `ship_${shipIdx}`;
 
-                const isShipmentEditing = !!editingShipments[shipRef];
-                const isSavingThisShipment = !!savingShipments[shipRef];
-
                 const renderedRows = shipRows.map((r, rIdx) => (
                   <ShipmentRow
                     key={r._rowId || `${shipIdx}_${rIdx}`}
