@@ -33,12 +33,22 @@ function HomeHero() {
     let cancelled = false;
     let firstFrame;
     let secondFrame;
+    let videoLoadTimer;
 
     const startHeroVideo = () => {
       if (cancelled) return;
       firstFrame = requestAnimationFrame(() => {
         secondFrame = requestAnimationFrame(() => {
-          if (!cancelled) setShouldLoadHeroVideo(true);
+          if (cancelled) return;
+
+          // Give the initial mobile content time to paint before loading video.
+          if (window.matchMedia("(max-width: 767px)").matches) {
+            videoLoadTimer = window.setTimeout(() => {
+              if (!cancelled) setShouldLoadHeroVideo(true);
+            }, 1000);
+          } else {
+            setShouldLoadHeroVideo(true);
+          }
         });
       });
     };
@@ -54,6 +64,7 @@ function HomeHero() {
       cancelled = true;
       cancelAnimationFrame(firstFrame);
       cancelAnimationFrame(secondFrame);
+      window.clearTimeout(videoLoadTimer);
     };
   }, []);
 
