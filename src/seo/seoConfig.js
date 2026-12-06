@@ -78,3 +78,37 @@ export const cmsCanonicalAliases = {
   "/pages/resources/dangerous-goods-labels": ["/resources/dangerous-goods-labels", "Dangerous Goods Labels"],
   "/pages/resources/container-types": ["/resources/container-types", "Container Types"],
 };
+
+// Search-focused metadata for established public routes. Keep CMS labels,
+// new CMS pages, news articles, and canonical rules independent.
+const targetedSearchSeo = {
+  "/solutions": ["Freight Forwarding & Logistics Services in Egypt", "Explore ILS Egypt’s air, sea and road freight, customs clearance, project transport, warehousing, cargo consolidation and insurance solutions."],
+  "/solutions/air-freight": ["Air Freight & Air Cargo Services in Egypt", "Explore international air freight services from ILS Egypt for time-sensitive cargo and shipments to and from Egypt."],
+  "/solutions/sea-freight": ["Sea Freight & Ocean Shipping Services in Egypt", "Explore international sea freight and ocean shipping solutions with ILS Egypt for cargo moving to and from Egypt."],
+  "/solutions/road-transportation": ["Road Freight & Cargo Transportation in Egypt", "Explore road freight and cargo transportation services with ILS Egypt for your inland logistics and shipment requirements."],
+  "/solutions/customs-clearance": ["Import & Export Customs Clearance in Egypt", "Explore customs clearance services from ILS Egypt for import and export shipments and related customs procedures."],
+  "/solutions/project-transport": ["Project Cargo Transportation in Egypt", "Discover ILS Egypt’s project transport and logistics solutions for the transportation requirements of industrial and project cargo."],
+  "/solutions/warehousing-distribution": ["Warehousing & Distribution Services in Egypt", "Explore ILS Egypt’s warehousing and distribution solutions for cargo storage, movement and supply chain requirements."],
+  "/solutions/consolidations": ["LCL Shipping & Cargo Consolidation in Egypt", "Explore less-than-container-load (LCL) shipping and cargo consolidation services for international shipments with ILS Egypt."],
+  "/solutions/cargo-insurance": ["Cargo Insurance for Freight Shipments", "Explore cargo insurance solutions from ILS Egypt to help manage the risks associated with freight shipments."],
+  "/industries/healthcare": ["Healthcare Logistics Services in Egypt", "Discover ILS Egypt’s healthcare transport and logistics solutions for the supply chain requirements of healthcare businesses."],
+  "/industries/automotive": ["Automotive Logistics Services in Egypt", "Explore transportation and logistics solutions from ILS Egypt for automotive cargo and industry supply chain requirements."],
+  "/industries/energy": ["Energy Industry Logistics in Egypt", "Discover ILS Egypt’s transportation and logistics solutions for the cargo and supply chain needs of the energy industry."],
+  "/industries/retail": ["Retail Logistics & Distribution in Egypt", "Explore ILS Egypt’s retail logistics and distribution solutions for the movement of goods and retail supply chain requirements."],
+  "/industries/industrial": ["Industrial Cargo & Logistics Services in Egypt", "Discover ILS Egypt’s logistics and transportation solutions for industrial cargo and industrial supply chain requirements."],
+  "/industries/technology": ["Technology Industry Logistics in Egypt", "Explore logistics and transportation solutions from ILS Egypt for cargo and supply chains in the technology industry."],
+  "/resources/incoterms": ["Incoterms Guide for International Shipping", "Learn how Incoterms define the responsibilities of buyers and sellers in international trade and shipping."],
+  "/resources/dangerous-goods-labels": ["Dangerous Goods Labels & Hazard Classes", "Explore dangerous goods labels and hazard classifications used in shipping to identify different categories of dangerous cargo."],
+  "/resources/cbm-calculator": ["CBM Calculator – Calculate Cargo Volume", "Use the CBM calculator to calculate shipment volume in cubic meters and compare cargo volume with shipping container capacities."],
+  "/resources/container-types": ["Shipping Container Types & Uses", "Explore common shipping container types and how different container designs suit different cargo and transportation requirements."],
+  "/resources/nafeza-platform": ["Nafeza Platform – Egypt Customs & Imports", "Learn about Egypt’s Nafeza platform and its role in import documentation and customs procedures."],
+  "/resources/customs-duties-calculator": ["Egypt Customs Duties Calculator", "Use the ILS Egypt customs duties calculator to estimate customs-related costs for your shipment."],
+  "/contact-ils/get-a-quote": ["Request a Freight & Logistics Quote in Egypt", "Request a freight quotation from ILS Egypt for your shipping and logistics needs. Share your shipment details with our team."],
+};
+
+export function searchSeo(canonical) {
+  if (typeof canonical !== "string" || !canonical.startsWith(`${SITE_ORIGIN}/`)) return null;
+  const path = canonical.slice(SITE_ORIGIN.length);
+  const entry = Object.hasOwn(targetedSearchSeo, path) ? targetedSearchSeo[path] : null;
+  return entry ? { title: entry[0], description: entry[1] } : null;
+}
