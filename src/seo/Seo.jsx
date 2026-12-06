@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { routeSeo } from "./seoConfig";
-import { applySeo, contentSeo, resolveSeo } from "./seoUtils";
+import { applySeo, contentSeo, resolveSeo, contentCanonical, resolveCanonical, applyCanonical } from "./seoUtils";
 
 const SeoContext = createContext(null);
 
@@ -20,6 +20,7 @@ export function SeoProvider({ children }) {
     const current = override?.key === location.key && override?.path === location.pathname
       ? override.metadata : null;
     applySeo(resolveSeo(base, current));
+    applyCanonical(resolveCanonical(location.pathname, current?.canonicalPath));
   }, [location.key, location.pathname, override]);
 
   return <SeoContext.Provider value={register}>{children}</SeoContext.Provider>;
@@ -33,7 +34,9 @@ export function CmsSeo({ content, article = false }) {
     if (!register || !content) return;
     const metadata = contentSeo(content, article);
     if (!metadata) return;
-    return register({ key: location.key, path: location.pathname, metadata });
+    return register({ key: location.key, path: location.pathname, metadata: {
+      ...metadata, canonicalPath: contentCanonical(location.pathname, content, article),
+    } });
   }, [register, location.key, location.pathname, content, article]);
   return null;
 }

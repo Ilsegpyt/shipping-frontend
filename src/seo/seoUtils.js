@@ -1,4 +1,4 @@
-import { SITE_NAME } from "./seoConfig.js";
+import { SITE_NAME, SITE_ORIGIN, publicSeo, cmsCanonicalAliases } from "./seoConfig.js";
 
 // Detached template contents are inert: no scripts execute and no images load.
 // Only text is read; no CMS HTML is inserted into the visible page.
@@ -101,4 +101,60 @@ export function applySeo({ title, description }) {
   tag.content = description;
   if (!tag.parentNode) document.head.appendChild(tag);
   existing.forEach((duplicate) => duplicate.remove());
+}
+
+// Canonicals are always absolute production URLs, even in local preview.
+// Only known static routes or successfully resolved public content qualify.
+const normalizePath = (value) => typeof value === "string"
+  ? value.replace(/\/+$/, "").toLowerCase() || "/"
+  : "";
+const normalizeTitle = (value) => String(value ?? "").trim().toLowerCase()
+  .replace(/&/g, "and").replace(/\s+/g, " ");
+const isContentId = (value) => /^(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(value);
+const isCmsPath = (value) => /^\/pages(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)+$/.test(value);
+
+export function contentCanonical(pathname, content, article = false) {
+  if (!content) return "";
+  const path = normalizePath(pathname);
+  const id = String(content.id ?? "");
+  if (article) {
+    if (!isContentId(id) || !/^\/news\/[^/]+$/.test(path)) return "";
+    // Match the existing NewsDetails lookup, not an invented news slug.
+    const slug = String(content.title ?? "").toLowerCase().trim()
+      .replace(/&/g, "and").replace(/[^a-z0-9\s-]/g, "")
+      .replace(/\s+/g, "-").replace(/-+/g, "-");
+    if (path !== `/news/${id.toLowerCase()}` && path !== `/news/${slug}`) return "";
+    return `/news/${id.toLowerCase()}`;
+  }
+  const publicPath = normalizePath(content.publicPath);
+  if (!isCmsPath(publicPath)) return "";
+  // Ignore stale content while navigating between CMS routes.
+  if (path !== publicPath && !(isContentId(id) && path === `/cms/${id.toLowerCase()}`)) return "";
+  const alias = Object.hasOwn(cmsCanonicalAliases, publicPath) ? cmsCanonicalAliases[publicPath] : null;
+  if (alias && normalizeTitle(content.title) === normalizeTitle(alias[1])) return alias[0];
+  return publicPath;
+}
+
+export function resolveCanonical(pathname, contentPath = "") {
+  const path = normalizePath(pathname);
+  if (Object.hasOwn(publicSeo, path)) return SITE_ORIGIN + path;
+  // contentPath comes only from contentCanonical; reject unknown/external URLs.
+  const isDynamicRoute = isCmsPath(path) || /^\/cms\/[^/]+$/.test(path) || /^\/news\/[^/]+$/.test(path);
+  if (!isDynamicRoute) return "";
+  const newsId = contentPath.startsWith("/news/") && isContentId(contentPath.slice(6));
+  if (Object.hasOwn(publicSeo, contentPath) || isCmsPath(contentPath) || newsId) return SITE_ORIGIN + contentPath;
+  return "";
+}
+
+export function applyCanonical(canonical = "") {
+  const tags = [...document.head.querySelectorAll('link[rel~="canonical" i]')];
+  if (!canonical) {
+    tags.forEach((tag) => tag.remove());
+    return;
+  }
+  const tag = tags.shift() || document.createElement("link");
+  tag.rel = "canonical";
+  tag.href = canonical;
+  if (!tag.parentNode) document.head.appendChild(tag);
+  tags.forEach((duplicate) => duplicate.remove());
 }

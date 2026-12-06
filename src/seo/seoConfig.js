@@ -1,5 +1,6 @@
 // Public route metadata only. No API calls or changes to routing.
 export const SITE_NAME = "ILS Egypt";
+export const SITE_ORIGIN = "https://www.ilsegypt.com";
 
 export const publicSeo = {
   "/": ["Freight Forwarding & Logistics in Egypt", "Explore ILS Egypt's freight forwarding and logistics solutions, including air freight, sea freight, road transportation and customs clearance."],
@@ -52,3 +53,28 @@ export function routeSeo(pathname) {
   if (path.startsWith("/news/")) return { title: "News", description: "" };
   return { title: "", description: "" };
 }
+
+// Only exact, known direct CMS aliases. The static routes load these same
+// category/page titles. Do not guess aliases for newly created or nested pages.
+export const cmsCanonicalAliases = {
+  "/pages/about-ils/philosophy": ["/about-ils/philosophy", "Philosophy"],
+  "/pages/about-ils/purpose-and-strategy": ["/about-ils/purpose-and-strategy", "Purpose and Strategy"],
+  "/pages/about-ils/ils-values": ["/about-ils/values", "ILS Values"],
+  "/pages/ils-solutions/air-freight": ["/solutions/air-freight", "Air Freight"],
+  "/pages/ils-solutions/sea-freight": ["/solutions/sea-freight", "Sea Freight"],
+  "/pages/ils-solutions/road-transportation": ["/solutions/road-transportation", "Road Transportation"],
+  "/pages/ils-solutions/customs-clearance": ["/solutions/customs-clearance", "Customs Clearance"],
+  "/pages/ils-solutions/ils-projects-transport": ["/solutions/project-transport", "ILS Projects Transport"],
+  "/pages/ils-solutions/warehousing-and-distribution": ["/solutions/warehousing-distribution", "Warehousing & Distribution"],
+  "/pages/ils-solutions/consolidations": ["/solutions/consolidations", "Consolidations"],
+  "/pages/ils-solutions/cargo-insurance": ["/solutions/cargo-insurance", "Cargo Insurance"],
+  "/pages/ils-industries/healthcare-logistics": ["/industries/healthcare", "Healthcare Logistics"],
+  "/pages/ils-industries/automotive-logistics": ["/industries/automotive", "Automotive Logistics"],
+  "/pages/ils-industries/energy": ["/industries/energy", "Energy"],
+  "/pages/ils-industries/retail-logistics": ["/industries/retail", "Retail Logistics"],
+  "/pages/ils-industries/industrial-logistics": ["/industries/industrial", "Industrial Logistics"],
+  "/pages/ils-industries/technology": ["/industries/technology", "Technology"],
+  "/pages/resources/incoterms": ["/resources/incoterms", "Incoterms"],
+  "/pages/resources/dangerous-goods-labels": ["/resources/dangerous-goods-labels", "Dangerous Goods Labels"],
+  "/pages/resources/container-types": ["/resources/container-types", "Container Types"],
+};
