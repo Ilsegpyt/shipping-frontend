@@ -7,7 +7,7 @@ Proves the FCL (Ocean Transport) screens behave the same after the split. No new
 |---|---|---|---|
 | Static | every function/handler name, every `operationsService` call site, JSX event wiring (`onClick -> handler`), all UI text, exact text of every top-level declaration (moves allowed), and every name in the behavior map | `static-check.mjs` | `snapshots/before/static-inventory.json` |
 | Logic | 265 fixed inputs → outputs of `fclRules`, `fclEngine`, `operationsAdapter`, `tptEngine` (incl. the Excel file content), `constants`, and the pure helpers inside `DataEntryTab.jsx`, `AnalyticsTab.jsx`, `OceanTransportDashboard.jsx` (pulled out by name, so they are found after moving). Clock frozen at 2026-06-15 10:30 UTC, TZ Africa/Cairo | `logic-golden.mjs` | `snapshots/before/logic.json` |
-| UI | 55 snapshots from browser scenarios S1–S20 incl. one test shipment create → edit & save → merge 2x20' → unmerge (blocked outside edit, then in edit) + column merge toggle → container update (modal, then details drawer on the merged pair) → lock conflict (fake 409) + draft restore → Delivered → reopen → delete (see `docs/fcl-behavior-map.md` "UI" column): rendered page text, open modal/toast text, every FCL request (method + URL + JSON body), downloads (Excel hash), clipboard / mailto | `ui-harness.inject.mjs`, `ui-compare.mjs` | `snapshots/before/ui-scenarios.json` + `ui-network.json` (local only, real data, git-ignored) |
+| UI | 59 snapshots from browser scenarios S1–S21 incl. one test shipment create → edit & save → merge 2x20' → unmerge (blocked outside edit, then in edit) + column merge toggle → container update (modal, then details drawer on the merged pair) → lock conflict (fake 409) + draft restore → Delivered → reopen → lock take-over (row shown locked by another user) + save → delete (see `docs/fcl-behavior-map.md` "UI" column): rendered page text, open modal/toast text, every FCL request (method + URL + JSON body), downloads (Excel hash), clipboard / mailto | `ui-harness.inject.mjs`, `ui-compare.mjs` | `snapshots/before/ui-scenarios.json` + `ui-network.json` (local only, real data, git-ignored) |
 
 ## After each split stage
 
@@ -26,7 +26,7 @@ Static check options:
 ## UI replay (Claude does this in the built-in browser)
 
 Fake answers: `H.fakes` holds one-shot responses (e.g. S17 answers the save PUT with 409 "locked by another user").
-They are used in record and replay alike and never reach the backend. App sidebar/nav is ignored in modal snapshots.
+They are used in record and replay alike and never reach the backend. A fake with `patch` instead lets the request run and only changes the answer the app sees (S21 marks the test shipment "locked by another user" in the list answer); the raw answer is recorded. App sidebar/nav is ignored in modal snapshots.
 
 1. Start the frontend dev server (`.claude/launch.json` → `frontend`) and the receiver:
    `node scripts/fcl-harness/ui-receiver.mjs` (port 5299, localhost only; serves the recorder and saves results).
@@ -42,6 +42,8 @@ They are used in record and replay alike and never reach the backend. App sideba
    __fcl.runAll({ writes: true }).then(r => __fcl.save('after').then(s => { window.__fclDone = { r, s }; }));
    ```
    Poll `window.__fclDone` with short calls (a run takes ~2–3 minutes; keep each tool call under ~30 s).
+   Do not save any file in the repo while a run is going (docs included): the dev server reloads the page and the run
+   stops halfway. A stopped record run leaves its FCLTEST… shipment active: soft-delete it (S14 never ran).
 4. `node scripts/fcl-harness/run-all.mjs`
 
 Re-recording "before" (`__fcl.init('record')` + `save('before')`) hits the real backend and replaces the baseline —

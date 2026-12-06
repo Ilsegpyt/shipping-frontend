@@ -20,6 +20,8 @@
     net: [], queue: {}, snaps: [], errors: [], side: [], storage: null,
     // one-shot fake answers ({ re, status, response }), same in record and replay; never reach the backend.
     // Used for states a single user cannot produce for real (e.g. "locked by another user" on save).
+    // { re, patch: (text) => text } instead lets the request run (real in record, recorded in replay) and only changes
+    // the answer the app sees; the raw answer is what gets recorded.
     fakes: [],
   };
 
@@ -49,6 +51,7 @@
 
   // ---------- XHR record / replay (axios uses XHR in the browser) -----------------------------
   const XO = XMLHttpRequest.prototype.open;
+  const RAW_TEXT = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'responseText').get;
   const XS = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
     this.__fcl = { method: String(method).toUpperCase(), url: String(url) };
@@ -62,7 +65,10 @@
     H.net.push(entry);
     H.pending++;
     const fakeIdx = H.fakes.findIndex((f) => f.re.test(key));
-    const fake = fakeIdx >= 0 ? H.fakes.splice(fakeIdx, 1)[0] : null;
+    const fake0 = fakeIdx >= 0 ? H.fakes.splice(fakeIdx, 1)[0] : null;
+    const patch = fake0 && fake0.patch ? fake0.patch : null;
+    const fake = fake0 && !fake0.patch ? fake0 : null;
+    if (patch) entry.patched = true;
     if (fake) {
       entry.faked = true; entry.status = fake.status; entry.response = fake.response;
       const xhr = this;
@@ -80,9 +86,12 @@
       return undefined;
     }
     if (H.mode === 'record') {
+      if (patch) {
+        for (const k of ['responseText', 'response']) Object.defineProperty(this, k, { configurable: true, get() { return patch(RAW_TEXT.call(this)); } });
+      }
       this.addEventListener('loadend', () => {
         entry.status = this.status;
-        entry.response = this.responseText;
+        entry.response = RAW_TEXT.call(this);
         H.pending--; H.lastNet = performance.now();
       });
       return XS.call(this, body);
@@ -93,7 +102,8 @@
     entry.status = rec ? rec.status : 599;
     const xhr = this;
     setTimeout(() => {
-      const text = rec ? rec.response : '{"error":"not recorded in before snapshot"}';
+      const raw = rec ? rec.response : '{"error":"not recorded in before snapshot"}';
+      const text = rec && patch ? patch(raw) : raw;
       const def = (k, v) => Object.defineProperty(xhr, k, { value: v, configurable: true });
       def('readyState', 4); def('status', entry.status); def('statusText', rec ? 'OK' : 'Not Recorded');
       def('responseText', text); def('response', text); def('responseURL', info.url);
@@ -447,6 +457,16 @@
       ta.dispatchEvent(new Event('input', { bubbles: true })); await h.idle();
       await h.click('Confirm Reopen', { exact: false }); await h.idle(); h.snap('reopened');
     } },
+    { id: 'S21', write: true, title: 'Locked by another user (patched list answer): check & edit refused (fake 409), Take Over, edit + save', run: async (h) => {
+      // the search answer for the test shipment is changed so the row looks locked by someone else, at the frozen clock time
+      H.fakes.push({ re: /^GET \/api\/operations\?.*search=FCLTEST/, patch: lockedByOther });
+      await openTest(h); h.snap('locked-by-other');
+      H.fakes.push({ re: /^POST \/api\/operations\/[^/?]+\/lock$/, status: 409, response: '{"message":"Operation is locked by another user (FCL harness)","lockedByName":"FCL Harness Other User"}' });
+      await h.click(document.querySelector('main tbody button[title^="Locked. Click to check"]')); await h.idle(); h.snap('check-still-locked'); await noToast(h);
+      await h.click(document.querySelector('main tbody button[title="Take over lock as manager"]')); await h.idle(); h.snap('taken-over-editing'); await noToast(h);
+      await h.typeCommit(document.querySelector('main tbody input[placeholder="010..."]'), '01222222222');
+      await h.click('Save'); await h.idle(); h.snap('taken-over-saved'); await noToast(h);
+    } },
     { id: 'S14', write: true, title: 'Delete the test shipment (soft delete -> Inactive)', run: async (h) => {
       await h.fresh();
       await h.type(searchBox(), testBl());
@@ -463,6 +483,18 @@
   }
   // el.blur() fires no event while the browser window is unfocused: send the focusout React listens to
   async function blurOut(h, el) { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); await h.idle(); }
+  // S21: mark every operation in a list answer as locked by another user, locked "now" (frozen clock)
+  function lockedByOther(text) {
+    try {
+      const j = JSON.parse(text);
+      for (const op of j.items || []) {
+        op.lockedByUserId = 'fcl-harness-other-user';
+        op.lockedByName = 'FCL Harness Other User';
+        op.lockedAtUtc = new Date(H.fixedNow).toISOString();
+      }
+      return JSON.stringify(j);
+    } catch { return text; }
+  }
   // same value in record and replay (both use the recorded frozen clock)
   function testBl() { return `FCLTEST${(H.fixedNow / 60000).toString(36).toUpperCase()}`; }
 })();

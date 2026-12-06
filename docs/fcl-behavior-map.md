@@ -55,8 +55,8 @@ Paths are relative to `src/pages/internal/operations/OceanTransport/`. `DET` = `
 
 | # | Action | Handler | Backend call | Where | UI |
 |---|---|---|---|---|---|
-| 4.1 | Edit (check lock then lock) | `handleCheckAndEditShipment`, `startEditingShipment`, `isLockActive` | `lockOperation`, `getOperationById` | DET:1106, 893, 70 | S12 (write) |
-| 4.2 | Take over a lock held by someone else | `handleTakeOverShipment` | `takeOverOperation` | DET:1065 | — |
+| 4.1 | Edit (check lock then lock) | `handleCheckAndEditShipment`, `startEditingShipment`, `isLockActive` | `lockOperation`, `getOperationById` | DET:1106, 893, 70 | S12 (write), S21 (locked badge; check refused) |
+| 4.2 | Take over a lock held by someone else | `handleTakeOverShipment` | `takeOverOperation` | DET:1065 | S21 (write; list answer patched to "locked by another user", check & edit refused by a fake 409 on lock, Take Over, edit + save) |
 | 4.3 | Cancel editing (unlock, reload row) | `cancelEditingShipment` | `unlockOperation` | DET:1012 | S12 |
 | 4.4 | Cell edits (generic, mobile, car, driver, merged columns, duplicate car on 20') | `onUpdateCell`, `handleUpdateCell`, `handleMobChange`, `handleCarChange`, `handleDriverChange`, `handleMergedColChange`, `checkDuplicateCarOn20` | — | DET:441, 2707–2765, 2678; DASH:645 | S12 |
 | 4.5 | Save shipment (re-check lock, then PUT import / export; may create missing port) | `handleSaveShipmentAction`, `handleSaveShipment` | `updateImportOperation`, `updateExportOperation`, `createPort` | DET:1171; DASH:856 | S12 (write) |
