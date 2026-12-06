@@ -42,7 +42,7 @@ Behavior must stay identical. Every stage is verified by `scripts/fcl-harness` (
 | 7c | (done; 4,900 → 4,767 lines; the 4 delete states stay in the parent because the `useArchiveDetails()` call sits between them and the handlers) `useReopenDelete` — `openDeleteModal`, `handleConfirmDelete`, `openReopenModal(ForOp)`, `handleConfirmReopen`, `handleStatusToggle` | | | |
 | 7d | (done; 4,767 → 4,574 lines. State, refs, the 2 effects and `closeActiveDetailDrawer` → `useContainerUpdates()` in the same place (hook order unchanged); the 5 plain handlers incl. `openActiveDetailDrawer` → `createContainerUpdateActions(...)`, called after `activeExportRows` because they read `isDeliveredTab` / `activeImportRows` / `activeExportRows`, which are declared later; no React hooks inside) `useContainerUpdates` — `openUpdatesModal`, `persistContainerUpdate`, `handleAddUpdate`, `handleDrawerAddUpdate` | | | |
 | 7e | (done; 4,558 → 4,379 lines. `pairPromptModal` state → `usePairMerge()` in place; the 9 handlers incl. `checkDuplicateCarOn20` → `createPairMergeActions(...)`, called after `activeExportRows`, same pattern as 7d. `selectedOps` / `mergedCols` states stay in the parent) `usePairMerge` — `toggleSelectOp`, `toggleUnmerge`, `handleMergePair`, `handleUnmergePair`, `handleMob/Car/Driver/MergedColChange` | | | |
-| 7f | `useExportEmail` — `copyShipmentRowsToClipboard`, `handleEmailItClick`, `handleExportExcelClick` | | | |
+| 7f | (done; 4,379 → 4,068 lines. `isEmailLoading` / `isExportExcelLoading` states → `useExportEmail()` in place; the 3 handlers → `createExportEmailActions(...)`, called where the email/export handlers were (after `rows`). `copyShipmentRowsToClipboard` is now declared after `handleCopyConflictData`, which only calls it on click, so that is safe) `useExportEmail` — `copyShipmentRowsToClipboard`, `handleEmailItClick`, `handleExportExcelClick` | | | |
 | 7g | `useShipmentEditLock` (last, riskiest) — `startEditingShipment`, `cancelEditingShipment`, `handleTakeOverShipment`, `handleCheckAndEditShipment`, `handleSaveShipmentAction`, drafts (`handleRestoreDraft`, `handleDiscardDraft`), conflict (`handleRetryLockAndSave`, `handleCopyConflictData`, `handleDiscardConflictAndRefresh`), lock heartbeat effects | | high (locks, drafts, save payloads) | yes, S11–S14 |
 | 8 | Active table: `ShipmentRow` component for the `renderedRows` map body (≈1,600 lines) and `ActiveShipmentsTable` around it | JSX → component | high (per-row closures, inline edit inputs, focus, keys) | yes |
 
@@ -59,17 +59,19 @@ modal and draft restore are covered by S15–S18, the details drawer update (pic
 
 ## Where we stopped (2026-12-03) and how to resume
 
-- Done and committed on `feature/frontend-work` (not pushed): stages 1–7d; 7e done but NOT committed yet. `DataEntryTab.jsx` is 4,379 lines (from 9,393).
+- Done and committed on `feature/frontend-work` (not pushed): stages 1–7e; 7f done but NOT committed yet. `DataEntryTab.jsx` is 4,068 lines (from 9,393).
   UI harness has 55 snapshots (S1–S20); the baseline in `snapshots/before/` (git-ignored) was recorded from the
   original `868f5ed` file and the current code passes it.
-- 7e (done): `usePairMerge` (`toggleSelectOp`, `toggleUnmerge`, `pairPromptModal`, `handleMergePair`, `handleUnmergePair`,
-  `checkDuplicateCarOn20` and the merged-column handlers). Merge is covered by S15, unmerge by S20.
-  Then 7f (export/email), 7g (edit/lock/save — add a take-over test first), 8 (table row).
+- 7f (done): `useExportEmail` (`copyShipmentRowsToClipboard`, `handleEmailItClick`, `handleExportExcelClick` + their
+  2 loading states). Export/email is covered by S13.
+  Next: 7g (edit/lock/save — add a take-over test first), then 8 (table row).
 - Extraction scripts (outside the repo, in the session notes folder `side-session-notes/local_363ee724-…/`):
   `fcl-hook7.cjs` (contiguous block → hook, in place), `fcl-hook7d.cjs` (hook in place + plain handlers called later,
-  for handlers that read values declared further down), `fcl-analyze6.cjs`, `fcl-stage6.cjs`, `fcl-extract3.cjs`.
+  for handlers that read values declared further down), `fcl-hook7f.cjs` (same as 7d but with separate line ranges
+  for the hook and the handlers; `--allow-early=<line>` for a use inside a click handler, checked by hand),
+  `fcl-analyze6.cjs`, `fcl-stage6.cjs`, `fcl-extract3.cjs`.
   Usage: `node fcl-hook7.cjs "C:/Projects/shipping-frontend" <hookName> <startLine> <endLine> [--write]` (dry run first).
 - Per-stage check: `node scripts/fcl-harness/run-all.mjs --allow-changed=DataEntryTab`, `npm run build`,
-  `npm run lint` (baseline 215 errors / 20 warnings), UI replay at 1024×768 (README). If a recording shows a toast
+  `npm run lint` (baseline 215 errors / 20 warnings), UI replay at 1280×800 (README). If a recording shows a toast
   difference only, it is timing (slow backend while recording): re-record, don't patch the snapshot.
 - To re-record the baseline: put `git show 868f5ed:<DataEntryTab path>` in place, record, then restore the current file.
