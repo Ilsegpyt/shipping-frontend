@@ -11,6 +11,7 @@ import {
 } from "./LazyCmsEditors";
 import { useEffect, useState } from "react";
 import { cleanHtmlImages, prioritizeContentImages } from "../../utils/mediaUrl";
+import { CmsSeo } from "../../seo/Seo";
 
 export const ABOUT_PAGE_MARKER = "<!--ILS_ABOUT_PAGE_V1-->";
 export const ABOUT_PAGE_SCHEMA = "ils-about-page-v1";
@@ -435,8 +436,14 @@ function pageContentOrderToPublicData(pageContentOrder, pageIntroText = "") {
 }
 
 export function StructuredAboutRenderer({ page, styleVariant = "about" }) {
-  if (parseDynamicPage(page?.pageContentOrder)) return <DynamicPageRenderer page={page} />;
-  return <LegacyStructuredAboutRenderer page={page} styleVariant={styleVariant} />;
+  return (
+    <>
+      <CmsSeo content={page} />
+      {parseDynamicPage(page?.pageContentOrder)
+        ? <DynamicPageRenderer page={page} />
+        : <LegacyStructuredAboutRenderer page={page} styleVariant={styleVariant} />}
+    </>
+  );
 }
 
 function LegacyStructuredAboutRenderer({ page, styleVariant = "about" }) {

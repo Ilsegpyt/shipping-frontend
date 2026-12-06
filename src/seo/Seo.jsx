@@ -1,0 +1,39 @@
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { routeSeo } from "./seoConfig";
+import { applySeo, contentSeo, resolveSeo } from "./seoUtils";
+
+const SeoContext = createContext(null);
+
+// One owner of the document title and description, including route transitions.
+// Keep index.html's original title as the pre-JavaScript fallback.
+export function SeoProvider({ children }) {
+  const location = useLocation();
+  const [override, setOverride] = useState(null);
+  const register = useCallback((entry) => {
+    setOverride(entry);
+    return () => setOverride((current) => current === entry ? null : current);
+  }, []);
+
+  useEffect(() => {
+    const base = routeSeo(location.pathname);
+    const current = override?.key === location.key && override?.path === location.pathname
+      ? override.metadata : null;
+    applySeo(resolveSeo(base, current));
+  }, [location.key, location.pathname, override]);
+
+  return <SeoContext.Provider value={register}>{children}</SeoContext.Provider>;
+}
+
+// Only mounted by successfully rendered public CMS pages and news articles.
+export function CmsSeo({ content, article = false }) {
+  const register = useContext(SeoContext);
+  const location = useLocation();
+  useEffect(() => {
+    if (!register || !content) return;
+    const metadata = contentSeo(content, article);
+    if (!metadata) return;
+    return register({ key: location.key, path: location.pathname, metadata });
+  }, [register, location.key, location.pathname, content, article]);
+  return null;
+}

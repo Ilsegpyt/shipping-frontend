@@ -7,6 +7,7 @@ import newsHeroImage from '../../../assets/website/news/06deaf3c-354a-4853-a3d6-
 
 import contentService from '../../../services/publicContentService';
 import { cleanImageUrl, cleanHtmlImages, prioritizeContentImages } from '../../../utils/mediaUrl';
+import { CmsSeo } from '../../../seo/Seo';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
@@ -183,6 +184,7 @@ export default function NewsDetails() {
 
     return (
         <main className="min-h-screen bg-brand-surface">
+            <CmsSeo content={content} article />
             <SharedCmsPageHero label="Media Room" title={content.title} image={newsHeroImage} />
 
             {/* ==================== Article ==================== */}
