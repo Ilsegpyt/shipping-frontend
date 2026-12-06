@@ -3,6 +3,8 @@ import { useLocation } from "react-router-dom";
 import { routeSeo } from "./seoConfig";
 import { applySeo, contentSeo, resolveSeo, contentCanonical, resolveCanonical, applyCanonical, resolveRobots, applyRobots } from "./seoUtils";
 
+import { resolveStructuredData, applyStructuredData } from "./structuredData";
+
 const SeoContext = createContext(null);
 
 // One owner of the document title and description, including route transitions.
@@ -19,9 +21,15 @@ export function SeoProvider({ children }) {
     const base = routeSeo(location.pathname);
     const current = override?.key === location.key && override?.path === location.pathname
       ? override.metadata : null;
-    applySeo(resolveSeo(base, current));
-    applyCanonical(resolveCanonical(location.pathname, current?.canonicalPath));
-    applyRobots(resolveRobots(location.pathname));
+    const metadata = resolveSeo(base, current);
+    const canonical = resolveCanonical(location.pathname, current?.canonicalPath);
+    const robots = resolveRobots(location.pathname);
+    applySeo(metadata);
+    applyCanonical(canonical);
+    applyRobots(robots);
+    applyStructuredData(resolveStructuredData({
+      pathname: location.pathname, canonical, robots, metadata, content: current,
+    }));
   }, [location.key, location.pathname, override]);
 
   return <SeoContext.Provider value={register}>{children}</SeoContext.Provider>;
