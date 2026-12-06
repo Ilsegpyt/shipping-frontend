@@ -158,3 +158,28 @@ export function applyCanonical(canonical = "") {
   if (!tag.parentNode) document.head.appendChild(tag);
   tags.forEach((duplicate) => duplicate.remove());
 }
+
+// Public CMS pages and news can resolve asynchronously. Never set a temporary
+// noindex on these routes while their content is loading.
+export function resolveRobots(pathname) {
+  const path = normalizePath(pathname);
+  const publicRoute = Object.hasOwn(publicSeo, path)
+    || isCmsPath(path)
+    || /^\/cms\/[^/]+$/.test(path)
+    || /^\/news\/[^/]+$/.test(path);
+  return publicRoute ? "" : "noindex, follow";
+}
+
+// One owner for robots metadata; remove stale directives on public navigation.
+export function applyRobots(robots = "") {
+  const tags = [...document.head.querySelectorAll('meta[name="robots" i]')];
+  if (!robots) {
+    tags.forEach((tag) => tag.remove());
+    return;
+  }
+  const tag = tags.shift() || document.createElement("meta");
+  tag.name = "robots";
+  tag.content = robots;
+  if (!tag.parentNode) document.head.appendChild(tag);
+  tags.forEach((duplicate) => duplicate.remove());
+}

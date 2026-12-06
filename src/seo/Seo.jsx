@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { routeSeo } from "./seoConfig";
-import { applySeo, contentSeo, resolveSeo, contentCanonical, resolveCanonical, applyCanonical } from "./seoUtils";
+import { applySeo, contentSeo, resolveSeo, contentCanonical, resolveCanonical, applyCanonical, resolveRobots, applyRobots } from "./seoUtils";
 
 const SeoContext = createContext(null);
 
@@ -21,6 +21,7 @@ export function SeoProvider({ children }) {
       ? override.metadata : null;
     applySeo(resolveSeo(base, current));
     applyCanonical(resolveCanonical(location.pathname, current?.canonicalPath));
+    applyRobots(resolveRobots(location.pathname));
   }, [location.key, location.pathname, override]);
 
   return <SeoContext.Provider value={register}>{children}</SeoContext.Provider>;
