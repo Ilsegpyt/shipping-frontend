@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Anchor,
   Banknote,
   CalendarClock,
@@ -32,9 +33,10 @@ import { apiError, useApp } from "../appContext.js";
 //   Arrival (DTHC, by ETA) and Release (customs release, by ATA + current stage). Rules live in the API
 //   (GET /finance?kind=…&tab=…):
 //   Forecast   Arrival: Today <= ETA <= Today + 15 · Release: ATA <= Today <= ATA + 15 and a release stage
-//   Request    Arrival: ETA = tomorrow · Release: stage "Customs Pricing has been completed…"; plus restored / due deferred
+//   Request    Arrival: ETA = tomorrow, kept as overdue until a decision · Release: stage "Customs Pricing has been completed…"; plus restored / due deferred
 //   Approved   approved from the request list (Screen 3); batch-approve moves them to History (Screen 4)
 //   Excluded   deferred to a later date (shown inside the Finance Request tab)
+//   Returned   (returnedAtUtc) excluded from Approved Requests by someone else: violet alert until approved or deferred again from the request list
 const PAGE_SIZES = [10, 20, 50, 100];
 const BASE_CURRENCIES = ["egp", "eur", "usd"];
 const CANCELED = (err) => err?.code === "ERR_CANCELED" || err?.name === "CanceledError";
@@ -93,6 +95,7 @@ export default function FinanceView() {
   const { tab, excluded: excludedView } = views[kind];
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
+  const [histRange, setHistRange] = useState({ from: "", to: "" }); // History: approval date (Cairo), inclusive
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [version, setVersion] = useState(0); // bumped after every action and on Refresh
@@ -106,7 +109,11 @@ export default function FinanceView() {
 
   const isHistory = tab === "History";
   const apiTab = tab === "Request" && excludedView ? "Excluded" : tab;
-  const requestKey = [kind, apiTab, page, pageSize, query, version].join("|");
+  // A reversed range (From after To) is not sent until it is fixed.
+  const rangeInvalid = Boolean(histRange.from && histRange.to && histRange.from > histRange.to);
+  const histFrom = rangeInvalid ? "" : histRange.from;
+  const histTo = rangeInvalid ? "" : histRange.to;
+  const requestKey = [kind, apiTab, page, pageSize, query, isHistory ? `${histFrom}~${histTo}` : "", version].join("|");
   const loading = answer.key !== requestKey;
 
   // Debounced search (300 ms), back to page 1.
@@ -123,7 +130,7 @@ export default function FinanceView() {
     const mine = ++seq.current;
     const controller = new AbortController();
     const load = isHistory
-      ? customsClearanceService.getFinanceHistory({ kind, pageNumber: page, pageSize, search: query, signal: controller.signal })
+      ? customsClearanceService.getFinanceHistory({ kind, pageNumber: page, pageSize, search: query, fromDate: histFrom, toDate: histTo, signal: controller.signal })
       : customsClearanceService.getFinance({ kind, tab: apiTab, pageNumber: page, pageSize, search: query, signal: controller.signal });
     load
       .then((res) => {
@@ -144,7 +151,7 @@ export default function FinanceView() {
         setAnswer((a) => ({ ...a, key: requestKey, history: isHistory, items: [], totalCount: 0, extras: [], error: apiError(err, "Could not load the finance list.") }));
       });
     return () => controller.abort();
-  }, [kind, apiTab, isHistory, page, pageSize, query, requestKey]);
+  }, [kind, apiTab, isHistory, page, pageSize, query, histFrom, histTo, requestKey]);
 
   // Tab badges for both kinds (the kind switcher shows its own counts).
   useEffect(() => {
@@ -175,6 +182,7 @@ export default function FinanceView() {
   }, [modal]);
 
   const kindCounts = counts[kind];
+  const returnedTotal = (c) => (c?.returnedRequest || 0) + (c?.returnedExcluded || 0);
   const today = answer.today || kindCounts?.today || C.today();
   const switchKind = (k) => {
     setKind(k);
@@ -188,6 +196,10 @@ export default function FinanceView() {
   };
   const switchExcluded = (on) => {
     setViews((v) => ({ ...v, [kind]: { ...v[kind], excluded: on } }));
+    setPage(1);
+  };
+  const setHistDate = (key, value) => {
+    setHistRange((r) => ({ ...r, [key]: value }));
     setPage(1);
   };
   const refresh = () => {
@@ -213,7 +225,7 @@ export default function FinanceView() {
   const exportAll = async () => {
     setExporting(true);
     try {
-      const batches = await fetchAllFinanceHistory({ kind, search: query });
+      const batches = await fetchAllFinanceHistory({ kind, search: query, fromDate: histFrom, toDate: histTo });
       if (!batches.length) {
         toast(t("Nothing to export.", "مفيش حاجة للتصدير."), true);
         return;
@@ -270,23 +282,23 @@ export default function FinanceView() {
   const tabNote = {
     Forecast: release
       ? t(
-          "Open Ocean Import shipments within 15 days of their ATA whose current stage is in the customs release steps (inspection report → port release).",
-          "شحنات الوارد البحري المفتوحة خلال 15 يوم من الوصول الفعلي ومرحلتها الحالية ضمن خطوات الإفراج الجمركي (تقرير المعاينة ← الإفراج من الميناء).",
+          "Open Ocean Import shipments within 15 days of their ATA whose current stage is in the customs release steps (inspection report → port release), Blue / Green track from the day after ATA, or Yellow track 48 hours after ATA. Shipments approved into History leave this list.",
+          "شحنات الوارد البحري المفتوحة خلال 15 يوم من الوصول الفعلي ومرحلتها الحالية ضمن خطوات الإفراج الجمركي (تقرير المعاينة ← الإفراج من الميناء)، أو المسار الأزرق / الأخضر من تاني يوم الوصول، أو المسار الأصفر بعد 48 ساعة من الوصول. الشحنات اللي اتعتمدت في السجل بتخرج من القائمة.",
         )
       : t(
-          `Open Ocean Import shipments with ETA from today to ${date(addDays(today, 15))} (15 days ahead).`,
-          `شحنات الوارد البحري المفتوحة اللي ETA بتاعها من النهارده لحد ${date(addDays(today, 15))} (15 يوم).`,
+          `Open Ocean Import shipments with ETA from today to ${date(addDays(today, 15))} (15 days ahead). Shipments approved into History leave this list.`,
+          `شحنات الوارد البحري المفتوحة اللي ETA بتاعها من النهارده لحد ${date(addDays(today, 15))} (15 يوم). الشحنات اللي اتعتمدت في السجل بتخرج من القائمة.`,
         ),
     Request: excludedView
       ? t("Excluded requests: deferred to a later date. Restore one to send it back to the request list.", "الطلبات المستبعدة: مؤجلة لتاريخ لاحق. استرجع أي طلب علشان يرجع لقائمة الطلبات.")
       : release
         ? t(
-            "Shipments whose customs pricing is completed (duties pending approval, awaiting client confirmation, or duties paid), plus deferred requests that are due and restored ones.",
-            "الشحنات اللي التثمين الجمركي بتاعها خلص (الرسوم في انتظار الموافقة)، ومعاها الطلبات المؤجلة اللي ميعادها جه والمسترجعة.",
+            "Shipments whose customs pricing is completed (duties pending approval, awaiting client confirmation, or duties paid). On top in red: deferred requests that are due and restored ones.",
+            "الشحنات اللي التثمين الجمركي بتاعها خلص (الرسوم في انتظار الموافقة، أو في انتظار تأكيد العميل، أو اتدفعت). وفوق بالأحمر: الطلبات المؤجلة اللي ميعادها جه والمسترجعة.",
           )
         : t(
-            `Shipments arriving tomorrow (${date(addDays(today, 1))}), plus deferred requests that are due and restored ones.`,
-            `الشحنات الواصلة بكرة (${date(addDays(today, 1))})، ومعاها الطلبات المؤجلة اللي ميعادها جه والمسترجعة.`,
+            `Shipments arriving tomorrow (${date(addDays(today, 1))}). On top in red: overdue ones without a decision, deferred requests that are due and restored ones.`,
+            `الشحنات الواصلة بكرة (${date(addDays(today, 1))}). وفوق بالأحمر: المتأخرة من غير قرار، والطلبات المؤجلة اللي ميعادها جه، والمسترجعة.`,
           ),
     Approved: t(
       "Requests approved from the Finance Request list. Select shipments and Approve to confirm them as one batch into History.",
@@ -355,6 +367,7 @@ export default function FinanceView() {
                 </span>
                 {c && (
                   <span className="flex items-center gap-1.5 text-[10.5px] font-semibold">
+                    <ReturnedCount n={returnedTotal(c)} t={t} fmtN={fmtN} />
                     <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200" title={t("Finance Request", "طلب التمويل")}>
                       {t("Req", "طلب")} {fmtN(c.request)}
                     </span>
@@ -389,6 +402,7 @@ export default function FinanceView() {
                 {n != null && (
                   <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${on ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"}`}>{fmtN(n)}</span>
                 )}
+                {key === "Request" && <ReturnedCount n={returnedTotal(kindCounts)} t={t} fmtN={fmtN} />}
               </button>
             );
           })}
@@ -408,6 +422,7 @@ export default function FinanceView() {
                   >
                     {t("Pending", "قيد الطلب")}
                     {kindCounts && <span className="ms-1.5 text-slate-400">{fmtN(kindCounts.request)}</span>}
+                    <ReturnedCount n={kindCounts?.returnedRequest} t={t} fmtN={fmtN} className="ms-1.5" />
                   </button>
                   <button
                     type="button"
@@ -416,6 +431,7 @@ export default function FinanceView() {
                   >
                     {t("Excluded / Deferred", "مستبعدة / مؤجلة")}
                     {kindCounts && <span className="ms-1.5 text-slate-400">{fmtN(kindCounts.excluded)}</span>}
+                    <ReturnedCount n={kindCounts?.returnedExcluded} t={t} fmtN={fmtN} className="ms-1.5" />
                   </button>
                 </div>
               )}
@@ -430,6 +446,44 @@ export default function FinanceView() {
                   {t("Approve", "اعتماد")}
                   {selectedRows.length > 0 && <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-[10.5px]">{fmtN(selectedRows.length)}</span>}
                 </button>
+              )}
+              {isHistory && (
+                <div className="inline-flex flex-wrap items-center gap-1.5 text-xs" title={t("Filter by approval date (Cairo)", "فلترة بتاريخ الاعتماد (القاهرة)")}>
+                  <span className="font-semibold text-slate-500">{t("Approved", "الاعتماد")}</span>
+                  <label className="inline-flex items-center gap-1 text-slate-500">
+                    {t("From", "من")}
+                    <input
+                      type="date"
+                      value={histRange.from}
+                      max={histRange.to || undefined}
+                      onChange={(e) => setHistDate("from", e.target.value)}
+                      className={`rounded-xl border bg-white px-2 py-1.5 text-xs outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-200/70 ${rangeInvalid ? "border-rose-400" : "border-slate-200"}`}
+                    />
+                  </label>
+                  <label className="inline-flex items-center gap-1 text-slate-500">
+                    {t("To", "إلى")}
+                    <input
+                      type="date"
+                      value={histRange.to}
+                      min={histRange.from || undefined}
+                      onChange={(e) => setHistDate("to", e.target.value)}
+                      className={`rounded-xl border bg-white px-2 py-1.5 text-xs outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-200/70 ${rangeInvalid ? "border-rose-400" : "border-slate-200"}`}
+                    />
+                  </label>
+                  {(histRange.from || histRange.to) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHistRange({ from: "", to: "" });
+                        setPage(1);
+                      }}
+                      className="px-2 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-slate-700 hover:bg-slate-50 cursor-pointer transition"
+                    >
+                      {t("Clear", "مسح")}
+                    </button>
+                  )}
+                  {rangeInvalid && <span className="text-rose-600">{t("From must be on or before To.", "تاريخ البداية لازم يكون قبل أو يساوي تاريخ النهاية.")}</span>}
+                </div>
               )}
               {isHistory && (
                 <button
@@ -525,11 +579,14 @@ export default function FinanceView() {
                     : rows.map((r) => {
                         const approvedBadge = r.financeStatus === "Approved" || r.financeStatus === "Disbursed";
                         const names = itemNames(r);
+                        // Same rule as the API order: back from Excluded, or Arrival past its day without a decision.
+                        const noDecisionOverdue = !release && (!r.financeStatus || r.financeStatus === "Draft") && String(r.etaDate).slice(0, 10) <= today;
+                        const priority = tab === "Request" && !excludedView && (noDecisionOverdue || r.financeStatus === "Pending" || r.financeStatus === "Deferred");
                         const multi = release && (r.items || []).length > 1; // per-item breakdown rows below the shipment
                         const open = multi && (openItems[r.id] ?? r.items.length <= 3); // many items start collapsed
                         return (
                           <Fragment key={r.id}>
-                          <tr className={`hover:bg-sky-50/40 transition ${selected[r.id] ? "bg-emerald-50/50" : ""}`}>
+                          <tr className={`hover:bg-sky-50/40 transition ${selected[r.id] ? "bg-emerald-50/50" : priority ? "bg-rose-50/70" : tab === "Request" && r.returnedAtUtc ? "bg-violet-50/60" : ""}`}>
                             {showSelect && (
                               <td className="py-2.5 px-3">
                                 <input
@@ -567,7 +624,8 @@ export default function FinanceView() {
                             </td>
                             {tab === "Request" && (
                               <td className="py-2.5 px-3">
-                                <RequestState row={r} t={t} date={date} excludedView={excludedView} ar={ar} release={release} />
+                                {r.returnedAtUtc && <ReturnedAlert row={r} t={t} ar={ar} />}
+                                <RequestState row={r} t={t} date={date} excludedView={excludedView} ar={ar} release={release} overdue={noDecisionOverdue} />
                               </td>
                             )}
                             {tab === "Approved" && (
@@ -690,7 +748,9 @@ export default function FinanceView() {
                 {query
                   ? t("Nothing matches this search.", "مفيش نتائج مطابقة للبحث.")
                   : isHistory
-                    ? t("No approval batches yet.", "مفيش دفعات اعتماد لسه.")
+                    ? histFrom || histTo
+                      ? t("No approval batches in this date range.", "مفيش دفعات اعتماد في الفترة دي.")
+                      : t("No approval batches yet.", "مفيش دفعات اعتماد لسه.")
                     : t("No shipments in this list right now.", "مفيش شحنات في القائمة دي دلوقتي.")}
               </div>
             )}
@@ -755,7 +815,7 @@ export default function FinanceView() {
         <AmountsModal row={modal.row} kind={kind} onClose={() => setModal(null)} onDone={() => done(t("Amounts saved.", "المبالغ اتحفظت."))} />
       )}
       {modal?.type === "exclude" && (
-        <ExcludeModal row={modal.row} kind={kind} today={today} onClose={() => setModal(null)} onDone={(msg) => done(msg)} />
+        <ExcludeModal row={modal.row} kind={kind} today={today} fromApproved={tab === "Approved"} onClose={() => setModal(null)} onDone={(msg) => done(msg)} />
       )}
       {modal?.type === "batch" && (
         <BatchApproveModal
@@ -778,8 +838,41 @@ export default function FinanceView() {
   );
 }
 
+/* ---------- excluded from Approved Requests (alert for the Finance Request owner) ---------- */
+function ReturnedCount({ n, t, fmtN, className = "" }) {
+  if (!n) return null;
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-violet-600 text-white text-[10.5px] font-bold ${className}`}
+      title={t("Excluded from Approved Requests", "مستبعدة من الطلبات المعتمدة")}
+    >
+      <AlertTriangle size={10} />
+      {fmtN(n)}
+    </span>
+  );
+}
+
+function ReturnedAlert({ row: r, t, ar }) {
+  return (
+    <div className="mb-1 space-y-0.5">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 font-semibold">
+        <AlertTriangle size={11} />
+        {t("Excluded from Approved Requests", "مستبعدة من الطلبات المعتمدة")}
+      </span>
+      {r.note && (
+        <div className="text-[11px] text-violet-800 max-w-[260px] whitespace-pre-wrap break-words" dir="auto">
+          {r.note}
+        </div>
+      )}
+      <div className="text-[10.5px] text-slate-500">
+        {r.returnedByName || "—"} · {cairoStamp(r.returnedAtUtc, ar)}
+      </div>
+    </div>
+  );
+}
+
 /* ---------- request list state column ---------- */
-function RequestState({ row: r, t, date, excludedView, ar, release }) {
+function RequestState({ row: r, t, date, excludedView, ar, release, overdue }) {
   if (excludedView) {
     return (
       <div className="space-y-0.5">
@@ -788,20 +881,29 @@ function RequestState({ row: r, t, date, excludedView, ar, release }) {
           {t("Deferred to ", "مؤجلة لـ ")}
           {date(r.deferredUntilDate)}
         </span>
-        {r.note && (
+        {r.note && !r.returnedAtUtc && (
           <div className="text-[10.5px] text-slate-500 max-w-[260px] truncate" dir="auto" title={r.note}>
             {r.note}
           </div>
         )}
-        <div className="text-[10.5px] text-slate-400">
-          {r.updatedByName || "—"} · {cairoStamp(r.updatedAtUtc, ar)}
-        </div>
+        {!r.returnedAtUtc && (
+          <div className="text-[10.5px] text-slate-400">
+            {r.updatedByName || "—"} · {cairoStamp(r.updatedAtUtc, ar)}
+          </div>
+        )}
       </div>
     );
   }
+  if (overdue)
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
+        <CalendarClock size={11} />
+        {t("Overdue · no decision", "متأخرة · من غير قرار")}
+      </span>
+    );
   if (r.financeStatus === "Deferred")
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
         <CalendarClock size={11} />
         {t("Deferred, due ", "مؤجلة، ميعادها ")}
         {date(r.deferredUntilDate)}
@@ -809,7 +911,7 @@ function RequestState({ row: r, t, date, excludedView, ar, release }) {
     );
   // null (no decision) and Draft (amounts saved from Forecast) both read as a new request.
   if (r.financeStatus === "Pending")
-    return <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 font-semibold">{t("Restored", "مسترجعة")}</span>;
+    return <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold">{t("Restored", "مسترجعة")}</span>;
   return (
     <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
       {release ? t("New · pricing completed", "جديد · التثمين خلص") : t("New · arrives tomorrow", "جديد · واصلة بكرة")}
@@ -1087,7 +1189,7 @@ function ApproveModal({ row, kind, onClose, onDone }) {
   );
 }
 
-function ExcludeModal({ row, kind, today, onClose, onDone }) {
+function ExcludeModal({ row, kind, today, fromApproved, onClose, onDone }) {
   const { fmt } = useApp();
   const { t } = fmt;
   const tomorrow = addDays(today, 1);
@@ -1136,6 +1238,11 @@ function ExcludeModal({ row, kind, today, onClose, onDone }) {
       }
     >
       <p className="text-slate-600">{t("The request is deferred and comes back to the request list on that date.", "الطلب هيتأجل ويرجع لقائمة الطلبات في التاريخ ده.")}</p>
+      {fromApproved && (
+        <p className="px-3 py-2 rounded-xl bg-violet-50 border border-violet-200 text-violet-800 font-semibold">
+          {t("The Finance Request team will see an alert with your name and the reason (if you enter one).", "المسؤول عن طلب التمويل هيظهرله تنبيه باسمك وبالسبب (لو كتبته).")}
+        </p>
+      )}
       <label className="block space-y-1">
         <span className="font-semibold text-slate-600">{t("Defer until (Cairo date)", "التأجيل لحد (تاريخ القاهرة)")}</span>
         <div className="flex items-center gap-2">

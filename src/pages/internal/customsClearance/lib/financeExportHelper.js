@@ -138,14 +138,14 @@ export function exportFinanceHistoryExcel({ batches, kind, clientName, fileTag =
   XLSX.writeFile(wb, `ILS_Customs_Finance_${kind}_History${fileTag ? `_${fileTag}` : ""}_${today}.xlsx`);
 }
 
-/** Fetches every History batch for this kind and search (backend page size max 100). */
-export async function fetchAllFinanceHistory({ kind, search = "" }) {
+/** Fetches every History batch for this kind, search and approval-date range (backend page size max 100). */
+export async function fetchAllFinanceHistory({ kind, search = "", fromDate = "", toDate = "" }) {
   const pageSize = 100;
-  const first = await customsClearanceService.getFinanceHistory({ kind, pageNumber: 1, pageSize, search });
+  const first = await customsClearanceService.getFinanceHistory({ kind, pageNumber: 1, pageSize, search, fromDate, toDate });
   const all = [...(first?.items || [])];
   const pages = Math.ceil((first?.totalCount || 0) / pageSize);
   for (let p = 2; p <= pages; p++) {
-    const next = await customsClearanceService.getFinanceHistory({ kind, pageNumber: p, pageSize, search });
+    const next = await customsClearanceService.getFinanceHistory({ kind, pageNumber: p, pageSize, search, fromDate, toDate });
     all.push(...(next?.items || []));
   }
   return all;

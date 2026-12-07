@@ -169,9 +169,12 @@ const customsClearanceService = {
     },
 
     // History (approval batches): { items: [batch with items], totalCount, pageNumber, pageSize, kind, activeExtraCurrencies }
-    getFinanceHistory: async ({ kind = 'Arrival', pageNumber = 1, pageSize = 20, search = '', signal } = {}) => {
+    // fromDate / toDate: optional 'YYYY-MM-DD' (Cairo days, inclusive) on the batch approval date.
+    getFinanceHistory: async ({ kind = 'Arrival', pageNumber = 1, pageSize = 20, search = '', fromDate = '', toDate = '', signal } = {}) => {
         const params = { kind, pageNumber, pageSize };
         if (search && search.trim()) params.search = search.trim();
+        if (fromDate) params.fromDate = fromDate;
+        if (toDate) params.toDate = toDate;
         const response = await api.get('/api/customs-clearance/finance/history', { params, signal });
         return response.data;
     },
