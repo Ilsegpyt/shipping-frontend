@@ -63,7 +63,7 @@ export default function Login() {
 
     return (
         <div
-            className="relative flex min-h-screen items-center justify-center bg-slate-950 bg-cover bg-center"
+            className="ils-public-auth relative flex min-h-screen items-center justify-center bg-slate-950 bg-cover bg-center"
         >
             <img src={dashboardHero} alt="" aria-hidden="true" loading="eager" fetchPriority="high"
                 className="absolute inset-0 h-full w-full object-cover object-center" />

@@ -120,11 +120,11 @@ export default function ILSBranches() {
                             {selectedBranch && (
                                 <div className="mt-8 overflow-hidden rounded-none border border-brand-primary-hover bg-brand-surface shadow-sm">
                                     <div className="px-6 py-7 text-center sm:px-8">
-                                        <h2 className="text-base font-semibold text-brand-text">
+                                        <h2 className="text-title">
                                             {selectedBranch.name}
                                         </h2>
 
-                                        <p className="mx-auto mt-2 max-w-4xl text-sm leading-6 text-brand-muted">
+                                        <p className="mx-auto mt-2 max-w-4xl text-paragraph">
                                             {selectedBranch.address}
                                         </p>
                                     </div>

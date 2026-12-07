@@ -6,7 +6,7 @@ export default function SharedSectionHeading({ label, title, subtitle }) {
   return (
     <>
       {label && (
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-accent sm:text-sm">
+        <p className="ils-type-small font-semibold uppercase tracking-[0.18em] text-brand-accent-text">
           {label}
         </p>
       )}
@@ -16,7 +16,7 @@ export default function SharedSectionHeading({ label, title, subtitle }) {
         </h2>
       )}
       {subtitle && (
-        <p className={`${label || title ? "mt-3 " : ""}text-base leading-7 text-brand-primary-hover sm:text-base sm:leading-8 lg:text-lg`}>
+        <p className={`${label || title ? "mt-3 " : ""}text-base font-normal leading-normal text-brand-primary-hover lg:text-lg`}>
           {subtitle}
         </p>
       )}

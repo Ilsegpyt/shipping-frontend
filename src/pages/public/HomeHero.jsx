@@ -159,12 +159,12 @@ function HomeHero() {
         {/* Hero Content */}
         <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-7xl items-center px-4 py-16 sm:px-6 lg:px-8">
           <div className="max-w-162.5 ">
-            <h1 className="max-w-162.5 text-[clamp(2.15rem,4vw,3.65rem)] font-bold leading-[1.12] tracking-[-0.035em] text-brand-surface">
+            <h1 className="max-w-162.5 ils-type-hero font-bold leading-[1.12] tracking-[-0.035em] text-brand-surface">
               You grow your business. <span className="block">We'll take care of the logistics.</span>
 
             </h1>
 
-            <p className="mt-5 max-w-140 text-sm leading-7 text-brand-surface sm:text-base">
+            <p className="mt-5 max-w-140 ils-type-body font-medium leading-[1.65] text-brand-surface">
               As the world of commerce is changing, it's time to change your
               business with it. Move your logistics service from offline to
               online. With ILS, shipment, tracking and managing your shipments

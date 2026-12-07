@@ -6,9 +6,21 @@
 }
 
 /* Consistent readable spacing across both public renderers. */
-.ils-shared-content .about-rich :is(p, ul, ol),
-.ils-shared-content .structured-rich :is(p, ul, ol) {
-  margin-block: 0.875rem;
+.ils-shared-content :is(.about-rich, .structured-rich):not(.ils-cms-hero *) :is(p, ul, ol) {
+  margin-block: 0.75rem;
+}
+.ils-shared-content :is(.about-rich, .structured-rich):not(.ils-cms-hero *) li {
+  margin-block: 0.375rem;
+}
+/* TipTap wraps list item text in paragraphs. Keep their spacing compact. */
+.ils-shared-content :is(.about-rich, .structured-rich):not(.ils-cms-hero *) li > p {
+  margin-block: 0.25rem;
+}
+.ils-shared-content :is(.about-rich, .structured-rich):not(.ils-cms-hero *) li > p:first-child {
+  margin-top: 0;
+}
+.ils-shared-content :is(.about-rich, .structured-rich):not(.ils-cms-hero *) li > p:last-child {
+  margin-bottom: 0;
 }
 
 .ils-shared-content .about-rich :is(h1, h2, h3, h4, h5, h6),
@@ -84,23 +96,6 @@
   .ils-shared-content :is(.about-rich, .structured-rich) .about-image-layout__image img {
     margin-inline: auto !important;
   }
-}
-
-/* Slightly smaller typography on tablet; desktop stays unchanged. */
-@media (min-width: 640px) and (max-width: 1023px) {
-  .ils-shared-content :is(.about-rich, .structured-rich):not(.intro-rich) { font-size: 1.125rem; }
-  .ils-shared-content :is(.about-rich, .structured-rich) h1 { font-size: 2.5rem; }
-  .ils-shared-content article > div > h2 { font-size: 2rem; }
-  .ils-shared-content > section:first-child h1 { font-size: 2.75rem; }
-}
-/* Smaller typography on phones, including CMS rich-text headings. */
-@media (max-width: 639px) {
-  .ils-shared-content :is(.about-rich, .structured-rich):not(.intro-rich) { font-size: 1rem; line-height: 1.7; }
-  .ils-shared-content :is(.about-rich, .structured-rich) h1 { font-size: 2rem; }
-  .ils-shared-content :is(.about-rich, .structured-rich) h2 { font-size: 1.5rem; }
-  .ils-shared-content :is(.about-rich, .structured-rich) h3 { font-size: 1.25rem; }
-  .ils-shared-content article > div > h2 { font-size: 1.75rem; }
-  .ils-shared-content > section:first-child h1 { font-size: 2.25rem; }
 }
 
 /* Explicit 2-axis stretching, only for CMS images opting into Fill. */
@@ -179,20 +174,17 @@
   max-width: 100%;
 }
 
-@media (max-width: 639px) {
-  .ils-shared-content .ils-cms-content-section :is(.about-rich, .structured-rich) :is(p, ul, ol) {
-    margin-block: 0.75rem;
-  }
-}
-
 /* Phase 2 — public CMS section system. Scoped to rendered pages, not editors. */
 .ils-shared-content > section:not(:last-of-type) { background-color: var(--color-surface); }
 .ils-shared-content .ils-cms-content-section {
   position: relative;
   border-radius: 0 !important;
-  box-shadow: 0 10px 32px rgba(30, 54, 114, 0.035);
+  box-shadow: none;
 }
-.ils-shared-content .ils-cms-content-section + .ils-cms-content-section { margin-top: 1.5rem; }
+/* A single neutral divider, only between consecutive content sections. */
+.ils-shared-content .ils-cms-content-section + .ils-cms-content-section {
+  border-top: 1px solid var(--color-brand-border);
+}
 .ils-shared-content .ils-cms-highlight,
 .ils-shared-content .ils-cms-closing {
   border-radius: 0 !important;
@@ -200,9 +192,6 @@
 }
 .ils-shared-content .ils-cms-highlight :is(p, li, strong, a) { color: var(--color-primary); }
 .ils-shared-content .ils-cms-closing :is(p, li, strong) { color: var(--color-primary-hover); }
-@media (max-width: 639px) {
-  .ils-shared-content .ils-cms-content-section { box-shadow: none; }
-}
 
 /* Image-and-text panels should not have a decorative left stripe.
    Text-only Highlights and Closings retain their existing accent borders. */
@@ -213,22 +202,82 @@
   border-left: 0;
 }
 
-/* Public CMS typography: mobile < tablet < desktop.
-   Only the shared presentation layer; no portal/dashboard/editor rules. */
-.ils-shared-content .ils-cms-content-section :is(.about-rich, .structured-rich):not(.intro-rich) {
-  font-size: clamp(0.9rem, 1.15vw, 1.125rem);
-  line-height: 1.75;
+/* Distinguish section headings without oversized typography. */
+.ils-shared-content .ils-type-section-title::after {
+  content: "";
+  display: block;
+  width: 40px;
+  height: 3px;
+  margin-top: 10px;
+  background-color: var(--color-accent);
 }
-.ils-shared-content .ils-cms-content-section :is(.about-rich, .structured-rich) h1 {
-  font-size: clamp(1.75rem, 2.6vw, 2.5rem);
+
+/* Rich text keeps its stored HTML, marks, inline styles and image settings.
+   Exclude the hero so its existing responsive text contrast is unchanged. */
+.ils-shared-content :is(.about-rich, .structured-rich):not(.ils-cms-hero *) {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.65;
+  color: var(--color-text-muted);
 }
-.ils-shared-content .ils-cms-content-section :is(.about-rich, .structured-rich) :is(h2, h3) {
-  font-size: clamp(1.25rem, 1.9vw, 1.875rem);
+
+.ils-shared-content :is(.about-rich, .structured-rich):not(.ils-cms-hero *) :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--color-primary);
+  font-weight: 500;
+  line-height: 1.3;
 }
-.ils-shared-content .ils-cms-content-section :is(.about-rich, .structured-rich) h3 {
-  font-size: clamp(1.25rem, 1.4vw, 1.5rem);
+.ils-shared-content :is(.about-rich, .structured-rich):not(.ils-cms-hero *) h1 {
+  font-size: clamp(1.75rem, 1.25rem + 1.5625vw, 2.5rem);
+}
+.ils-shared-content :is(.about-rich, .structured-rich):not(.ils-cms-hero *) h2 {
+  font-size: clamp(1.5rem, 1.25rem + 0.8vw, 1.875rem);
+}
+.ils-shared-content :is(.about-rich, .structured-rich):not(.ils-cms-hero *) h3 {
+  font-size: clamp(1.25rem, 1.1rem + 0.5vw, 1.5rem);
+}
+.ils-shared-content :is(.about-rich, .structured-rich):not(.ils-cms-hero *) h4 {
+  font-size: clamp(1.125rem, 1rem + 0.3125vw, 1.25rem);
+}
+.ils-shared-content :is(.about-rich, .structured-rich):not(.ils-cms-hero *) :is(h5, h6) {
+  font-size: 1rem;
+}
+.ils-shared-content :is(.about-rich, .structured-rich):not(.ils-cms-hero *) :is(strong, b) {
+  font-weight: 700;
+}
+
+/* Emphasize highlights and closings in both public CMS renderers. */
+.ils-shared-content :is(.ils-cms-highlight, .ils-cms-closing, .dynamic-content-highlight, .dynamic-content-closing) :is(.about-rich, .structured-rich) {
   font-weight: 600;
 }
-.ils-shared-content .ils-cms-content-section > article > div > h2 {
-  font-size: clamp(1.5rem, 2.2vw, 2rem);
+
+/* Preserve existing legacy highlight/closing colors. */
+.ils-shared-content .ils-cms-highlight :is(.about-rich, .structured-rich) {
+  color: var(--color-primary);
+}
+.ils-shared-content .ils-cms-closing :is(.about-rich, .structured-rich) {
+  color: var(--color-primary-hover);
+}
+
+/* Public CMS Highlight / Closing spacing, shared by V1 and V2. */
+.ils-shared-content :is(.ils-cms-highlight, .ils-cms-closing, .dynamic-content-highlight, .dynamic-content-closing) {
+  padding: 20px 24px;
+}
+
+@media (max-width: 900px) {
+  .ils-shared-content :is(.ils-cms-highlight, .ils-cms-closing, .dynamic-content-highlight, .dynamic-content-closing) {
+    padding: 18px 20px;
+  }
+}
+@media (max-width: 600px) {
+  .ils-shared-content :is(.ils-cms-highlight, .ils-cms-closing, .dynamic-content-highlight, .dynamic-content-closing) {
+    padding: 16px;
+  }
+}
+
+/* Prevent paragraph/list margins from adding to the block's outer padding. */
+.ils-shared-content :is(.ils-cms-highlight, .ils-cms-closing, .dynamic-content-highlight, .dynamic-content-closing) :is(.about-rich, .structured-rich) > :first-child {
+  margin-block-start: 0;
+}
+.ils-shared-content :is(.ils-cms-highlight, .ils-cms-closing, .dynamic-content-highlight, .dynamic-content-closing) :is(.about-rich, .structured-rich) > :last-child {
+  margin-block-end: 0;
 }

@@ -100,11 +100,11 @@ export default function AgentOpportunity() {
                             Agent Opportunity
                         </p>
 
-                        <h2 className="mt-3 text-xl font-semibold tracking-tight text-brand-text sm:text-2xl">
+                        <h2 className="mt-3 ils-type-section-title tracking-tight text-brand-primary">
                             Tell us about your business
                         </h2>
 
-                        <p className="mt-4 text-base leading-7 text-brand-muted">
+                        <p className="mt-4 text-paragraph">
                             Complete the form below and our team will get back to you
                             with more information.
                         </p>

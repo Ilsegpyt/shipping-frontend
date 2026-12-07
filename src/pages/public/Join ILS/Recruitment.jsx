@@ -99,11 +99,11 @@ export default function Recruitment() {
                             Careers
                         </p>
 
-                        <h2 className="mt-3 text-xl font-semibold tracking-tight text-brand-text sm:text-2xl">
+                        <h2 className="mt-3 ils-type-section-title tracking-tight text-brand-primary">
                             Join our team
                         </h2>
 
-                        <p className="mt-4 text-base leading-7 text-brand-muted">
+                        <p className="mt-4 text-paragraph">
                             Select the department you are interested in and upload your
                             CV. You can also leave us a message with any additional
                             information about your application.
