@@ -63,7 +63,7 @@ export default function ActivateAccount() {
     };
 
     return (
-        <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
+        <div className="ils-public-auth flex min-h-screen items-center justify-center bg-gray-50 px-4">
             <div className="w-full max-w-md rounded-xl border border-gray-100 bg-white p-8 shadow-md">
                 <div className="mb-8 text-center">
                     <h2 className="mb-2 text-2xl font-bold text-gray-800">

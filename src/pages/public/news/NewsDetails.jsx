@@ -207,7 +207,7 @@ export default function NewsDetails() {
                                 {date && <><span aria-hidden="true">·</span><time dateTime={content.publishedAt}>{date}</time></>}
                             </div>
                             <div
-                                className="prose prose-slate max-w-3xl prose-p:text-base prose-p:leading-8 prose-p:text-brand-muted sm:prose-p:text-sm"
+                                className="prose prose-slate max-w-3xl text-paragraph"
                                 dangerouslySetInnerHTML={{
                                     __html: prioritizeContentImages(cleanHtmlImages(content.body, API_BASE_URL)),
                                 }}

@@ -292,7 +292,7 @@ export default function News() {
                       <span>{item.category}</span>
                     </div>
 
-                    <h2 className="mt-4 text-base font-semibold leading-7 text-brand-primary">
+                    <h2 className="mt-4 text-title">
                       <Link
                         to={item.to}
                         className="transition hover:text-brand-accent"
@@ -301,7 +301,7 @@ export default function News() {
                       </Link>
                     </h2>
 
-                    <p className="mt-4 flex-1 text-sm leading-6 text-brand-muted">
+                    <p className="mt-4 flex-1 text-paragraph">
                       {item.excerpt}
                     </p>
 

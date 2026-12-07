@@ -135,11 +135,11 @@ export default function GetAQuote() {
                             Quote Request
                         </p>
 
-                        <h2 className="mt-3 text-xl font-semibold tracking-tight text-brand-text sm:text-2xl">
+                        <h2 className="mt-3 ils-type-section-title tracking-tight text-brand-primary">
                             Tell us about your shipment
                         </h2>
 
-                        <p className="mt-4 text-base leading-7 text-brand-muted">
+                        <p className="mt-4 text-paragraph">
                             Share your requirements and our logistics team will get in
                             touch with you.
                         </p>
