@@ -84,6 +84,10 @@ const sum = (values) => {
   return known.length ? known.reduce((a, v) => a + Number(v), 0) : "";
 };
 
+/** Client names of a finance row: every client of its houses. */
+export const clientsText = (row, clientName, blank = "—") =>
+  (row.clientIds?.length ? row.clientIds : [row.clientId]).map((id) => clientName(id)).filter(Boolean).join(" · ") || blank;
+
 /** Builds and downloads the Excel workbook for the given approval batches. */
 export function exportFinanceHistoryExcel({ batches, kind, clientName, fileTag = "" }) {
   const extras = extraCodesOf(batches);
@@ -118,7 +122,7 @@ export function exportFinanceHistoryExcel({ batches, kind, clientName, fileTag =
     { header: "Reference #", width: 20, value: (r) => r.batch.referenceNumber },
     { header: "Approved At (Cairo)", width: 22, value: (r) => stamp(r.batch.approvedAtUtc) },
     { header: "Shipment #", width: 14, value: (r) => r.shipment.shipmentNumber || "" },
-    { header: "Client", width: 28, value: (r) => clientName(r.shipment.clientId) || "" },
+    { header: "Client", width: 28, value: (r) => clientsText(r.shipment, clientName, "") },
     { header: "MB/L", width: 20, value: (r) => r.shipment.mbl },
     { header: "Shipping Line", width: 20, value: (r) => r.shipment.shippingLine || "" },
     { header: dateLabel, width: 13, value: (r) => r.shipment.referenceDate || "" },

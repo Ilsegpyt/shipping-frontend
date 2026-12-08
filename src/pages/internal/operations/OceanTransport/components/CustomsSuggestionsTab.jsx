@@ -11,7 +11,7 @@ import {
 } from '../../../../../services/operationsService';
 
 // FCL "Customs Suggestions": Ocean Import shipments from Customs Clearance that reached the
-// inspection-report stage. Approve creates an FCL Import operation (Source = Customs Clearance);
+// inspection-report stage. A Consolidation comes whole as soon as its first house gets there. Approve creates an FCL Import operation (Source = Customs Clearance);
 // Dismiss removes the suggestion permanently.
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -58,6 +58,46 @@ const containerRowsFrom = (s) => {
   return Array.from({ length: Math.min(count, 200) }, () => ({ containerType: type, containerNumber: '' }));
 };
 
+// Several houses = Consolidation; every other shipment has one.
+const housesOf = (s) => (Array.isArray(s.houses) && s.houses.length > 1 ? s.houses : []);
+// Distinct clients of the shipment: [{ id, name }].
+const clientsOf = (s) => {
+  const list = Array.isArray(s.houses) && s.houses.length > 0 ? s.houses : [s];
+  return [...new Map(list.map((x) => [x.clientId, { id: x.clientId, name: x.clientName }])).values()];
+};
+
+// One line per house; a single-house shipment shows its plain value.
+const HouseLines = ({ s, value, ar }) => {
+  const houses = housesOf(s);
+  if (houses.length === 0) return value((s.houses || [])[0] || s) || '—';
+  return (
+    <div className="flex max-h-56 min-w-[170px] flex-col gap-0.5 overflow-y-auto">
+      {houses.map((h) => (
+        <span key={h.ordinal} className="text-[11px] text-slate-700">
+          <span className="font-bold text-slate-500">{ar ? 'هاوس' : 'House'} {h.ordinal}:</span> {value(h) || '—'}
+        </span>
+      ))}
+    </div>
+  );
+};
+
+const StageCell = ({ s, ar }) => {
+  const houses = housesOf(s);
+  const ready = houses.filter((h) => h.ready).length;
+  return (
+    <div className="flex min-w-[220px] flex-col gap-1">
+      {houses.length > 0 && (
+        <span className={`inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+          ready === houses.length ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'
+        }`}>
+          {ar ? `${ready} من ${houses.length} هاوسات جاهزة` : `${ready} of ${houses.length} houses ready`}
+        </span>
+      )}
+      <HouseLines s={s} ar={ar} value={(h) => h.currentStage} />
+    </div>
+  );
+};
+
 const ContainersCell = ({ s, ar }) => {
   const split = Array.isArray(s.containers) && s.containers.length > 0;
   if (split) {
@@ -89,6 +129,10 @@ const ContainersCell = ({ s, ar }) => {
   );
 };
 
+// The FCL column holds 80 characters; spaces are removed when it is saved.
+const MAX_CERTIFICATE = 80;
+const certificateLength = (value) => String(value || '').replace(/\s+/g, '').length;
+
 function ApproveModal({ suggestion, lookups, lang, onClose, onApproved, notify }) {
   const ar = lang === 'ar';
   const customers = useMemo(() => lookups.customers || [], [lookups.customers]);
@@ -104,7 +148,8 @@ function ApproveModal({ suggestion, lookups, lang, onClose, onApproved, notify }
       : null;
     const rows = containerRowsFrom(suggestion);
     return {
-      clientId: suggestion.clientId || '',
+      // Houses of different clients: the employee picks one of them.
+      clientId: clientsOf(suggestion).length > 1 ? '' : suggestion.clientId || '',
       shippingLineId: line?.id || '',
       podId: pod?.id || '',
       terminalId: terminal?.id || '',
@@ -125,8 +170,10 @@ function ApproveModal({ suggestion, lookups, lang, onClose, onApproved, notify }
   const set = (patch) => setForm((prev) => ({ ...prev, ...patch }));
 
   const customerOptions = useMemo(
-    () => customers.map((c) => ({ value: c.customerId || c.id, label: c.companyName || c.name, item: c })),
-    [customers]
+    () => housesOf(suggestion).length > 0
+      ? clientsOf(suggestion).map((c) => ({ value: c.id, label: c.name || c.id }))
+      : customers.map((c) => ({ value: c.customerId || c.id, label: c.companyName || c.name, item: c })),
+    [customers, suggestion]
   );
   const lineOptions = useMemo(
     () => shippingLines.map((l) => ({
@@ -195,6 +242,12 @@ function ApproveModal({ suggestion, lookups, lang, onClose, onApproved, notify }
       setError((ar ? 'حقول مطلوبة: ' : 'Required: ') + missing.join(', '));
       return;
     }
+    if (certificateLength(form.certificateNumber) > MAX_CERTIFICATE) {
+      setError(ar
+        ? `رقم الشهادة أطول من ${MAX_CERTIFICATE} حرف، وده أقصى طول في FCL.`
+        : `Certificate # is longer than ${MAX_CERTIFICATE} characters, the FCL limit.`);
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -258,6 +311,11 @@ function ApproveModal({ suggestion, lookups, lang, onClose, onApproved, notify }
               <label className={label}>{ar ? 'العميل' : 'Client'} *</label>
               <SearchableSelect value={form.clientId} options={customerOptions} onChange={(v) => set({ clientId: v || '' })}
                 placeholder={ar ? '-- اختر العميل --' : '-- Select Client --'} />
+              {clientsOf(suggestion).length > 1 && (
+                <p className="mt-0.5 text-[10px] text-slate-500">
+                  {ar ? 'الهاوسات لأكتر من عميل — اختر واحد منهم.' : 'The houses have several clients — choose one of them.'}
+                </p>
+              )}
             </div>
             <div>
               <label className={label}>{ar ? 'الخط الملاحي' : 'Shipping Line'} *</label>
@@ -298,7 +356,7 @@ function ApproveModal({ suggestion, lookups, lang, onClose, onApproved, notify }
             </div>
             <div>
               <label className={label}>{ar ? 'رقم الشهادة' : 'Certificate #'}</label>
-              <input className={input} value={form.certificateNumber} maxLength={120} onChange={(e) => set({ certificateNumber: e.target.value })} />
+              <input className={input} value={form.certificateNumber} onChange={(e) => set({ certificateNumber: e.target.value })} />
             </div>
             <div>
               <label className={label}>{ar ? 'فترة السماح للشحنة' : 'Free Time Till'} *</label>
@@ -404,6 +462,24 @@ export default function CustomsSuggestionsTab({ lookups = {}, lang = 'en', canCr
     });
   };
 
+  // The popup starts from the latest customs data, not from the last Refresh.
+  const openApprove = async (s) => {
+    setBusyId(s.shipmentId);
+    try {
+      const data = await getCustomsSuggestions();
+      const list = Array.isArray(data?.items) ? data.items : [];
+      setItems(list);
+      onCountChange?.(data?.totalCount ?? list.length);
+      const latest = list.find((x) => x.shipmentId === s.shipmentId);
+      if (latest) setApproveTarget(latest);
+      else toast(ar ? 'الاقتراح ده اتاخد فيه قرار خلاص.' : 'This suggestion has already been decided.', 'error');
+    } catch (err) {
+      toast(extractApiErrorMessage(err), 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const dismiss = async (s) => {
     const label = s.shipmentNumber || s.mbl;
     const ok = window.confirm(
@@ -445,8 +521,8 @@ export default function CustomsSuggestionsTab({ lookups = {}, lang = 'en', canCr
             <h3 className="text-sm font-bold text-slate-900">{ar ? 'اقتراحات التخليص' : 'Customs Suggestions'}</h3>
             <p className="text-[11px] text-slate-500">
               {ar
-                ? 'شحنات وارد بحري انتهى فحصها في التخليص الجمركي — اعتمدها لإنشاء عملية FCL وارد.'
-                : 'Ocean Import shipments whose customs inspection is complete — approve to create an FCL Import operation.'}
+                ? 'شحنات وارد بحري وصلت لمرحلة الفحص في التخليص الجمركي — اعتمدها لإنشاء عملية FCL وارد. الشحنة المجمعة بتظهر كلها مع أول هاوس يوصل.'
+                : 'Ocean Import shipments whose customs inspection is complete — approve to create an FCL Import operation. A Consolidation appears whole with its first ready house.'}
             </p>
           </div>
         </div>
@@ -483,16 +559,23 @@ export default function CustomsSuggestionsTab({ lookups = {}, lang = 'en', canCr
                 <th className={th}>ETA</th>
                 <th className={th}>ATA</th>
                 <th className={th}>{ar ? 'نهاية فترة السماح' : 'Free Time End'}</th>
-                <th className={th}>{ar ? 'تاريخ الفحص' : 'Inspection Date'}</th>
+                <th className={th}>{ar ? 'المرحلة الحالية' : 'Current Stage'}</th>
                 {canCreate && <th className={th}>{ar ? 'الإجراءات' : 'Actions'}</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {items.map((s) => (
                 <tr key={s.shipmentId} className="hover:bg-slate-50/60">
-                  <td className={`${td} font-semibold`}>{s.shipmentNumber || '—'}</td>
-                  <td className={td}>{s.certificateNumber || '—'}</td>
-                  <td className={td}>{s.clientName || '—'}</td>
+                  <td className={`${td} font-semibold`}>
+                    {s.shipmentNumber || '—'}
+                    {housesOf(s).length > 0 && (
+                      <span className="mt-0.5 block w-fit rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-700">
+                        Consolidation · {s.houses.length}
+                      </span>
+                    )}
+                  </td>
+                  <td className={td}><HouseLines s={s} ar={ar} value={(h) => h.certificateNumber} /></td>
+                  <td className={td}><HouseLines s={s} ar={ar} value={(h) => h.clientName} /></td>
                   <td className={`${td} font-mono text-[11.5px]`}>{s.mbl}</td>
                   <td className={td}>{s.shippingLine || '—'}</td>
                   <td className={td}>{s.pod || '—'}</td>
@@ -501,11 +584,11 @@ export default function CustomsSuggestionsTab({ lookups = {}, lang = 'en', canCr
                   <td className={`${td} whitespace-nowrap`}>{fmtDate(s.etaDate)}</td>
                   <td className={`${td} whitespace-nowrap`}>{fmtDate(s.ataDate)}</td>
                   <td className={`${td} whitespace-nowrap`}>{fmtDate(s.dateOfFreeTimeEnd)}</td>
-                  <td className={`${td} whitespace-nowrap`}>{fmtDate(s.inspectionDate)}</td>
+                  <td className={td}><StageCell s={s} ar={ar} /></td>
                   {canCreate && (
                     <td className={td}>
                       <div className="flex items-center gap-1.5">
-                        <button type="button" disabled={busyId === s.shipmentId} onClick={() => setApproveTarget(s)}
+                        <button type="button" disabled={busyId === s.shipmentId} onClick={() => openApprove(s)}
                           className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-60">
                           <CheckCircle2 size={12} /> {ar ? 'اعتماد' : 'Approve'}
                         </button>

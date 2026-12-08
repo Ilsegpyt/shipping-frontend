@@ -26,7 +26,7 @@ import { useAuth } from "../../../../auth/AuthContext";
 import customsClearanceService, { CUSTOMS_PERMISSIONS, hasPermission } from "../../../../services/customsClearanceService";
 import C from "../lib/core.js";
 import { cairoStamp } from "../lib/drawerHelpers.js";
-import { exportFinanceHistoryExcel, fetchAllFinanceHistory } from "../lib/financeExportHelper.js";
+import { clientsText, exportFinanceHistoryExcel, fetchAllFinanceHistory } from "../lib/financeExportHelper.js";
 import { apiError, useApp } from "../appContext.js";
 
 // Customs Finance: Open Ocean Import shipments, Cairo dates. Two independent finance requests per shipment:
@@ -602,18 +602,18 @@ export default function FinanceView() {
                               {r.shipmentNumber || <span className="text-slate-400 font-normal">—</span>}
                               <div className="text-[10.5px] font-mono font-normal text-slate-400">{r.mbl}</div>
                             </td>
-                            <td className="py-2.5 px-3 font-semibold text-slate-700" dir="auto">{clientName(r.clientId) || "—"}</td>
+                            <td className="py-2.5 px-3 font-semibold text-slate-700" dir="auto">{clientsText(r, clientName)}</td>
                             <td className="py-2.5 px-3 text-slate-700" dir="auto">{r.shippingLine || <span className="text-slate-300">—</span>}</td>
                             <td className="py-2.5 px-3 whitespace-nowrap">
                               {release ? (
                                 <>
                                   <span className="font-semibold text-slate-800">{date(r.ataDate)}</span>
                                   {r.ataDate && <span className="ms-1.5 text-[10.5px] text-slate-400">{daysSince(r.ataDate)}</span>}
-                                  {r.currentStage && (
-                                    <div className="text-[10.5px] text-slate-400 max-w-[220px] truncate" dir="auto" title={r.currentStage}>
-                                      {r.currentStage}
+                                  {stageLines(r, t).map((line) => (
+                                    <div key={line} className="text-[10.5px] text-slate-400 max-w-[220px] truncate" dir="auto" title={line}>
+                                      {line}
                                     </div>
-                                  )}
+                                  ))}
                                 </>
                               ) : (
                                 <>
@@ -1026,7 +1026,7 @@ function HistoryList({ batches, kind, loading, extras, amount, date }) {
                               {i.shipmentNumber || "—"}
                               <div className="text-[10.5px] font-mono font-normal text-slate-400">{i.mbl}</div>
                             </td>
-                            <td className="py-2 px-3 font-semibold text-slate-700" dir="auto">{clientName(i.clientId) || "—"}</td>
+                            <td className="py-2 px-3 font-semibold text-slate-700" dir="auto">{clientsText(i, clientName)}</td>
                             <td className="py-2 px-3 text-slate-700" dir="auto">{i.shippingLine || "—"}</td>
                             <td className="py-2 px-3 whitespace-nowrap">{date(i.referenceDate)}</td>
                             <td className="py-2 px-3" dir="auto">
@@ -1082,6 +1082,15 @@ function ItemBreakdownRow({ item, name, leadCols, currencies, amount, trailing, 
 }
 
 /* ---------- popups ---------- */
+// Current stage of the shipment; a Consolidation gets one line per distinct stage with its number of houses.
+function stageLines(row, t) {
+  const stages = row.houseStages || [];
+  if (stages.length < 2) return row.currentStage ? [row.currentStage] : [];
+  const counts = new Map();
+  for (const s of stages) if (s) counts.set(s, (counts.get(s) || 0) + 1);
+  return [...counts].map(([s, n]) => t(`${n} of ${stages.length} houses: `, `${n} من ${stages.length} هاوسات: `) + s);
+}
+
 function ModalShell({ title, icon, tone, row, wide = false, onClose, children, footer }) {
   const { fmt } = useApp();
   const { t, clientName } = fmt;
@@ -1111,7 +1120,7 @@ function ModalShell({ title, icon, tone, row, wide = false, onClose, children, f
               </div>
               <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
                 <div className="text-[10px] text-slate-400">{t("Client", "العميل")}</div>
-                <div className="font-bold text-slate-800" dir="auto">{clientName(row.clientId) || "—"}</div>
+                <div className="font-bold text-slate-800" dir="auto">{clientsText(row, clientName)}</div>
               </div>
             </div>
           )}
@@ -1355,7 +1364,7 @@ function BatchApproveModal({ rows, kind, itemNames, amount, onClose, onDone }) {
                   {r.shipmentNumber || "—"}
                   <div className="text-[10.5px] font-mono font-normal text-slate-400">{r.mbl}</div>
                 </td>
-                <td className="py-2 px-3 font-semibold text-slate-700" dir="auto">{clientName(r.clientId) || "—"}</td>
+                <td className="py-2 px-3 font-semibold text-slate-700" dir="auto">{clientsText(r, clientName)}</td>
                 <td className="py-2 px-3 max-w-[260px]" dir="auto">{itemNames(r).join(" · ") || "—"}</td>
                 {currencies.map((c) => (
                   <td key={c} className="py-2 px-3 text-end font-semibold tabular-nums">
