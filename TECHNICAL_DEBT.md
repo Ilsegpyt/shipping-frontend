@@ -4,14 +4,14 @@ Living register of deliberately deferred work. Add a stable ID, priority, status
 
 ## Open items
 
-### TD-001 — Audit legacy CMS URL formats (High)
+### TD-001 — Audit legacy CMS URL formats (High) — [Backend Review Required]
 - **Status:** Open / verification required before production rollout.
 - **Scope:** `src/utils/staticLinkPages.js`, `src/utils/mediaUrl.js`, CMS Link and image fields.
 - **Reason:** The production database and deployment configuration were not included in the frontend archive. New validation rejects protocol-relative, ambiguous normalized paths, unsupported schemes, URL credentials and backslashes. Do not bulk-rewrite stored URLs or add exceptions without evidence.
 - **Risk:** Previously accepted nonstandard URLs may stop working; frontend-only validation cannot establish whether external content is trustworthy.
 - **Acceptance:** Read-only inventory of existing URL formats; test legacy and new links/images in local, preview and staging environments; coordinate any necessary data correction with backend owner before deployment.
 
-### TD-002 — Context-specific image preview policy (Medium)
+### TD-002 — Context-specific image preview policy (Medium) — [Backend Review Required]
 - **Status:** Deferred.
 - **Scope:** `mediaUrl.js`, `RichTextEditor.jsx`, CMS preview/rendering.
 - **Reason:** Preserve existing `blob:` and `data:image/*` support; do not restrict image MIME subtypes or require same-origin blob URLs until actual preview workflows and existing stored content are verified. Image-only usage is not a general-purpose URL safety guarantee.
@@ -32,7 +32,7 @@ Living register of deliberately deferred work. Add a stable ID, priority, status
 - **Risk:** Inconsistent normalization of unusual HTML or src attributes. Empty rejected image URLs may render broken images.
 - **Acceptance:** Review actual stored markup; if needed use a focused inert DOM transformation for image attributes, preserve CMS metadata and re-sanitize final output; verify v1/v2 and news rendering.
 
-### TD-005 — Server-side URL and upload enforcement (High)
+### TD-005 — Server-side URL and upload enforcement (High) — [Backend Review Required]
 - **Status:** Deferred / backend coordination.
 - **Scope:** CMS API validation, upload endpoints, production security headers.
 - **Reason:** This stage is frontend-only. No changes to backend, database, CSP or permitted external domains without coordinating contracts and deployment.
@@ -49,21 +49,21 @@ Living register of deliberately deferred work. Add a stable ID, priority, status
 
 Decision (2026-12-08): Defer Stage 3 and all Operations dashboard-specific changes (FTL, Airport, Ocean Transport, Customs Clearance and related import/export, forms and rendering). Shared utilities must not change Operations behavior without dedicated regression testing. Continue non-Operations security work. Deferred risks remain open; this is not security clearance for production.
 
-### TD-007 — Operations DOM injection (High)
+### TD-007 — Operations DOM injection (High) — [Backend Review Required]
 - **Status:** Deferred by project owner; Stage 3 not completed.
 - **Scope:** `ftlEngine.js`, `ftlDashboardEngine.js`, other Operations renderers.
 - **Reason:** Avoid changes to tightly coupled rendering and business logic in this workstream.
 - **Risk:** Unescaped dynamic dashboard insights, Excel headers, sheet/file names, quality reports and tooltip values may be interpreted as HTML.
 - **Acceptance:** Trace untrusted data to sinks; apply context-specific escaping or safe DOM APIs; test malicious and legitimate values, Arabic/English, filters and editable tables.
 
-### TD-008 — Inline event handlers and legacy rendering (High)
+### TD-008 — Inline event handlers and legacy rendering (High) — [Backend Review Required]
 - **Status:** Deferred.
 - **Scope:** Operations engines and interactive templates.
 - **Reason:** Broad DOMPurify or handler replacement could break existing interactions.
 - **Risk:** Dynamic event-handler contexts and legacy HTML templates complicate injection prevention and CSP adoption.
 - **Acceptance:** Audit handler inputs, migrate incrementally, test all interactive workflows and CSP compatibility.
 
-### TD-009 — Operations print, email and Excel import/export security (High)
+### TD-009 — Operations print, email and Excel import/export security (High) — [Backend Review Required]
 - **Status:** Deferred / review required.
 - **Scope:** Operations report generation, print/email HTML and spreadsheet workflows.
 - **Reason:** Preserve existing report formats and business mappings.
@@ -77,14 +77,14 @@ Decision (2026-12-08): Defer Stage 3 and all Operations dashboard-specific chang
 - **Risk:** Stale duplicated code can confuse maintenance and security audits.
 - **Acceptance:** Verify no references or deployment dependency; remove in a separate commit if approved.
 
-### TD-011 — Operations integration and regression coverage (High)
+### TD-011 — Operations integration and regression coverage (High) — [Backend Review Required]
 - **Status:** Deferred.
 - **Scope:** FTL, Airport, Ocean Transport and Customs Clearance dashboards.
 - **Reason:** Dedicated fixtures and workflow tests are needed before security refactoring.
 - **Risk:** Changes could disrupt shipments, calculations, data entry, permissions or reporting.
 - **Acceptance:** Establish representative test data and cover CRUD, filters, calculations, import/export, permissions and rendering before changes.
 
-### TD-012 — Operations forms, files and authorization review (High)
+### TD-012 — Operations forms, files and authorization review (High) — [Backend Review Required]
 - **Status:** Deferred / future dedicated review; not a confirmed vulnerability finding.
 - **Scope:** Operations-specific forms, uploads, API interactions and role/permission enforcement.
 - **Reason:** Explicit scope exclusion for current security workstream.
@@ -93,23 +93,92 @@ Decision (2026-12-08): Defer Stage 3 and all Operations dashboard-specific chang
 
 ## Stage 4 — non-Operations forms and uploads
 
-### TD-013 — Confirm server-side upload contracts and content verification (High)
+### TD-013 — Confirm server-side upload contracts and content verification (High) — [Backend Review Required]
 - **Status:** Open / backend coordination; extends TD-005.
 - **Scope:** Recruitment CV and CMS image upload (including cropped images).
 - **Reason:** Frontend metadata checks are usability checks, not trustworthy content verification. Backend source/contracts for this revision were not supplied. No new image size limit, format allowlist or SVG prohibition imposed.
 - **Risk:** Spoofed MIME/extension, malicious file content, excessive uploads and unsafe serving policies remain possible unless enforced by the server.
 - **Acceptance:** Confirm server limits, validate signatures and decoded content, review SVG/active-content handling, storage and serving headers, access control and malware scanning; test direct API requests and valid legacy formats.
 
-### TD-014 — Form validation and submission contract alignment (Medium)
+### TD-014 — Form validation and submission contract alignment (Medium) — [Backend Review Required]
 - **Status:** Deferred / review required.
 - **Scope:** Public forms, authentication, customer/user administration outside Operations.
 - **Reason:** Preserve current required fields, phone rules, API mappings and password policies until current server DTOs are confirmed. Public quote and agent submit handlers do not visibly guard concurrent submissions.
 - **Risk:** Inconsistent client/server constraints, duplicate requests; client-side validation cannot enforce authorization or rate limits.
 - **Acceptance:** Review server DTOs, idempotency/rate limits and existing loading behavior; add focused regression tests and avoid shared changes affecting Operations (TD-012).
 
-### TD-015 — Minimize sensitive form error logging (Medium)
+### TD-015 — Minimize sensitive form error logging (Medium) — [Backend Review Required]
 - **Status:** Open / coordinate with authentication and final security review.
 - **Scope:** Public recruitment/contact form handlers and API error logging.
 - **Reason:** Existing handlers log raw errors and sometimes response data; audit logging consumers before changing diagnostics.
 - **Risk:** Error objects may include submitted personal information or request metadata.
 - **Acceptance:** Keep user-facing field errors, avoid logging payloads/tokens/PII, use safe diagnostic summaries and test error handling.
+
+## Stage 5 — authentication and token storage
+
+Stage 5 limits code changes to status-only authentication diagnostics. Raw error logging in other forms remains open under TD-015. No token storage, interceptor, permission or Operations behavior changed.
+
+### TD-016 — Secure impersonation token storage (High) — [Backend Review Required]
+- **Status:** Deferred / open.
+- **Scope:** AuthContext.jsx, authService.js, impersonation and refresh endpoints.
+- **Reason:** Original privileged tokens are stored in sessionStorage; changing storage alone risks breaking impersonation restoration.
+- **Risk:** JavaScript-accessible privileged credentials may be exposed by same-origin injection.
+- **Acceptance:** Agree a server-managed restoration design; verify refresh, reload, expiry, end impersonation, logout and audit records.
+
+### TD-017 — Refresh token queue failure handling (High) — [Backend Review Required]
+- **Status:** Deferred / open.
+- **Scope:** src/services/api.js.
+- **Reason:** Failure clears refreshSubscribers without settling queued promises; shared interceptor changes are deferred to protect Operations.
+- **Risk:** Queued requests can remain pending until navigation; retry behavior may vary.
+- **Acceptance:** Agree refresh failure semantics with backend; reject all queued promises and test concurrent 401s, failures and logout in all portals.
+
+### TD-018 — 401 and 403 authorization handling (High) — [Backend Review Required]
+- **Status:** Deferred / open.
+- **Scope:** src/services/api.js and authorization endpoints.
+- **Reason:** All 403 responses currently trigger login redirection. Backend deactivation and permission contracts are unverified.
+- **Risk:** Valid sessions may be interrupted on permission denial.
+- **Acceptance:** Document status/error codes, test forbidden vs deactivated vs expired sessions, and preserve access enforcement.
+
+### TD-019 — Authentication session cleanup (Medium)
+- **Status:** Deferred / open.
+- **Scope:** src/auth/AuthContext.jsx.
+- **Reason:** sessionStorage.clear() removes unrelated keys; ownership of all keys is not established.
+- **Risk:** Unrelated portal state may be lost or stale session keys may survive a poorly scoped replacement.
+- **Acceptance:** Inventory keys and owners; test logout and impersonation across tabs and all portals before targeted cleanup.
+
+### TD-020 — Refresh cookie security and CSRF review (High) — [Backend Review Required]
+- **Status:** Deferred / open.
+- **Scope:** Refresh, login and logout backend endpoints; deployment settings.
+- **Reason:** Frontend uses credentialed requests; actual server cookie attributes and CSRF controls have not been verified.
+- **Risk:** Cookie misuse, CSRF or refresh replay risk depends on server configuration.
+- **Acceptance:** Verify HttpOnly, Secure, appropriate SameSite, scope, expiry, rotation/revocation, CORS and CSRF protection in staging.
+
+### TD-021 — Authentication integration tests (High) — [Backend Review Required]
+- **Status:** Deferred / open.
+- **Scope:** AuthContext.jsx, authService.js, api.js and backend identity endpoints.
+- **Reason:** No end-to-end evidence for all roles and failure paths; shared auth changes affect Operations.
+- **Risk:** Regressions in session recovery, permissions or impersonation may go undetected.
+- **Acceptance:** Test all roles, login failures, refresh concurrency, expiry, logout, impersonation restoration and unauthorized API access in staging.
+
+## Backend review index
+
+These entries require backend or deployment-owner coordination; they are review requests, not confirmed backend vulnerabilities. Operations entries remain deferred. See the original IDs for full acceptance criteria.
+
+| ID | Backend review required | Scope |
+| --- | --- | --- |
+| TD-001 | CMS stored URL inventory and deployment routing | Shared / non-Operations |
+| TD-002 | Upload policy and persisted media contracts | Shared / non-Operations |
+| TD-005 | Server URL/upload validation and security headers | Shared / non-Operations |
+| TD-007 | Operations data trust boundaries; deferred with Operations | Deferred — Operations |
+| TD-008 | CSP coordination; deferred with Operations | Deferred — Operations |
+| TD-009 | Report/email generation and spreadsheet upload contracts; deferred | Deferred — Operations |
+| TD-011 | Operations integration fixtures and API contracts; deferred | Deferred — Operations |
+| TD-012 | Operations validation and authorization; deferred | Deferred — Operations |
+| TD-013 | File signatures, size limits, serving and access control | Shared / non-Operations |
+| TD-014 | DTO constraints, rate limits and idempotency | Shared / non-Operations |
+| TD-015 | Coordinate server logging and PII handling | Shared / non-Operations |
+| TD-016 | Impersonation token lifecycle and privileged session restoration | Shared / non-Operations |
+| TD-017 | Refresh failure contract; frontend queue fix also needed | Shared / non-Operations |
+| TD-018 | Distinguish forbidden, deactivated and expired sessions | Shared / non-Operations |
+| TD-020 | Cookie flags, refresh rotation, revocation and CSRF | Shared / non-Operations |
+| TD-021 | Authentication integration and authorization regression tests | Shared / non-Operations |
