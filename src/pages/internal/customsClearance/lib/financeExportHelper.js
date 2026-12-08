@@ -84,9 +84,12 @@ const sum = (values) => {
   return known.length ? known.reduce((a, v) => a + Number(v), 0) : "";
 };
 
-/** Client names of a finance row: every client of its houses. */
+/** Client names of a finance row: every client of the shipment for Arrival, the house's client for Release. */
 export const clientsText = (row, clientName, blank = "—") =>
   (row.clientIds?.length ? row.clientIds : [row.clientId]).map((id) => clientName(id)).filter(Boolean).join(" · ") || blank;
+
+/** "2 / 3" for a Release row of a shipment with several houses, otherwise blank. */
+export const houseText = (row) => (row.houseOrdinal && row.houseCount > 1 ? `${row.houseOrdinal} / ${row.houseCount}` : "");
 
 /** Builds and downloads the Excel workbook for the given approval batches. */
 export function exportFinanceHistoryExcel({ batches, kind, clientName, fileTag = "" }) {
@@ -122,6 +125,7 @@ export function exportFinanceHistoryExcel({ batches, kind, clientName, fileTag =
     { header: "Reference #", width: 20, value: (r) => r.batch.referenceNumber },
     { header: "Approved At (Cairo)", width: 22, value: (r) => stamp(r.batch.approvedAtUtc) },
     { header: "Shipment #", width: 14, value: (r) => r.shipment.shipmentNumber || "" },
+    ...(shipmentRows.some((r) => houseText(r.shipment)) ? [{ header: "House", width: 9, value: (r) => houseText(r.shipment) }] : []),
     { header: "Client", width: 28, value: (r) => clientsText(r.shipment, clientName, "") },
     { header: "MB/L", width: 20, value: (r) => r.shipment.mbl },
     { header: "Shipping Line", width: 20, value: (r) => r.shipment.shippingLine || "" },

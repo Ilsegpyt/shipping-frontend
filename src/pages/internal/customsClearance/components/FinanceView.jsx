@@ -26,11 +26,11 @@ import { useAuth } from "../../../../auth/AuthContext";
 import customsClearanceService, { CUSTOMS_PERMISSIONS, hasPermission } from "../../../../services/customsClearanceService";
 import C from "../lib/core.js";
 import { cairoStamp } from "../lib/drawerHelpers.js";
-import { clientsText, exportFinanceHistoryExcel, fetchAllFinanceHistory } from "../lib/financeExportHelper.js";
+import { clientsText, exportFinanceHistoryExcel, fetchAllFinanceHistory, houseText } from "../lib/financeExportHelper.js";
 import { apiError, useApp } from "../appContext.js";
 
-// Customs Finance: Open Ocean Import shipments, Cairo dates. Two independent finance requests per shipment:
-//   Arrival (DTHC, by ETA) and Release (customs release, by ATA + current stage). Rules live in the API
+// Customs Finance: Open Ocean Import shipments, Cairo dates. Independent finance requests:
+//   Arrival (DTHC, by ETA), one per shipment, and Release (customs release, by ATA + current stage), one per house. Rules live in the API
 //   (GET /finance?kind=…&tab=…):
 //   Forecast   Arrival: Today <= ETA <= Today + 15 · Release: ATA <= Today <= ATA + 15 and a release stage
 //   Request    Arrival: ETA = tomorrow, kept as overdue until a decision · Release: stage "Customs Pricing has been completed…"; plus restored / due deferred
@@ -600,6 +600,7 @@ export default function FinanceView() {
                             )}
                             <td className="py-2.5 px-3 font-bold text-slate-800" dir="auto">
                               {r.shipmentNumber || <span className="text-slate-400 font-normal">—</span>}
+                              <HouseTag row={r} t={t} />
                               <div className="text-[10.5px] font-mono font-normal text-slate-400">{r.mbl}</div>
                             </td>
                             <td className="py-2.5 px-3 font-semibold text-slate-700" dir="auto">{clientsText(r, clientName)}</td>
@@ -609,11 +610,11 @@ export default function FinanceView() {
                                 <>
                                   <span className="font-semibold text-slate-800">{date(r.ataDate)}</span>
                                   {r.ataDate && <span className="ms-1.5 text-[10.5px] text-slate-400">{daysSince(r.ataDate)}</span>}
-                                  {stageLines(r, t).map((line) => (
-                                    <div key={line} className="text-[10.5px] text-slate-400 max-w-[220px] truncate" dir="auto" title={line}>
-                                      {line}
+                                  {r.currentStage && (
+                                    <div className="text-[10.5px] text-slate-400 max-w-[220px] truncate" dir="auto" title={r.currentStage}>
+                                      {r.currentStage}
                                     </div>
-                                  ))}
+                                  )}
                                 </>
                               ) : (
                                 <>
@@ -759,7 +760,7 @@ export default function FinanceView() {
           {/* Pager */}
           <div className="p-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <span>
-              {fmtN(answer.totalCount)} {isHistory ? t("batches", "دفعة") : t("shipments", "شحنة")}
+              {fmtN(answer.totalCount)} {isHistory ? t("batches", "دفعة") : release ? t("houses", "هاوس") : t("shipments", "شحنة")}
               {showSelect && selectedRows.length > 0 && (
                 <span className="ms-2 font-semibold text-emerald-700">
                   · {fmtN(selectedRows.length)} {t("selected", "مختارة")}
@@ -827,8 +828,8 @@ export default function FinanceView() {
           onDone={(batch) =>
             done(
               t(
-                `Batch ${formatRef(batch?.referenceNumber)} approved: ${selectedRows.length} shipment(s) moved to History.`,
-                `الدفعة ${formatRef(batch?.referenceNumber)} اتعتمدت: ${fmtN(selectedRows.length)} شحنة اتنقلت للسجل.`,
+                `Batch ${formatRef(batch?.referenceNumber)} approved: ${selectedRows.length} request(s) moved to History.`,
+                `الدفعة ${formatRef(batch?.referenceNumber)} اتعتمدت: ${fmtN(selectedRows.length)} طلب اتنقل للسجل.`,
               ),
             )
           }
@@ -1024,6 +1025,7 @@ function HistoryList({ batches, kind, loading, extras, amount, date }) {
                           <tr>
                             <td className="py-2 px-3 font-bold text-slate-800" dir="auto">
                               {i.shipmentNumber || "—"}
+                              <HouseTag row={i} t={t} />
                               <div className="text-[10.5px] font-mono font-normal text-slate-400">{i.mbl}</div>
                             </td>
                             <td className="py-2 px-3 font-semibold text-slate-700" dir="auto">{clientsText(i, clientName)}</td>
@@ -1082,13 +1084,14 @@ function ItemBreakdownRow({ item, name, leadCols, currencies, amount, trailing, 
 }
 
 /* ---------- popups ---------- */
-// Current stage of the shipment; a Consolidation gets one line per distinct stage with its number of houses.
-function stageLines(row, t) {
-  const stages = row.houseStages || [];
-  if (stages.length < 2) return row.currentStage ? [row.currentStage] : [];
-  const counts = new Map();
-  for (const s of stages) if (s) counts.set(s, (counts.get(s) || 0) + 1);
-  return [...counts].map(([s, n]) => t(`${n} of ${stages.length} houses: `, `${n} من ${stages.length} هاوسات: `) + s);
+// "House 2 / 3" on Release rows of a shipment with several houses (each house has its own request).
+function HouseTag({ row, t }) {
+  const text = houseText(row);
+  return text ? (
+    <span className="ms-1.5 px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-800 text-[10.5px] font-semibold whitespace-nowrap">
+      {t("House", "هاوس")} <bdi>{text}</bdi>
+    </span>
+  ) : null;
 }
 
 function ModalShell({ title, icon, tone, row, wide = false, onClose, children, footer }) {
@@ -1116,7 +1119,10 @@ function ModalShell({ title, icon, tone, row, wide = false, onClose, children, f
             <div className="grid grid-cols-2 gap-2.5">
               <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
                 <div className="text-[10px] text-slate-400">{t("Shipment #", "رقم العملية")}</div>
-                <div className="font-bold text-slate-800" dir="auto">{row.shipmentNumber || "—"}</div>
+                <div className="font-bold text-slate-800" dir="auto">
+                  {row.shipmentNumber || "—"}
+                  <HouseTag row={row} t={t} />
+                </div>
               </div>
               <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
                 <div className="text-[10px] text-slate-400">{t("Client", "العميل")}</div>
@@ -1184,7 +1190,7 @@ function ApproveModal({ row, kind, onClose, onDone }) {
         </>
       }
     >
-      <p className="text-slate-600">{t("The shipment moves to Approved Requests and leaves the request list.", "الشحنة هتتنقل للطلبات المعتمدة وتخرج من قائمة الطلبات.")}</p>
+      <p className="text-slate-600">{t("The request moves to Approved Requests and leaves the request list.", "الطلب هيتنقل للطلبات المعتمدة ويخرج من قائمة الطلبات.")}</p>
       <label className="block space-y-1">
         <span className="font-semibold text-slate-600">{t("Note (optional)", "ملاحظة (اختياري)")}</span>
         <textarea rows={2} maxLength={500} dir="auto" value={note} onChange={(e) => setNote(e.target.value)} className={NOTE_CLASS} />
@@ -1295,7 +1301,7 @@ function BatchApproveModal({ rows, kind, itemNames, amount, onClose, onDone }) {
     setBusy(true);
     setError("");
     try {
-      const batch = await customsClearanceService.approveFinanceBatch({ kind, shipmentIds: rows.map((r) => r.id), note });
+      const batch = await customsClearanceService.approveFinanceBatch({ kind, ids: rows.map((r) => r.id), note });
       onDone(batch);
     } catch (err) {
       setError(apiError(err, "Could not approve the batch."));
@@ -1327,8 +1333,8 @@ function BatchApproveModal({ rows, kind, itemNames, amount, onClose, onDone }) {
     >
       <p className="text-slate-600">
         {t(
-          `${rows.length} shipment(s) will be confirmed under one reference number and move from Approved Requests to History.`,
-          `${fmtN(rows.length)} شحنة هتتأكد تحت رقم مرجعي واحد وتتنقل من الطلبات المعتمدة للسجل.`,
+          `${rows.length} request(s) will be confirmed under one reference number and move from Approved Requests to History.`,
+          `${fmtN(rows.length)} طلب هيتأكد تحت رقم مرجعي واحد ويتنقل من الطلبات المعتمدة للسجل.`,
         )}
       </p>
 
@@ -1362,6 +1368,7 @@ function BatchApproveModal({ rows, kind, itemNames, amount, onClose, onDone }) {
               <tr key={r.id}>
                 <td className="py-2 px-3 font-bold text-slate-800" dir="auto">
                   {r.shipmentNumber || "—"}
+                  <HouseTag row={r} t={t} />
                   <div className="text-[10.5px] font-mono font-normal text-slate-400">{r.mbl}</div>
                 </td>
                 <td className="py-2 px-3 font-semibold text-slate-700" dir="auto">{clientsText(r, clientName)}</td>
@@ -1552,8 +1559,8 @@ function AmountsModal({ row, kind, onClose, onDone }) {
       <p className="text-slate-600">
         {release
           ? t(
-              "Each item has its own amounts; leave a field blank for no amount. Shipment totals are the sum of the items.",
-              "كل بند ليه مبالغه الخاصة؛ سيب الخانة فاضية لو مفيش مبلغ. إجمالي الشحنة هو مجموع البنود.",
+              "Each item has its own amounts; leave a field blank for no amount. The total is the sum of the items.",
+              "كل بند ليه مبالغه الخاصة؛ سيب الخانة فاضية لو مفيش مبلغ. الإجمالي هو مجموع البنود.",
             )
           : t("Leave a field blank for no amount.", "سيب الخانة فاضية لو مفيش مبلغ.")}
       </p>
@@ -1671,7 +1678,7 @@ function AmountsModal({ row, kind, onClose, onDone }) {
 
         {release && !items.length && (
           <div className="py-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-slate-400 italic">
-            {t("No items: saving clears this shipment's amounts.", "مفيش بنود: الحفظ هيمسح مبالغ الشحنة دي.")}
+            {t("No items: saving clears these amounts.", "مفيش بنود: الحفظ هيمسح المبالغ دي.")}
           </div>
         )}
       </div>
@@ -1690,7 +1697,7 @@ function AmountsModal({ row, kind, onClose, onDone }) {
 
       {release && items.length > 1 && (
         <div className="p-3 rounded-xl border border-emerald-100 bg-emerald-50/60">
-          <div className="text-[10.5px] font-bold uppercase text-emerald-800 mb-1">{t("Shipment total", "إجمالي الشحنة")}</div>
+          <div className="text-[10.5px] font-bold uppercase text-emerald-800 mb-1">{t("Total", "الإجمالي")}</div>
           {totalCodes.length ? (
             <div className="flex flex-wrap gap-1.5">
               {totalCodes.map((c) => (

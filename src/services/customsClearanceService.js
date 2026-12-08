@@ -167,6 +167,7 @@ const customsClearanceService = {
     },
 
     // Customs Finance (Open Ocean Import, Cairo dates). kind: Arrival | Release; tab: Forecast | Request | Approved | Excluded.
+    // A row id is the shipment id for Arrival and the house id for Release (one row per house); every action below takes that id.
     // Answer: { items, totalCount, pageNumber, pageSize, today, kind, totals: { egp, eur, usd, extraTotals }, activeExtraCurrencies }.
     getFinance: async ({ kind = 'Arrival', tab = 'Forecast', pageNumber = 1, pageSize = 20, search = '', signal } = {}) => {
         const params = { kind, tab, pageNumber, pageSize };
@@ -218,10 +219,10 @@ const customsClearanceService = {
     },
 
     // Approved Requests -> History. Answer: the created batch (with referenceNumber).
-    approveFinanceBatch: async ({ kind = 'Arrival', shipmentIds = [], note = '' }) => {
+    approveFinanceBatch: async ({ kind = 'Arrival', ids = [], note = '' }) => {
         const response = await api.post('/api/customs-clearance/finance/batches/approve', {
             kind,
-            shipmentIds,
+            ids,
             note: note.trim() || null,
         });
         return response.data;
