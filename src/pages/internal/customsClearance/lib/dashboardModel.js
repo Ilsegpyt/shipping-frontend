@@ -1,20 +1,22 @@
 import C from "./core.js";
 import A from "./analytics.js";
+import { houseValues } from "./houseRows.js";
 
 // API rows keep report-specific fields in their details object: always read them with C.value.
+// A shipment with several houses matches a client or a per-house date when any of its houses does.
 // `skip` leaves one dashFilter key out (chart cross-filtering): a dashFilter key, or "dates" for from/to.
 export function dashboardRows(rows, d, skip = "") {
   return rows.filter((r) => {
     const useDates = skip !== "dates" && (d.from || d.to);
-    const day = useDates ? String(C.value(r, d.basis) ?? "").slice(0, 10) : "";
+    const days = useDates ? houseValues(r, d.basis).map((v) => String(v ?? "").slice(0, 10)) : [];
     return (
-      (skip === "clientId" || !d.clientId || C.id(r.clientId) === C.id(d.clientId)) &&
+      (skip === "clientId" || !d.clientId || houseValues(r, "clientId").some((id) => C.id(id) === C.id(d.clientId))) &&
       (skip === "status" || !d.status || r.status === d.status) &&
       (skip === "clearanceType" || !d.clearanceType || C.value(r, "clearanceType") === d.clearanceType) &&
       (skip === "certificationType" || !d.certificationType || C.value(r, "certificationType") === d.certificationType) &&
       (skip === "port" || !d.port || C.value(r, "pod") === d.port) &&
       (skip === "shippingLine" || !d.shippingLine || C.value(r, "shippingLine") === d.shippingLine) &&
-      (!useDates || (day && (!d.from || day >= d.from) && (!d.to || day <= d.to)))
+      (!useDates || days.some((day) => day && (!d.from || day >= d.from) && (!d.to || day <= d.to)))
     );
   });
 }
@@ -82,11 +84,11 @@ export function dashboardModel(k, rows, fmt, cross = null) {
   const crossDistribution = (chartId, key, filterKey, pretty = optionLabel) => {
     const vr = view(chartId);
     const buckets = A.breakdown(vr, key);
+    const raw = vr.flatMap((r) => houseValues(r, key));
     // breakdown groups case-insensitively; the filter compares the raw value, so keep a raw value of each bucket.
     const keys = buckets.map(([v]) => {
       if (v === null) return null;
-      const hit = vr.find((r) => C.id(C.value(r, key)) === C.id(v));
-      return hit ? C.value(hit, key) : v;
+      return raw.find((x) => C.id(x) === C.id(v)) ?? v;
     });
     return {
       data: buckets.map(([v, n]) => [v === null ? notRecorded : pretty(v), n]),
@@ -187,7 +189,7 @@ export function dashboardModel(k, rows, fmt, cross = null) {
       title: t("Recorded current stage", "المرحلة الحالية المسجلة"),
       sub: t("Entered stage only; no inferred customs progression", "المرحلة المُدخلة فقط؛ بدون استنتاج مراحل التخليص"),
       type: "bar",
-      data: A.breakdown(rows.map((r) => ({ ...r, currentStage: placeholder.includes(C.norm(C.value(r, "currentStage"))) ? "" : C.value(r, "currentStage") })), "currentStage")
+      data: A.breakdown(rows, "currentStage", (v) => (placeholder.includes(C.norm(v)) ? "" : v))
         .map(([v, n]) => [v === null ? notRecorded : v, n]),
       span: 6,
     });

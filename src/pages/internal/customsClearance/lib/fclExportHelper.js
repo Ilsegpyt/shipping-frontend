@@ -2,6 +2,8 @@ import * as XLSX from "xlsx-js-style";
 import customsClearanceService from "../../../../services/customsClearanceService";
 import C from "./core.js";
 import { statusField } from "./format.js";
+import { clientNamesOf, houseValues, houseViews, isHouseField } from "./houseRows.js";
+import { hasHouses, withTypeFields } from "./shipmentTypes.js";
 
 // Exact FCL Excel solid group fill & font colors mapped to Customs Clearance groups (0..3) + Status (4)
 export const CUSTOMS_EXCEL_GROUP_COLORS = {
@@ -27,7 +29,9 @@ export const DEFAULT_EXCLUDED_CUSTOMS_COLS = new Set(["status"]);
 // Base optimal pixel widths per Customs Clearance column for Outlook/Word email tables
 const BASE_EMAIL_COL_WIDTHS = {
   shipmentNumber: 80,
+  shipmentType: 95,
   clientId: 135,
+  factory: 110,
   certificateNumber: 100,
   customsDeclarations: 110,
   acidNumber: 135,
@@ -67,7 +71,8 @@ const BASE_EMAIL_COL_WIDTHS = {
 
 /** Returns all exportable columns for a Customs Clearance report type, including Status. */
 export function getCustomsExportFields(reportType) {
-  const fields = C.reportFields(reportType || "OceanImport");
+  const kind = reportType || "OceanImport";
+  const fields = withTypeFields(kind, C.reportFields(kind));
   return [...fields, { ...statusField(), group: 4 }];
 }
 
@@ -120,13 +125,15 @@ export function getShipmentFilterDate(shipment) {
 
 /** Builds searchable haystack text for a Customs Clearance shipment inside the export/email modals. */
 export function getShipmentSearchText(shipment, fmt) {
+  const each = (key) => houseValues(shipment, key);
   const parts = [
     shipment.shipmentNumber,
-    shipment.certificateNumber,
-    fmt.clientName(shipment.clientId),
-    C.value(shipment, "acidNumber"),
+    ...each("certificateNumber"),
+    clientNamesOf(shipment, fmt),
+    ...each("factory"),
+    ...each("acidNumber"),
     C.value(shipment, "mbl"),
-    C.value(shipment, "hbl"),
+    ...each("hbl"),
     C.value(shipment, "bookingNumber"),
     C.value(shipment, "commercialInvoiceNumber"),
     C.value(shipment, "shippingLine"),
@@ -134,10 +141,10 @@ export function getShipmentSearchText(shipment, fmt) {
     C.value(shipment, "pol"),
     C.value(shipment, "terminal"),
     C.value(shipment, "customsArea"),
-    C.value(shipment, "commodity"),
-    C.value(shipment, "missingDocs"),
-    C.value(shipment, "currentStage"),
-    shipment.latestUpdate,
+    ...each("commodity"),
+    ...each("missingDocs"),
+    ...each("currentStage"),
+    ...each("latestUpdate"),
     ...C.containerParts(shipment).map((t) => fmt.optionLabel(t)),
   ];
   return parts.filter(Boolean).join(" ").toLowerCase();
@@ -153,7 +160,7 @@ export function getShipmentChecklistMeta(shipment, fmt) {
     shipment.shipmentNumber ||
     "N/A";
   const shipNo = shipment.shipmentNumber && shipment.shipmentNumber !== docRef ? shipment.shipmentNumber : "";
-  const clientName = fmt.clientName(shipment.clientId) || "Unknown";
+  const clientName = clientNamesOf(shipment, fmt) || "Unknown";
   const dateText = formatChecklistDate(
     shipment.createdAtUtc ||
       C.value(shipment, "etaDate") ||
@@ -218,11 +225,25 @@ export async function fetchAllCustomsShipments({ reportType, status = "Open", se
  *   returns 1 single row (1 cell).
  * - Split containers with > 1 distinct container type value (and containerType column is included):
  *   expands into 1 row per container, so containerType unmerges and all other shipment columns merge vertically.
+ * - Several houses (and a per-house column is included): 1 row per house. Per-house columns unmerge, the rest merge
+ *   vertically, and mixed container types share one merged cell.
+ * `merged(key)` tells whether a column is merged over the shipment's rows.
  */
-export function expandShipmentForExport(shipment, includeContainerType = true) {
+export function expandShipmentForExport(shipment, chosenCols) {
   if (!shipment) return [];
   if (shipment.reportType === "Domestic") {
-    return [{ shipment, containerTypeValue: "", rowSpan: 1, subIdx: 0 }];
+    return [{ shipment, containerTypeValue: "", subIdx: 0, merged: () => false }];
+  }
+
+  const includeContainerType = chosenCols.some((c) => c.key === "containerType");
+  if (hasHouses(shipment) && chosenCols.some((c) => isHouseField(c.key))) {
+    const types = [...new Set(C.containerParts(shipment).filter(Boolean))];
+    return houseViews(shipment).map((view, idx) => ({
+      shipment: view,
+      containerTypeValue: types,
+      subIdx: idx,
+      merged: (key) => !isHouseField(key),
+    }));
   }
 
   const parts = C.containerParts(shipment);
@@ -234,13 +255,13 @@ export function expandShipmentForExport(shipment, includeContainerType = true) {
       return parts.map((part, idx) => ({
         shipment,
         containerTypeValue: part,
-        rowSpan: parts.length,
         subIdx: idx,
+        merged: (key) => key !== "containerType",
       }));
     }
   }
 
-  return [{ shipment, containerTypeValue: parts[0] || "", rowSpan: 1, subIdx: 0 }];
+  return [{ shipment, containerTypeValue: parts[0] || "", subIdx: 0, merged: () => false }];
 }
 
 /** Formats a single Customs Clearance cell value cleanly for Excel or HTML email. */
@@ -250,6 +271,7 @@ export function formatCustomsCellValue(shipment, containerTypeValue, field, fmt,
   if (C.inactive(shipment.reportType, field.key, shipment)) return "";
 
   if (field.key === "containerType") {
+    if (Array.isArray(containerTypeValue)) return containerTypeValue.map(fmt.optionLabel).join(" + ");
     return containerTypeValue ? fmt.optionLabel(containerTypeValue) : "";
   }
 
@@ -257,6 +279,7 @@ export function formatCustomsCellValue(shipment, containerTypeValue, field, fmt,
   if (raw === null || raw === undefined || raw === "") return "";
 
   if (field.key === "clientId") return fmt.clientName(raw);
+  if (field.key === "shipmentType") return fmt.display(raw, field);
   if (field.key === "clearanceType") return fmt.clearanceName(raw);
   if (field.key === "certificationType") return fmt.certificationName(raw);
   if (field.key === "track") return fmt.trackLabel(String(raw));
@@ -295,26 +318,26 @@ export function downloadCustomsExcel({ reportType, status = "Open", shipments, c
   // 1. Single header row (clean English titles, matching FCL Excel format)
   wsData.push(chosenCols.map((c) => c.en));
 
-  const hasContainerType = chosenCols.some((c) => c.key === "containerType");
   let currentRowIdx = 1;
 
   shipments.forEach((shipment) => {
-    const subRows = expandShipmentForExport(shipment, hasContainerType);
+    const subRows = expandShipmentForExport(shipment, chosenCols);
     const rowSpan = subRows.length;
     const startRow = currentRowIdx;
 
-    subRows.forEach(({ shipment: s, containerTypeValue }) => {
+    subRows.forEach(({ shipment: s, containerTypeValue, subIdx, merged }) => {
+      // Cells hidden under a merge stay blank for houses, so summing a column does not repeat the shipment.
       const rowCells = chosenCols.map((c) =>
-        formatCustomsCellValue(s, containerTypeValue, c, fmt, { forExcel: true }),
+        subIdx && merged(c.key) && hasHouses(s) ? "" : formatCustomsCellValue(s, containerTypeValue, c, fmt, { forExcel: true }),
       );
       wsData.push(rowCells);
       currentRowIdx++;
     });
 
-    // Merge all shipment-level columns when split across > 1 differing container rows
+    // Merge all shipment-level columns when split across > 1 rows (differing containers or houses)
     if (rowSpan > 1) {
       chosenCols.forEach((c, cIdx) => {
-        if (c.key !== "containerType") {
+        if (subRows[0].merged(c.key)) {
           merges.push({
             s: { r: startRow, c: cIdx },
             e: { r: startRow + rowSpan - 1, c: cIdx },
@@ -431,24 +454,22 @@ export function buildCustomsEmailContent({ shipments, chosenCols, subject, messa
     </thead>
   `;
 
-  const hasContainerType = chosenCols.some((c) => c.key === "containerType");
-
   const tbodyHtml = `
     <tbody>
       ${shipments
         .map((shipment, shipIdx) => {
-          const subRows = expandShipmentForExport(shipment, hasContainerType);
+          const subRows = expandShipmentForExport(shipment, chosenCols);
           const rowSpan = subRows.length;
           const isEvenShip = shipIdx % 2 === 0;
           const shipBg = isEvenShip ? "#ffffff" : "#f8fafc";
 
           return subRows
-            .map(({ shipment: s, containerTypeValue, subIdx }) => {
+            .map(({ shipment: s, containerTypeValue, subIdx, merged }) => {
               const isFirstRow = subIdx === 0;
 
               const cells = chosenCols
                 .map((c) => {
-                  const shouldMerge = rowSpan > 1 && c.key !== "containerType";
+                  const shouldMerge = rowSpan > 1 && merged(c.key);
                   if (shouldMerge && !isFirstRow) return null;
 
                   const cellVal = formatCustomsCellValue(s, containerTypeValue, c, fmt, { forExcel: false });

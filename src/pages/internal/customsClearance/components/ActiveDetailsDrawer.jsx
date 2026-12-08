@@ -3,7 +3,8 @@ import { Check, Copy, Eye, FileSpreadsheet, History, Lock, Mail, Plus, RefreshCw
 import { useAuth } from "../../../../auth/AuthContext";
 import { CUSTOMS_PERMISSIONS, hasPermission } from "../../../../services/customsClearanceService";
 import C from "../lib/core.js";
-import { HOUSE_FIELD_KEYS, hasHouses, withTypeFields } from "../lib/shipmentTypes.js";
+import { isHouseField } from "../lib/houseRows.js";
+import { hasHouses, withTypeFields } from "../lib/shipmentTypes.js";
 import { TYPE_BADGE, cairoStamp, containerInfo, docNumber } from "../lib/drawerHelpers.js";
 import { alertBadge, alertTone } from "../lib/alertText.js";
 import { copyText } from "../lib/exporters.js";
@@ -12,6 +13,7 @@ import { rowsClipboardText } from "./actions.jsx";
 import { ExcelExportDialog } from "./dialogs/ExportDialog.jsx";
 import MailDialog from "./dialogs/MailDialog.jsx";
 import { CopyFallbackDialog } from "./dialogs/TableDialogs.jsx";
+import { HouseBlocks } from "./HousesSection.jsx";
 
 // Shown in their own sections (containers / pieces, updates log), not as info cards.
 const NOT_CARDS = new Set(["numberOfContainers", "containerType", "numberOfPieces", "latestUpdate"]);
@@ -142,10 +144,8 @@ export default function ActiveDetailsDrawer({ row: r, onClose }) {
   const alertLevel = { etaDate: alerts.eta, dateOfFreeTimeEnd: alerts.freeTime };
   const info = containerInfo(r);
   const multiHouse = k === "OceanImport" && hasHouses(r);
-  const allCards = withTypeFields(k, C.reportFields(k));
   // A Consolidation lists its per-house fields in the Houses section.
-  const cards = allCards.filter((f) => !NOT_CARDS.has(f.key) && !(multiHouse && HOUSE_FIELD_KEYS.includes(f.key)));
-  const houseCards = allCards.filter((f) => HOUSE_FIELD_KEYS.includes(f.key));
+  const cards = withTypeFields(k, C.reportFields(k)).filter((f) => !NOT_CARDS.has(f.key) && !(multiHouse && isHouseField(f.key)));
   const doc = docNumber(r);
   const subtitle = [r.shipmentNumber, doc !== "—" && doc !== r.shipmentNumber ? doc : null].filter(Boolean).join(" · ") || "—";
 
@@ -332,18 +332,7 @@ export default function ActiveDetailsDrawer({ row: r, onClose }) {
             {multiHouse && (
               <section className="space-y-3">
                 <SectionTitle>{t("Houses", "الهاوسات")}</SectionTitle>
-                {r.houses.map((h) => (
-                  <div key={h.id} className="rounded-2xl border border-slate-200 p-3 space-y-2">
-                    <div className="text-xs font-bold text-sky-800">{t(`House ${h.ordinal}`, `هاوس ${h.ordinal}`)}</div>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-                      {houseCards.map((f) => (
-                        <InfoCard key={f.key} label={label(f)} wide={f.type === "note" || f.key === "currentStage"}>
-                          {display(h[f.key], f)}
-                        </InfoCard>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+                <HouseBlocks row={r} Card={InfoCard} grid="grid grid-cols-2 md:grid-cols-4 gap-2.5" />
               </section>
             )}
 

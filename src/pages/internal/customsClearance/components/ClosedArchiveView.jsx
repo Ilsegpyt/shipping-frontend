@@ -3,12 +3,15 @@ import { CheckCircle2, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, History,
 import { useAuth } from "../../../../auth/AuthContext";
 import customsClearanceService, { CUSTOMS_PERMISSIONS, hasPermission, isSuperAdminUser } from "../../../../services/customsClearanceService";
 import C from "../lib/core.js";
+import { clientNamesOf, isHouseField } from "../lib/houseRows.js";
+import { hasHouses, withTypeFields } from "../lib/shipmentTypes.js";
 import { PAGE_SIZES } from "../lib/format.js";
 import { userIdOf } from "../lib/softLock.js";
 import { apiError, useApp } from "../appContext.js";
 import { ExcelExportDialog } from "./dialogs/ExportDialog.jsx";
 import { ConfirmDialog } from "./dialogs/TableDialogs.jsx";
 import MailDialog from "./dialogs/MailDialog.jsx";
+import { HouseBlocks, HousesBadge } from "./HousesSection.jsx";
 
 // Same report order as the spec; the API lists one report type at a time (no "All").
 const REPORTS = ["OceanImport", "Domestic", "OceanExport"];
@@ -155,7 +158,7 @@ const docNumber = (r) =>
 /** Closed shipments archive (FCL delivered-archive layout). Loads only while it is shown. */
 export default function ClosedArchiveView({ onBack }) {
   const { fmt, lang, kind, allowedReportTypes, openDialog, closeDialog, toast } = useApp();
-  const { t, fmtN, name, clientName, optionLabel } = fmt;
+  const { t, fmtN, name, optionLabel } = fmt;
   const ar = lang === "ar";
   const { user } = useAuth();
 
@@ -518,8 +521,14 @@ export default function ClosedArchiveView({ onBack }) {
                         <td className="py-3 px-3 font-mono text-[11px] font-semibold text-slate-800">{docNumber(r)}</td>
                         <td className="py-3 px-3">
                           <div className="flex flex-col">
-                            <span className="font-bold text-slate-800">{clientName(r.clientId) || "—"}</span>
+                            <span
+                              className={"font-bold text-slate-800" + (hasHouses(r) ? " max-w-[300px] whitespace-normal line-clamp-2" : "")}
+                              title={hasHouses(r) ? clientNamesOf(r, fmt) : undefined}
+                            >
+                              {clientNamesOf(r, fmt) || "—"}
+                            </span>
                             {line && <span className="text-[11px] text-slate-500">{line}</span>}
+                            <HousesBadge row={r} />
                           </div>
                         </td>
                         <td className="py-3 px-3">
@@ -634,14 +643,17 @@ const SHOWN = new Set([
 ]);
 
 function ClosedDetailsDrawer({ row: r, onClose, onHistory, blocked }) {
-  const { fmt, lang, getUpdates, openDialog, dialog } = useApp();
-  const { t, fmtN, name, clientName, optionLabel, label, display, stamp } = fmt;
+  const { fmt, lang, getUpdates, openDialog, dialog, updatesCtx } = useApp();
+  const { t, fmtN, name, optionLabel, label, display, stamp } = fmt;
   const ar = lang === "ar";
   const k = r.reportType;
   const info = containerInfo(r);
+  // Per-house fields and updates of a multi-house shipment are in the Houses section.
+  const multiHouse = hasHouses(r);
   const [logs, setLogs] = useState({ items: [], loading: true, error: "" });
 
   useEffect(() => {
+    if (multiHouse) return;
     let alive = true;
     getUpdates(r.id).then((res) => {
       if (alive) setLogs(res.ok ? { items: res.value || [], loading: false, error: "" } : { items: [], loading: false, error: res.error });
@@ -649,22 +661,22 @@ function ClosedDetailsDrawer({ row: r, onClose, onHistory, blocked }) {
     return () => {
       alive = false;
     };
-  }, [r.id, getUpdates]);
+  }, [r.id, multiHouse, getUpdates]);
 
   // Escape closes the drawer, unless a dialog or status history drawer is open above it.
   useEffect(() => {
-    if (blocked || dialog) return;
+    if (blocked || dialog || updatesCtx) return;
     const onKey = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, blocked, dialog]);
+  }, [onClose, blocked, dialog, updatesCtx]);
 
   const v = (key) => C.value(r, key);
   const port =
     k === "OceanExport" ? [v("pol"), v("pod")].filter(Boolean).map(optionLabel).join(" → ") : v("pod") ? optionLabel(v("pod")) : "";
   const blOrBooking = k === "OceanExport" ? v("bookingNumber") : v("mbl");
   const eta = v("etaDate");
-  const extra = C.reportFields(k).filter((f) => !SHOWN.has(f.key));
+  const extra = withTypeFields(k, C.reportFields(k)).filter((f) => !SHOWN.has(f.key) && !(multiHouse && isHouseField(f.key)));
 
   return (
     <div
@@ -769,16 +781,20 @@ function ClosedDetailsDrawer({ row: r, onClose, onHistory, blocked }) {
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
             <SectionTitle>{t("Shipment & Master Info", "بيانات الشحنة الأساسية")}</SectionTitle>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-              <Card label={t("Client", "العميل")}>{clientName(r.clientId) || "—"}</Card>
+              <Card label={t("Client", "العميل")}>{clientNamesOf(r, fmt) || "—"}</Card>
               <Card label={t("Shipping Line", "الخط الملاحي")}>{v("shippingLine") || "—"}</Card>
               <Card label={k === "OceanExport" ? t("Port (POL → POD)", "الميناء (التحميل ← الوصول)") : t("Port", "الميناء")}>{port || "—"}</Card>
               <Card label={k === "OceanExport" ? t("Booking", "رقم الحجز") : t("MBL", "البوليصة الرئيسية")}>
                 <span className="font-mono">{blOrBooking || "—"}</span>
               </Card>
-              <Card label={t("Certificate No.", "رقم الشهادة")}>{r.certificateNumber || "—"}</Card>
-              <Card label={t("ACID #", "رقم ACID")}>
-                <span className="font-mono">{v("acidNumber") || "—"}</span>
-              </Card>
+              {!multiHouse && (
+                <>
+                  <Card label={t("Certificate No.", "رقم الشهادة")}>{r.certificateNumber || "—"}</Card>
+                  <Card label={t("ACID #", "رقم ACID")}>
+                    <span className="font-mono">{v("acidNumber") || "—"}</span>
+                  </Card>
+                </>
+              )}
               <Card label={t("ETA", "تاريخ الوصول المتوقع")}>{eta ? display(eta, { key: "etaDate", type: "date" }) : "—"}</Card>
               <Card label={t("Status", "الحالة")}>
                 <span className="inline-flex items-center gap-1.5 text-emerald-700">
@@ -870,8 +886,16 @@ function ClosedDetailsDrawer({ row: r, onClose, onHistory, blocked }) {
             )}
           </div>
 
+          {/* Houses of a Consolidation, each with its own updates log */}
+          {multiHouse && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+              <SectionTitle>{t("Houses", "الهاوسات")}</SectionTitle>
+              <HouseBlocks row={r} Card={Card} grid="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs" withUpdates />
+            </div>
+          )}
+
           {/* 3. Customs updates log */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+          {!multiHouse && <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
             <SectionTitle
               badge={
                 !logs.loading && !logs.error ? (
@@ -906,7 +930,7 @@ function ClosedDetailsDrawer({ row: r, onClose, onHistory, blocked }) {
                 ))}
               </ol>
             )}
-          </div>
+          </div>}
         </div>
 
         {/* Footer */}
@@ -941,7 +965,7 @@ const NODE = {
 
 function StatusHistoryDrawer({ row: r, onClose }) {
   const { fmt, lang } = useApp();
-  const { t, clientName } = fmt;
+  const { t } = fmt;
   const ar = lang === "ar";
 
   useEffect(() => {
@@ -995,7 +1019,7 @@ function StatusHistoryDrawer({ row: r, onClose }) {
           </div>
           <div className="flex flex-col">
             <span className="text-[10.5px] text-slate-400 font-medium">{t("Client", "العميل")}</span>
-            <span className="font-bold text-slate-700 text-xs truncate max-w-[150px]">{clientName(r.clientId) || "—"}</span>
+            <span className="font-bold text-slate-700 text-xs truncate max-w-[150px]" title={clientNamesOf(r, fmt)}>{clientNamesOf(r, fmt) || "—"}</span>
           </div>
           <div className="flex flex-col items-end">
             <span className="text-[10.5px] text-slate-400 font-medium mb-0.5">{t("Current", "الحالة الحالية")}</span>

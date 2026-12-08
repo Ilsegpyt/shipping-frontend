@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Eye, History, Lock, Plus, RefreshCw, Search, Trash2, X, CheckCircle2, CalendarRange } from "lucide-react";
 import customsClearanceService from "../../../../services/customsClearanceService";
 import C from "../lib/core.js";
+import { clientNamesOf, isHouseField } from "../lib/houseRows.js";
+import { hasHouses, withTypeFields } from "../lib/shipmentTypes.js";
 import { apiError, useApp } from "../appContext.js";
+import { HouseBlocks, HousesBadge } from "./HousesSection.jsx";
 
 // "" = all reports (the Inactive listing accepts an optional reportType).
 const REPORTS = ["", "OceanImport", "Domestic", "OceanExport"];
@@ -82,7 +85,7 @@ function pageList(page, pages) {
 /** Inactive (soft-deleted) shipments archive (FTL inactive-archive layout, Rose). Loads only while it is shown. */
 export default function InactiveArchiveView({ onBack }) {
   const { fmt, lang, counts, refreshCounts, inactiveVersion, allowedReportTypes } = useApp();
-  const { t, fmtN, name, clientName, optionLabel } = fmt;
+  const { t, fmtN, name, optionLabel } = fmt;
   const ar = lang === "ar";
 
   // Only the reports the user may open. "All" only when more than one is allowed (the API then limits the
@@ -431,8 +434,14 @@ export default function InactiveArchiveView({ onBack }) {
                         <td className="py-3 px-3 font-mono text-[11px] font-semibold text-slate-800">{docNumber(r)}</td>
                         <td className="py-3 px-3">
                           <div className="flex flex-col">
-                            <span className="font-bold text-slate-800">{clientName(r.clientId) || "—"}</span>
+                            <span
+                              className={"font-bold text-slate-800" + (hasHouses(r) ? " max-w-[300px] whitespace-normal line-clamp-2" : "")}
+                              title={hasHouses(r) ? clientNamesOf(r, fmt) : undefined}
+                            >
+                              {clientNamesOf(r, fmt) || "—"}
+                            </span>
                             {line && <span className="text-[11px] text-slate-500">{line}</span>}
+                            <HousesBadge row={r} />
                           </div>
                         </td>
                         <td className="py-3 px-3">
@@ -591,15 +600,18 @@ const SHOWN = new Set([
 ]);
 
 function InactiveDetailsDrawer({ row: r, onClose, onHistory, blocked }) {
-  const { fmt, lang, getUpdates } = useApp();
-  const { t, fmtN, name, clientName, optionLabel, label, display, stamp } = fmt;
+  const { fmt, lang, getUpdates, updatesCtx } = useApp();
+  const { t, fmtN, name, optionLabel, label, display, stamp } = fmt;
   const ar = lang === "ar";
   const k = r.reportType;
   const info = containerInfo(r);
+  // Per-house fields and updates of a multi-house shipment are in the Houses section.
+  const multiHouse = hasHouses(r);
   const [logs, setLogs] = useState({ items: [], loading: true, error: "" });
 
   // Update logs load only when the drawer opens.
   useEffect(() => {
+    if (multiHouse) return;
     let alive = true;
     getUpdates(r.id).then((res) => {
       if (alive) setLogs(res.ok ? { items: res.value || [], loading: false, error: "" } : { items: [], loading: false, error: res.error });
@@ -607,22 +619,22 @@ function InactiveDetailsDrawer({ row: r, onClose, onHistory, blocked }) {
     return () => {
       alive = false;
     };
-  }, [r.id, getUpdates]);
+  }, [r.id, multiHouse, getUpdates]);
 
   // Escape closes the drawer, unless the status history drawer is open above it (that one closes first).
   useEffect(() => {
-    if (blocked) return;
+    if (blocked || updatesCtx) return;
     const onKey = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, blocked]);
+  }, [onClose, blocked, updatesCtx]);
 
   const v = (key) => C.value(r, key);
   const port =
     k === "OceanExport" ? [v("pol"), v("pod")].filter(Boolean).map(optionLabel).join(" → ") : v("pod") ? optionLabel(v("pod")) : "";
   const blOrBooking = k === "OceanExport" ? v("bookingNumber") : v("mbl");
   const eta = v("etaDate");
-  const extra = C.reportFields(k).filter((f) => !SHOWN.has(f.key));
+  const extra = withTypeFields(k, C.reportFields(k)).filter((f) => !SHOWN.has(f.key) && !(multiHouse && isHouseField(f.key)));
 
   return (
     <div
@@ -689,16 +701,20 @@ function InactiveDetailsDrawer({ row: r, onClose, onHistory, blocked }) {
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
             <SectionTitle>{t("Shipment & Master Info", "بيانات الشحنة الأساسية")}</SectionTitle>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-              <Card label={t("Client", "العميل")}>{clientName(r.clientId) || "—"}</Card>
+              <Card label={t("Client", "العميل")}>{clientNamesOf(r, fmt) || "—"}</Card>
               <Card label={t("Shipping Line", "الخط الملاحي")}>{v("shippingLine") || "—"}</Card>
               <Card label={k === "OceanExport" ? t("Port (POL → POD)", "الميناء (التحميل ← الوصول)") : t("Port", "الميناء")}>{port || "—"}</Card>
               <Card label={k === "OceanExport" ? t("Booking", "رقم الحجز") : t("MBL", "البوليصة الرئيسية")}>
                 <span className="font-mono">{blOrBooking || "—"}</span>
               </Card>
-              <Card label={t("Certificate No.", "رقم الشهادة")}>{r.certificateNumber || "—"}</Card>
-              <Card label={t("ACID #", "رقم ACID")}>
-                <span className="font-mono">{v("acidNumber") || "—"}</span>
-              </Card>
+              {!multiHouse && (
+                <>
+                  <Card label={t("Certificate No.", "رقم الشهادة")}>{r.certificateNumber || "—"}</Card>
+                  <Card label={t("ACID #", "رقم ACID")}>
+                    <span className="font-mono">{v("acidNumber") || "—"}</span>
+                  </Card>
+                </>
+              )}
               <Card label={t("ETA", "تاريخ الوصول المتوقع")}>{eta ? display(eta, { key: "etaDate", type: "date" }) : "—"}</Card>
               <Card label={t("Status before inactive", "الحالة قبل الإيقاف")}>
                 <StatusBefore status={r.status} t={t} />
@@ -768,8 +784,16 @@ function InactiveDetailsDrawer({ row: r, onClose, onHistory, blocked }) {
             )}
           </div>
 
+          {/* Houses of a Consolidation, each with its own updates log */}
+          {multiHouse && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+              <SectionTitle>{t("Houses", "الهاوسات")}</SectionTitle>
+              <HouseBlocks row={r} Card={Card} grid="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs" withUpdates />
+            </div>
+          )}
+
           {/* 3. Customs updates log (read-only) */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+          {!multiHouse && <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
             <SectionTitle
               badge={
                 !logs.loading && !logs.error ? (
@@ -804,7 +828,7 @@ function InactiveDetailsDrawer({ row: r, onClose, onHistory, blocked }) {
                 ))}
               </ol>
             )}
-          </div>
+          </div>}
         </div>
 
         {/* Footer */}
@@ -846,7 +870,7 @@ const NODE = {
 
 function StatusHistoryDrawer({ row: r, onClose }) {
   const { fmt, lang } = useApp();
-  const { t, clientName } = fmt;
+  const { t } = fmt;
   const ar = lang === "ar";
 
   useEffect(() => {
@@ -899,7 +923,7 @@ function StatusHistoryDrawer({ row: r, onClose }) {
           </div>
           <div className="flex flex-col">
             <span className="text-[10.5px] text-slate-400 font-medium">{t("Client", "العميل")}</span>
-            <span className="font-bold text-slate-700 text-xs truncate max-w-[150px]">{clientName(r.clientId) || "—"}</span>
+            <span className="font-bold text-slate-700 text-xs truncate max-w-[150px]" title={clientNamesOf(r, fmt)}>{clientNamesOf(r, fmt) || "—"}</span>
           </div>
           <div className="flex flex-col items-end">
             <span className="text-[10.5px] text-slate-400 font-medium mb-0.5">{t("Current", "الحالة الحالية")}</span>

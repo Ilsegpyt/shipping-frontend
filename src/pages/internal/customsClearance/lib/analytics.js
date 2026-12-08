@@ -1,5 +1,7 @@
 // Dashboard metrics (pure functions).
 import C from "./core.js";
+import { houseValues, houseViews } from "./houseRows.js";
+import { hasHouses } from "./shipmentTypes.js";
 
   const present = (v) => C.clean(v) !== "";
   function cairoNow() {
@@ -45,6 +47,11 @@ import C from "./core.js";
   );
   function docState(k, row, today = C.today()) {
     if (k === "OceanExport") return null;
+    // Several houses: one house to follow up is enough; a blank note leaves the shipment unknown.
+    if (hasHouses(row)) {
+      const states = houseViews(row).map((view) => docState(k, { ...view, houses: null }, today));
+      return ["followup", "unknown"].find((s) => states.includes(s)) || "noneNoted";
+    }
     const notes = C.value(row, "missingDocs");
     const received = C.value(row, "dateOfReceivingMissingDocs");
     if (!present(notes)) return "unknown";
@@ -52,15 +59,21 @@ import C from "./core.js";
     if (k === "Domestic" && C.validISO(String(received)) && String(received).slice(0, 10) <= today) return "receiptRecorded";
     return "followup";
   }
-  function breakdown(rows, key) {
+  // Shipments per value. A shipment whose houses differ counts once under each of their values.
+  function breakdown(rows, key, read = (v) => v) {
     const map = new Map();
     for (const r of rows) {
-      const v = C.clean(C.value(r, key));
-      const bucket = v || null;
-      const normalized = bucket === null ? "__missing__" : C.id(bucket);
-      const old = map.get(normalized);
-      if (old) old[1]++;
-      else map.set(normalized, [bucket, 1]);
+      const buckets = new Map(
+        houseValues(r, key).map((raw) => {
+          const bucket = C.clean(read(raw)) || null;
+          return [bucket === null ? "__missing__" : C.id(bucket), bucket];
+        }),
+      );
+      for (const [normalized, bucket] of buckets) {
+        const old = map.get(normalized);
+        if (old) old[1]++;
+        else map.set(normalized, [bucket, 1]);
+      }
     }
     return [...map.values()].sort((a, b) => b[1] - a[1]);
   }
@@ -91,7 +104,7 @@ import C from "./core.js";
       total: rows.length,
       open: openRows.length,
       closed: rows.length - openRows.length,
-      clients: new Set(rows.map((r) => C.id(r.clientId)).filter(Boolean)).size,
+      clients: new Set(rows.flatMap((r) => houseValues(r, "clientId").map(C.id)).filter(Boolean)).size,
       quantity: quantity(k, rows),
       deadline,
       due,

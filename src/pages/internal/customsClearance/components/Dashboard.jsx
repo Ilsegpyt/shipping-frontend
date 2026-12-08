@@ -3,6 +3,7 @@ import Chart from "chart.js/auto";
 import C from "../lib/core.js";
 import { emptyDashFilter } from "../lib/format.js";
 import { dashboardModel, dashboardRows, toggleDashFilter } from "../lib/dashboardModel.js";
+import { houseValues } from "../lib/houseRows.js";
 import { dashboardPDF, saveBlob } from "../lib/exporters.js";
 import { useApp } from "../appContext.js";
 import DashboardActionButtons from "../../../../components/common/DashboardActionButtons";
@@ -24,7 +25,7 @@ function DashFilters() {
   // Options come from the loaded shipments; report-specific fields live in their details object (C.value).
   const vals = (key) => [...new Set(data[kind].map((r) => C.value(r, key)).filter(Boolean))].sort();
   // Clients: one option per client id, shown and sorted by name.
-  const clientIds = [...new Set(data[kind].map((r) => r.clientId).filter(Boolean))].sort((a, b) =>
+  const clientIds = [...new Set(data[kind].flatMap((r) => houseValues(r, "clientId")).filter(Boolean))].sort((a, b) =>
     String(clientName(a)).localeCompare(String(clientName(b))),
   );
 

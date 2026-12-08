@@ -74,9 +74,9 @@ export function UpdatesModal() {
   const { t, fmtN, stamp } = fmt;
   const { user } = useAuth();
   const { scope, id, houseId, houseNumber } = updatesCtx;
-  // The closed archive view loads its own pages, so it passes the row along.
+  // The archive views load their own pages, so they pass the row along.
   const row = updatesCtx.row || tables[scope].items.find((x) => x.id === id);
-  const readOnly = !row || row.status === "Closed" || !hasPermission(user, CUSTOMS_PERMISSIONS.edit);
+  const readOnly = !row || row.isDeleted || row.status === "Closed" || !hasPermission(user, CUSTOMS_PERMISSIONS.edit);
 
   const [text, setText] = useState("");
   const [logs, setLogs] = useState({ items: [], loading: true, error: "" });

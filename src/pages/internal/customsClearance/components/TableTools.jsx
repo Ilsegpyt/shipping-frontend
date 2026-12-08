@@ -1,12 +1,15 @@
 import { useEffect, useRef } from "react";
 import { allFields, newRule, PAGE_SIZES } from "../lib/format.js";
+import { withTypeFields } from "../lib/shipmentTypes.js";
 import { useApp } from "../appContext.js";
 import { copySelected } from "./actions.jsx";
 import { ColumnsDialog } from "./dialogs/TableDialogs.jsx";
 
 // Columns whose rule value is a dropdown of values that exist in this tab (GET /filter-options).
 const FACETS = {
+  shipmentType: "shipmentTypes",
   clientId: "clients",
+  factory: "factories",
   pod: "pods",
   pol: "pols",
   shippingLine: "shippingLines",
@@ -19,9 +22,8 @@ const FACETS = {
   customsArea: "customsAreas",
 };
 // The tab already fixes the status, and client names live in another module: no rule / sort on them.
-// PROTOTYPE: storage free time is not in the database yet, so the server cannot filter or sort by it.
-const NO_RULE = new Set(["status", "storageFreeTime"]);
-const NO_SORT = new Set(["status", "clientId", "storageFreeTime"]);
+const NO_RULE = new Set(["status"]);
+const NO_SORT = new Set(["status", "clientId"]);
 const JOINS = ["AND", "OR", "NOT"];
 
 /** One rule's value control: faceted dropdown, date, number or text, depending on the column. */
@@ -38,7 +40,8 @@ function RuleValue({ field, value, options, onChange }) {
         : list.map((v) => ({
             value: v,
             label:
-              field.key === "clearanceType" ? clearanceName(v)
+              field.key === "shipmentType" ? fmt.display(v, field)
+              : field.key === "clearanceType" ? clearanceName(v)
               : field.key === "certificationType" ? certificationName(v)
               : field.key === "track" ? trackLabel(v)
               : field.key === "containerType" || field.key === "pod" || field.key === "pol" ? optionLabel(v)
@@ -83,7 +86,7 @@ export function TableTools({ scope }) {
   const { t, label, typeLabel, fmtN } = fmt;
   const k = scopeKind(scope);
   const state = filters[scope];
-  const fs = allFields(k);
+  const fs = withTypeFields(k, allFields(k));
   const ruleFields = fs.filter((x) => !NO_RULE.has(x.key));
   const sortFields = fs.filter((x) => !NO_SORT.has(x.key));
   const p = scope === "closed" ? "c" : "o";
