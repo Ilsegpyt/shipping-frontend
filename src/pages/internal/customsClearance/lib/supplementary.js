@@ -36,15 +36,15 @@ export const draftOf = (saved) => ({
 
 export const isDirty = (saved, draft) => JSON.stringify(draftOf(saved)) !== JSON.stringify(draft);
 
-/** Released date - start date; null until both are entered, negative when they are reversed. */
-export const customsDays = ({ customsStartDate: start, customsReleasedDate: released }) =>
-  start && released ? Math.round((Date.parse(released) - Date.parse(start)) / 864e5) : null;
+/** ATA date to released date, the ATA day included; null until both are known (same rule as the API). */
+export const customsDays = (ataDate, released) =>
+  ataDate && released && released >= ataDate ? Math.round((Date.parse(released) - Date.parse(ataDate)) / 864e5) + 1 : null;
 
 const amount = (v) => C.clean(v).replace(/,/g, "");
 
 export function supplementaryIssues(draft, t) {
   const errors = [];
-  if (customsDays(draft) < 0)
+  if (draft.customsStartDate && draft.customsReleasedDate && draft.customsReleasedDate < draft.customsStartDate)
     errors.push(t("Customs Released Date cannot be before Customs Start Date.", "تاريخ الإفراج مينفعش يكون قبل تاريخ بداية الجمارك."));
   draft.houses.forEach((h, i) => {
     const v = amount(h.ciValueUsd);

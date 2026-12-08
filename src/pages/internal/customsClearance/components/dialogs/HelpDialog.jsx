@@ -24,8 +24,8 @@ function helpSections(fmt) {
         t("Red English headers determine the required form inputs:", "الأحمر في العناوين الإنجليزية يحدد مدخلات النموذج الإلزامية:"),
         { list: keyList(C.entryKeys) },
         t(
-          "These inputs are locked after creation, except the ETA date in ocean import. Rows are read-only: press Edit in the Actions column to open one row, then Save or Cancel. Enter saves and Esc cancels. Locked fields stay locked while editing. Shipment # is entered in the table; it may stay blank. In ocean export and domestic a filled value must be unique in the report. HB/L is optional.",
-          "هذه المدخلات تُقفل بعد الإنشاء، ماعدا تاريخ الوصول المتوقع في الوارد البحري. الصفوف للقراءة فقط: اضغط تعديل في عمود الإجراءات لفتح صف واحد، ثم حفظ أو إلغاء. Enter للحفظ وEsc للإلغاء. الحقول المقفولة تفضل مقفولة أثناء التعديل. رقم العملية يُدخل من الجدول؛ يمكن تركه فارغًا، وفي الصادر البحري والمحلي لو اتكتب لازم ما يتكررش في التقرير. البوليصة الفرعية اختيارية.",
+          "These inputs are locked after creation, except the ETA date in ocean import. Rows are read-only: press Edit in the Actions column to open one row, then Save or Cancel. Enter saves and Esc cancels. Locked fields stay locked while editing. Shipment # is entered in the table; it may stay blank, and a filled value must be unique in the report. HB/L is optional.",
+          "هذه المدخلات تُقفل بعد الإنشاء، ماعدا تاريخ الوصول المتوقع في الوارد البحري. الصفوف للقراءة فقط: اضغط تعديل في عمود الإجراءات لفتح صف واحد، ثم حفظ أو إلغاء. Enter للحفظ وEsc للإلغاء. الحقول المقفولة تفضل مقفولة أثناء التعديل. رقم العملية يُدخل من الجدول؛ يمكن تركه فارغًا، ولو اتكتب لازم ما يتكررش في التقرير. البوليصة الفرعية اختيارية.",
         ),
       ],
     },
@@ -38,8 +38,8 @@ function helpSections(fmt) {
         ),
         { list: keyList(C.uniqueKeys) },
         t(
-          "Ocean import: Shipment # may repeat and Certificate # may repeat, but not both together.",
-          "الوارد البحري: رقم العملية ممكن يتكرر ورقم الشهادة ممكن يتكرر، لكن مش الاتنين مع بعض.",
+          "Ocean import: Certificate # may repeat in another shipment, but not with the same Shipment #.",
+          "الوارد البحري: رقم الشهادة ممكن يتكرر في شحنة تانية، لكن مش مع نفس رقم العملية.",
         ),
         t(
           "Blank values may repeat. Identifiers are text to preserve leading zeros and the full 19-digit ACID. A format check does not verify an ACID with Nafeza.",

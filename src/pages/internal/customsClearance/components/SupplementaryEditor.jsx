@@ -167,7 +167,7 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
   const { ship, saved } = loaded;
   const canEdit = hasPermission(user, CUSTOMS_PERMISSIONS.edit) && !ship.isDeleted;
   const houses = mainHouses(ship);
-  const days = customsDays(draft);
+  const days = customsDays(ship.oceanImportDetails?.ataDate, draft.customsReleasedDate);
 
   return (
     <div className="ccl-tw">
@@ -217,7 +217,7 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
                     id={"s-" + f.key}
                     className={INPUT}
                     disabled
-                    value={days == null || days < 0 ? "" : days}
+                    value={days ?? ""}
                     placeholder={t("Calculated automatically", "بيتحسب تلقائي")}
                   />
                 ) : (
