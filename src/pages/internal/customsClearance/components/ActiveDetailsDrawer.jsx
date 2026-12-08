@@ -3,6 +3,7 @@ import { Check, Copy, Eye, FileSpreadsheet, History, Lock, Mail, Plus, RefreshCw
 import { useAuth } from "../../../../auth/AuthContext";
 import { CUSTOMS_PERMISSIONS, hasPermission } from "../../../../services/customsClearanceService";
 import C from "../lib/core.js";
+import { HOUSE_FIELD_KEYS, hasHouses, withTypeFields } from "../lib/shipmentTypes.js";
 import { TYPE_BADGE, cairoStamp, containerInfo, docNumber } from "../lib/drawerHelpers.js";
 import { alertBadge, alertTone } from "../lib/alertText.js";
 import { copyText } from "../lib/exporters.js";
@@ -140,7 +141,11 @@ export default function ActiveDetailsDrawer({ row: r, onClose }) {
   const alerts = C.alertsOf(r);
   const alertLevel = { etaDate: alerts.eta, dateOfFreeTimeEnd: alerts.freeTime };
   const info = containerInfo(r);
-  const cards = C.reportFields(k).filter((f) => !NOT_CARDS.has(f.key));
+  const multiHouse = k === "OceanImport" && hasHouses(r);
+  const allCards = withTypeFields(k, C.reportFields(k));
+  // A Consolidation lists its per-house fields in the Houses section.
+  const cards = allCards.filter((f) => !NOT_CARDS.has(f.key) && !(multiHouse && HOUSE_FIELD_KEYS.includes(f.key)));
+  const houseCards = allCards.filter((f) => HOUSE_FIELD_KEYS.includes(f.key));
   const doc = docNumber(r);
   const subtitle = [r.shipmentNumber, doc !== "—" && doc !== r.shipmentNumber ? doc : null].filter(Boolean).join(" · ") || "—";
 
@@ -323,8 +328,27 @@ export default function ActiveDetailsDrawer({ row: r, onClose }) {
               )}
             </section>
 
+            {/* Houses of a Consolidation. Updates are added per house, from the table's Latest update cells. */}
+            {multiHouse && (
+              <section className="space-y-3">
+                <SectionTitle>{t("Houses", "الهاوسات")}</SectionTitle>
+                {r.houses.map((h) => (
+                  <div key={h.id} className="rounded-2xl border border-slate-200 p-3 space-y-2">
+                    <div className="text-xs font-bold text-sky-800">{t(`House ${h.ordinal}`, `هاوس ${h.ordinal}`)}</div>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+                      {houseCards.map((f) => (
+                        <InfoCard key={f.key} label={label(f)} wide={f.type === "note" || f.key === "currentStage"}>
+                          {display(h[f.key], f)}
+                        </InfoCard>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
+
             {/* 3. Latest update (editable) + customs updates log */}
-            <section
+            {!multiHouse && <section
               ref={sectionRef}
               className={`rounded-2xl border bg-gradient-to-b from-sky-50/50 to-white p-4 space-y-3.5 transition-all duration-300 ${
                 flash ? "border-sky-400 ring-4 ring-sky-200/80 shadow-md" : "border-sky-200 shadow-xs"
@@ -436,7 +460,7 @@ export default function ActiveDetailsDrawer({ row: r, onClose }) {
                   </div>
                 )}
               </div>
-            </section>
+            </section>}
           </div>
 
           {/* Footer */}

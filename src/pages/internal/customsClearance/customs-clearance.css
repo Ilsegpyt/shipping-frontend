@@ -1137,6 +1137,7 @@
 .ccl-root .ccl-row-errors{position:sticky;inset-inline-start:0;max-width:min(900px,90vw);padding:8px 12px;border:1px solid var(--bad);border-inline-start:4px solid var(--bad);border-radius:8px;background:color-mix(in srgb,var(--bad) 8%,var(--card));color:var(--bad);font-size:13px}
 .ccl-root .ccl-row-errors ul{margin:4px 0 0;padding-inline-start:18px}
 .ccl-root #eTable tr.row-focus > td{background:color-mix(in srgb,var(--sea) 14%,var(--card))}
+.ccl-root #eTable tr.row-focus > td > .cbox{outline:2px solid var(--sea);outline-offset:1px}
 .ccl-root .ccl-briefing-sum{margin:0 0 10px;font-weight:600}
 .ccl-root .ccl-briefing-scroll{max-height:60vh;overflow:auto}
 .ccl-root table.ccl-briefing{width:100%;border-collapse:collapse;font-size:13px}
@@ -1162,14 +1163,14 @@
 .ccl-root .triptools .tripquick .tripvalue{width:260px;max-width:260px}
 
 /* ---------- Ocean Import: Track row coloring (underneath alerts, errors, selection & hover) ---------- */
-.ccl-root #eTable tr.track-blue{--track-c:#2563eb}
-.ccl-root #eTable tr.track-yellow{--track-c:#eab308}
-.ccl-root #eTable tr.track-green{--track-c:#16a34a}
-.ccl-root #eTable tr.track-green-imports{--track-c:#0d9488}
-.ccl-root #eTable tr.track-red{--track-c:#dc2626}
-.ccl-root #eTable :where(tr.ccl-track) .cbox{background:color-mix(in srgb,var(--track-c) 11%,var(--card))!important;border-color:color-mix(in srgb,var(--track-c) 35%,var(--line))}
-.ccl-root[data-theme="dark"] #eTable :where(tr.ccl-track) .cbox{background:color-mix(in srgb,var(--track-c) 17%,var(--card))!important;border-color:color-mix(in srgb,var(--track-c) 42%,var(--line))}
-.ccl-root #eTable :where(tr.ccl-track) .cbox.cell-locked{background:color-mix(in srgb,var(--track-c) 14%,var(--mist))!important}
+.ccl-root #eTable :is(tr,td).track-blue{--track-c:#2563eb}
+.ccl-root #eTable :is(tr,td).track-yellow{--track-c:#eab308}
+.ccl-root #eTable :is(tr,td).track-green{--track-c:#16a34a}
+.ccl-root #eTable :is(tr,td).track-green-imports{--track-c:#0d9488}
+.ccl-root #eTable :is(tr,td).track-red{--track-c:#dc2626}
+.ccl-root #eTable :where(tr.ccl-track,td.ccl-track) .cbox{background:color-mix(in srgb,var(--track-c) 11%,var(--card))!important;border-color:color-mix(in srgb,var(--track-c) 35%,var(--line))}
+.ccl-root[data-theme="dark"] #eTable :where(tr.ccl-track,td.ccl-track) .cbox{background:color-mix(in srgb,var(--track-c) 17%,var(--card))!important;border-color:color-mix(in srgb,var(--track-c) 42%,var(--line))}
+.ccl-root #eTable :where(tr.ccl-track,td.ccl-track) .cbox.cell-locked{background:color-mix(in srgb,var(--track-c) 14%,var(--mist))!important}
 .ccl-root #eTable .cbox.cell-auto{border-style:dashed;color:var(--steel)}
 .ccl-root tr.row-editing td>.cbox.cell-auto{box-shadow:none}
 
@@ -1208,3 +1209,30 @@
 .ccl-root #eTable td.op-entered-cell .op-entered-ref{font-size:12px;font-weight:600;color:var(--ink);letter-spacing:-.01em;opacity:.85}
 .ccl-root #eTable td.op-entered-cell .op-entered-date{font-size:10px;font-weight:500;color:var(--steel);font-variant-numeric:tabular-nums}
 .ccl-root #eTable td.op-entered-cell .op-entered-user{font-size:12px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+
+/* Create form: one row per house of a Consolidation */
+.ccl-root .ophouses{container-type:inline-size;display:grid;gap:5px;margin-top:8px;padding-top:7px;border-top:1px dashed var(--line);max-height:38vh;overflow-y:auto}
+.ccl-root .opcard.closed .ophouses{display:none}
+.ccl-root .ophouse{display:grid;grid-template-columns:64px minmax(0,2fr) minmax(0,1fr) minmax(0,1.5fr);gap:5px 9px;align-items:end}
+.ccl-root .ophouse-no{font-size:11.5px;color:var(--ink);padding-bottom:7px}
+/* Narrow form (small window or open sidebar): client on its own line, factory and ACID under it */
+@container (max-width:640px){.ccl-root .ophouse{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding-bottom:6px;border-bottom:1px solid var(--line)}.ccl-root .ophouse-no,.ccl-root .ophouse>.opf:nth-child(2){grid-column:1/-1}.ccl-root .ophouse-no{padding-bottom:0}}
+
+/* Table: a Consolidation with its houses. Shipment cells are merged over all the house rows. */
+.ccl-root .house-toggle{display:inline-flex;align-items:center;gap:5px;border:0;background:none;padding:0;color:var(--sea);font:inherit;font-weight:700;cursor:pointer}
+.ccl-root .house-toggle:disabled{cursor:default}
+.ccl-root .house-toggle b{min-width:18px;padding:0 5px;border-radius:999px;background:var(--sea);color:#fff;font-size:10.5px;line-height:17px;text-align:center}
+.ccl-root[dir="rtl"] .house-chev{transform:scaleX(-1)}
+.ccl-root .house-sum{color:var(--steel);font-style:italic}
+.ccl-root #eTable :is(tr.house-first,tr.house-row)>td{background:color-mix(in srgb,var(--sea) 6%,transparent)!important}
+.ccl-root #eTable tr.house-first>td{border-top:2px solid color-mix(in srgb,var(--sea) 35%,transparent)}
+.ccl-root #eTable :is(tr.house-first>td[rowspan],tr.house-last>td){border-bottom:2px solid color-mix(in srgb,var(--sea) 35%,transparent)}
+.ccl-root #eTable tr.house-first>td[rowspan]{height:1px}
+.ccl-root #eTable tr.house-first>td[rowspan]>.cbox{height:100%;box-sizing:border-box}
+.ccl-root .house-no{flex:none;min-width:18px;margin-inline-end:7px;padding:0 5px;border-radius:999px;background:var(--sea);color:#fff;font-size:10.5px;line-height:17px;text-align:center}
+.ccl-root #eTable .cbox.client-merged{flex-direction:column;gap:4px;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+.ccl-root .client-merge{flex:none;margin-inline-start:6px}
+.ccl-root .house-stage{white-space:normal;overflow-wrap:anywhere;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* ---------- Supplementary Data: its Save bar sticks under the 80px portal header, so main must not clip ---------- */
+.ccl-root main:has(#supplementaryEditor){overflow:visible}

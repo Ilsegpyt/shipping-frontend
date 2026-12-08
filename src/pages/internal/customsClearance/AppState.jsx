@@ -74,7 +74,7 @@ export function AppProvider({ children, initialView = "entry" }) {
   const [selections, setSelections] = useState({ open: new Set(), closed: new Set() });
   const [dashFilter, setDashFilter] = useState(emptyDashFilter);
   const [closedOpen, setClosedOpen] = useState(false);
-  const [updatesCtx, setUpdatesCtx] = useState(null); // { scope, id }
+  const [updatesCtx, setUpdatesCtx] = useState(null); // { scope, id, houseId?, houseNumber? }
   const [dialog, setDialog] = useState(null); // React element
   const [toastState, setToastState] = useState({ msg: "", error: false, on: false });
 
@@ -162,7 +162,7 @@ export function AppProvider({ children, initialView = "entry" }) {
   const openRulesJson = rulesJsonOf(filters.open.rules);
   useEffect(() => {
     // The dashboard has its own dataset; the paged open table loads when Data Entry is shown.
-    if (view === "dashboard" || !kindAllowed) return undefined;
+    if (view === "dashboard" || view === "supplementary" || !kindAllowed) return undefined;
     // Short delay so typing in the search box or a rule sends one request, not one per key.
     const alert = kind === "OceanImport" ? alertFilter : "";
     const f = { q: openQ, page: openPage, size: openSize, alert, rulesJson: openRulesJson, sort: openSort, dir: openDir };
@@ -288,7 +288,9 @@ export function AppProvider({ children, initialView = "entry" }) {
         reload("open");
         // Ocean Import closes automatically on the server when the stage reaches port release.
         const stage = payload?.oceanImportDetails?.currentStage ?? payload?.oceanImportDetails?.CurrentStage;
-        if (C.isAutoCloseStage(stage)) {
+        // A Consolidation closes only when every house is there.
+        const houseStages = (payload?.oceanImportDetails?.houses || []).map((h) => h.currentStage);
+        if ([stage, ...houseStages].every(C.isAutoCloseStage)) {
           reload("closed");
           result.autoClosed = true;
           toast(fmt.t("Shipment saved and closed automatically (pending port release).", "تم حفظ الشحنة وإغلاقها تلقائيًا (في انتظار الإفراج من الميناء)."));
@@ -343,11 +345,11 @@ export function AppProvider({ children, initialView = "entry" }) {
     [run, reload],
   );
 
-  const getUpdates = useCallback((id) => run(() => customsClearanceService.getUpdates(id), "Could not load the updates."), [run]);
+  const getUpdates = useCallback((id, houseId) => run(() => customsClearanceService.getUpdates(id, houseId), "Could not load the updates."), [run]);
 
   const addUpdate = useCallback(
-    async (id, text) => {
-      const result = await run(() => customsClearanceService.addUpdate(id, text), "Could not add the update.");
+    async (id, text, houseId) => {
+      const result = await run(() => customsClearanceService.addUpdate(id, text, houseId), "Could not add the update.");
       if (result.ok) reload("open");
       return result;
     },

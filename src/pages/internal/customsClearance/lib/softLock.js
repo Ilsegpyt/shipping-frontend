@@ -1,6 +1,7 @@
 import { getAccessToken } from "../../../../services/api";
 import { isLockActive } from "../../../../services/customsClearanceService";
 import C from "./core.js";
+import { HOUSE_EDIT_KEYS, HOUSE_FIELD_KEYS } from "./shipmentTypes.js";
 
 // Soft lock + local draft recovery for the Open table (same behaviour as FCL Ocean Transport).
 export const LOCK_TIMEOUT_MINUTES = 10;
@@ -22,10 +23,13 @@ const norm = (v) => (v == null ? "" : String(v).trim());
 // so it does not count as an edit (FCL hasShipmentEdits skips its "updates" column the same way).
 const NOT_ROW_EDITS = new Set(["latestUpdate"]);
 
-/** True when two edit drafts differ in any editable schema field or in the split container types. */
+const houseValues = (draft) => JSON.stringify((draft.houses || []).map((h) => [h.id, ...HOUSE_EDIT_KEYS.map((key) => norm(h[key]))]));
+
+/** True when two edit drafts differ in any editable schema field, house or split container type. */
 export function hasCustomsEdits(k, a, b) {
   if (!a || !b) return false;
   for (const f of C.schemas[k].fields) if (!NOT_ROW_EDITS.has(f.key) && norm(a[f.key]) !== norm(b[f.key])) return true;
+  if (houseValues(a) !== houseValues(b)) return true;
   return JSON.stringify((a.containers || []).map(norm)) !== JSON.stringify((b.containers || []).map(norm));
 }
 
@@ -81,15 +85,19 @@ export function unlockOnUnload(id) {
 const cell = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ");
 const html = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** Header + one row of the edited values: tab-separated text and an HTML table (pastes into Excel). */
+/** Header + one row of the edited values (plus one per extra house): tab-separated text and an HTML table (pastes into Excel). */
 export function draftClipboard(k, draft, fmt) {
   const fields = C.schemas[k].fields.filter((f) => f.key !== "latestUpdate");
   const values = fields.map((f) =>
     f.key === "containerType" && draft.containers?.length ? draft.containers.join(" | ") : fmt.display(draft[f.key], f).replace(/^—$/, ""),
   );
+  const houseRows = (draft.houses || []).map((h) =>
+    fields.map((f) => (HOUSE_FIELD_KEYS.includes(f.key) ? fmt.display(h[f.key], f).replace(/^—$/, "") : "")),
+  );
+  const rows = [values, ...houseRows];
   const headers = fields.map((f) => fmt.label(f));
   return {
-    text: headers.map(cell).join("\t") + "\n" + values.map(cell).join("\t"),
-    html: `<table><tr>${headers.map((h) => `<th>${html(h)}</th>`).join("")}</tr><tr>${values.map((v) => `<td>${html(v)}</td>`).join("")}</tr></table>`,
+    text: headers.map(cell).join("\t") + "\n" + rows.map((r) => r.map(cell).join("\t")).join("\n"),
+    html: `<table><tr>${headers.map((h) => `<th>${html(h)}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((v) => `<td>${html(v)}</td>`).join("")}</tr>`).join("")}</table>`,
   };
 }

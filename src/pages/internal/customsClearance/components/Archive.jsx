@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../../../../auth/AuthContext";
 import { CUSTOMS_PERMISSIONS, hasPermission } from "../../../../services/customsClearanceService";
+import C from "../lib/core.js";
 import { useApp } from "../appContext.js";
 import { Modal } from "./Modal.jsx";
 import KindTabs from "./KindTabs.jsx";
@@ -72,7 +73,7 @@ export function UpdatesModal() {
   const { fmt, tables, updatesCtx, setUpdatesCtx, getUpdates, addUpdate, toast } = useApp();
   const { t, fmtN, stamp } = fmt;
   const { user } = useAuth();
-  const { scope, id } = updatesCtx;
+  const { scope, id, houseId, houseNumber } = updatesCtx;
   // The closed archive view loads its own pages, so it passes the row along.
   const row = updatesCtx.row || tables[scope].items.find((x) => x.id === id);
   const readOnly = !row || row.status === "Closed" || !hasPermission(user, CUSTOMS_PERMISSIONS.edit);
@@ -83,22 +84,22 @@ export function UpdatesModal() {
 
   useEffect(() => {
     let alive = true;
-    getUpdates(id).then((result) => {
+    getUpdates(id, houseId).then((result) => {
       if (alive) setLogs(result.ok ? { items: result.value || [], loading: false, error: "" } : { items: [], loading: false, error: result.error });
     });
     return () => {
       alive = false;
     };
-  }, [id, getUpdates]);
+  }, [id, houseId, getUpdates]);
 
   const add = async () => {
     const value = text.trim();
     if (!value || busy) return;
     setBusy(true);
-    const result = await addUpdate(id, value);
+    const result = await addUpdate(id, value, houseId);
     if (result.ok) {
       setText("");
-      const fresh = await getUpdates(id);
+      const fresh = await getUpdates(id, houseId);
       if (fresh.ok) setLogs({ items: fresh.value || [], loading: false, error: "" });
     } else toast(result.error, true);
     setBusy(false);
@@ -110,7 +111,7 @@ export function UpdatesModal() {
     <Modal
       id="updatesModal"
       titleId="updatesTitle"
-      title={t("Latest updates · ", "آخر التحديثات · ") + (row?.shipmentNumber || "—")}
+      title={t("Latest updates · ", "آخر التحديثات · ") + (row?.shipmentNumber || C.value(row, "mbl") || "—") + (houseNumber ? t(` · House ${houseNumber}`, ` · هاوس ${houseNumber}`) : "")}
       onClose={() => setUpdatesCtx(null)}
     >
       <div id="updatesBody">

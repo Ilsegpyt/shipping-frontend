@@ -60,6 +60,7 @@ const BASE_EMAIL_COL_WIDTHS = {
   dateOfReceivingForm13: 95,
   missingDocs: 120,
   currentStage: 155,
+  storageFreeTime: 75,
   latestUpdate: 160,
   status: 70,
 };

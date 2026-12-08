@@ -1,13 +1,15 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { Lock, RotateCcw, Trash2, Unlock, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Lock, RotateCcw, Trash2, Unlock, X } from "lucide-react";
 import { useAuth } from "../../../../auth/AuthContext";
 import customsClearanceService, { CUSTOMS_PERMISSIONS, hasPermission } from "../../../../services/customsClearanceService";
 import C from "../lib/core.js";
-import { fieldColor, fieldWidth, rulesJsonOf } from "../lib/format.js";
+import { TRACK_CLASS, fieldColor, fieldWidth, rulesJsonOf } from "../lib/format.js";
+import { HOUSE_FIELD_KEYS, hasHouses, houseDrafts, houseSummary, housesPayload, typeFields, withTypeFields } from "../lib/shipmentTypes.js";
 import { HEARTBEAT_MS, hasCustomsEdits, lockedByOther, readDraft, removeDraft, storeDraft, unlockOnUnload, userIdOf } from "../lib/softLock.js";
 import LockConflictDialog from "./dialogs/LockConflictDialog.jsx";
 import { useApp } from "../appContext.js";
-import OptionSelect from "./OptionSelect.jsx";
+import FieldInput from "./FieldInput.jsx";
+import HouseRows, { HouseCell, MergedClientCell } from "./HouseRows.jsx";
 import ContainerCell from "./ContainerCell.jsx";
 import ActiveDetailsDrawer from "./ActiveDetailsDrawer.jsx";
 import { closeShipmentDialog, deactivateShipmentDialog } from "./dialogs/TableDialogs.jsx";
@@ -15,35 +17,7 @@ import { FOCUS_ROW_EVENT, alertBadge, alertTone, alertTooltip } from "../lib/ale
 import { cairoStamp } from "../lib/drawerHelpers.js";
 
 // Alert 2 (free time end) and Alert 3 (D/O date): errors on these fields stay on the row until fixed or cancelled.
-const ARRIVAL_KEYS = ["dateOfFreeTimeEnd", "doDate"];
-
-// Ocean Import row highlight classes keyed by lowercase API track value.
-const TRACK_CLASS = {
-  blue: "ccl-track track-blue",
-  yellow: "ccl-track track-yellow",
-  green: "ccl-track track-green",
-  red: "ccl-track track-red",
-  greenimports: "ccl-track track-green-imports",
-};
-
-/* ---------- one editable field while its row is in Edit mode (keys never save or cancel: only the Save / Cancel buttons do) ---------- */
-function FieldInput({ k, f, value, pod, onChange }) {
-  const v = value ?? "";
-  if (C.dropdownKeys.includes(f.key))
-    return <OptionSelect k={k} fieldKey={f.key} value={String(v)} context={f.key === "terminal" ? { pod } : undefined} onChange={onChange} />;
-  if (f.type === "note")
-    return <textarea rows={2} maxLength={2000} dir="auto" value={v} onChange={(e) => onChange(e.target.value)} />;
-  return (
-    <input
-      type={f.type === "date" ? "date" : f.type === "datetime" ? "datetime-local" : "text"}
-      inputMode={f.type === "number" ? "numeric" : undefined}
-      maxLength={f.type === "number" ? 5 : 500}
-      dir="auto"
-      value={v}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  );
-}
+const ARRIVAL_KEYS = ["freeTime", "dateOfFreeTimeEnd", "doDate"];
 
 /** Edit draft: the row's field values under their API names, plus the split container types. */
 function draftOf(k, r) {
@@ -52,7 +26,12 @@ function draftOf(k, r) {
     const v = C.value(r, f.key);
     draft[f.key] = v == null ? "" : f.type === "datetime" ? String(v).slice(0, 16) : String(v);
   }
-  if (k === "OceanImport") draft.dateOfFreeTimeEnd = C.freeTimeEndDate(draft.ataDate, draft.freeTime);
+  if (k === "OceanImport") {
+    draft.dateOfFreeTimeEnd = C.freeTimeEndDate(draft.ataDate, draft.freeTime);
+    draft.shipmentType = r.shipmentType || "";
+    draft.factory = r.factory || "";
+    draft.houses = houseDrafts(r);
+  }
   return draft;
 }
 
@@ -67,10 +46,12 @@ function updatePayload(k, draft) {
     if (!v) return null;
     return field(key)?.type === "number" ? Number(v) : v;
   };
+  const details = Object.fromEntries(C.updateKeys[k].map((key) => [key, toApi(key)]));
+  if (k === "OceanImport") details.houses = housesPayload(draft.houses);
   return {
     shipmentNumber: toApi("shipmentNumber"),
     certificateNumber: toApi("certificateNumber"),
-    [C.DETAILS[k]]: Object.fromEntries(C.updateKeys[k].map((key) => [key, toApi(key)])),
+    [C.DETAILS[k]]: details,
   };
 }
 
@@ -96,7 +77,8 @@ export default function ShipmentTable({ scope }) {
   const [editing, setEditing] = useState(null); // { id, draft, original }
   const [saving, setSaving] = useState(false);
 
-  const fs = C.reportFields(k).filter((f) => !s.columns || s.columns.includes(f.key));
+  const fs = withTypeFields(k, C.reportFields(k).filter((f) => !s.columns || s.columns.includes(f.key)));
+  const firstHouseField = fs.find((f) => HOUSE_FIELD_KEYS.includes(f.key)); // carries the house number
   const sel = selections[scope];
   const showActions = !closed;
 
@@ -174,6 +156,23 @@ export default function ShipmentTable({ scope }) {
 
   // The alerts briefing asks for one shipment: highlight its row and scroll to it once it is on the page.
   const [focusId, setFocusId] = useState(null);
+  // Consolidations whose houses are hidden (shown by default). A row in Edit mode always shows them.
+  const [collapsed, setCollapsed] = useState(() => new Set());
+  const toggleHouses = (id) =>
+    setCollapsed((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const showHouses = (id) => setCollapsed((cur) => new Set([...cur].filter((x) => x !== id)));
+  // View only: Consolidations whose repeated client is shown once per house instead of merged. Nothing is saved.
+  const [unmergedClients, setUnmergedClients] = useState(() => new Set());
+  const toggleClientMerge = (id) =>
+    setUnmergedClients((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   const tableRef = useRef(null);
 
   // Top horizontal scrollbar, kept in sync with the grid both ways. Its spacer follows the grid's real scroll width,
@@ -206,13 +205,17 @@ export default function ShipmentTable({ scope }) {
   const hasHorizontalScroll = scrollSize.scroll > scrollSize.client + 1;
   useEffect(() => {
     if (closed) return;
-    const onFocusRow = (e) => setFocusId(e.detail?.id || null);
+    const onFocusRow = (e) => {
+      const id = e.detail?.id || null;
+      setFocusId(id);
+      if (id) showHouses(id);
+    };
     window.addEventListener(FOCUS_ROW_EVENT, onFocusRow);
     return () => window.removeEventListener(FOCUS_ROW_EVENT, onFocusRow);
   }, [closed]);
   useEffect(() => {
     if (!focusId) return;
-    tableRef.current?.querySelector(`tr[data-row-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    tableRef.current?.querySelector(`tr[data-row-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: "center" });
   }, [focusId, table.items]);
 
   const lockerOf = (err, r) => err?.response?.data?.lockedByName || r?.lockedByName || t("another user", "مستخدم آخر");
@@ -224,6 +227,7 @@ export default function ShipmentTable({ scope }) {
     const stored = readDraft(fresh.id);
     if (stored && hasCustomsEdits(k, stored.draft, draft)) setAvailableDrafts((a) => ({ ...a, [fresh.id]: true }));
     else if (stored) removeDraft(fresh.id);
+    showHouses(fresh.id); // its houses stay open after the save
     setEditing({ id: fresh.id, draft, original: fresh, errors: {} });
   };
 
@@ -286,7 +290,14 @@ export default function ShipmentTable({ scope }) {
   // Local draft actions (Actions column while editing).
   const restoreDraft = (id) => {
     const stored = readDraft(id);
-    if (stored) setEditing((e) => (e && e.id === id ? { ...e, draft: { ...e.draft, ...stored.draft } } : e));
+    if (stored)
+      setEditing((e) => {
+        if (!e || e.id !== id) return e;
+        // Houses come from the stored draft only when they are still the same houses.
+        const ids = (list) => (list || []).map((h) => h.id).join();
+        const houses = ids(stored.draft.houses) === ids(e.draft.houses) ? stored.draft.houses : e.draft.houses;
+        return { ...e, draft: { ...e.draft, ...stored.draft, shipmentType: e.draft.shipmentType, factory: e.draft.factory, houses } };
+      });
     setAvailableDrafts((a) => ({ ...a, [id]: false }));
   };
   const discardDraft = (id) => {
@@ -389,7 +400,7 @@ export default function ShipmentTable({ scope }) {
       const sticky = {};
       const rest = [];
       for (const line of String(result.error || "").split("\n").filter(Boolean)) {
-        const key = /free time end/i.test(line) ? "dateOfFreeTimeEnd" : /D\/O date/i.test(line) ? "doDate" : null;
+        const key = /^Enter the free time/i.test(line) ? "freeTime" : /free time end/i.test(line) ? "dateOfFreeTimeEnd" : /D\/O date/i.test(line) ? "doDate" : null;
         if (key) sticky[key] = sticky[key] ? sticky[key] + " " + line : line;
         else rest.push(line);
       }
@@ -462,7 +473,7 @@ export default function ShipmentTable({ scope }) {
                   {label(f)}
                   <small className="dtype">{typeLabel(f)}</small>
                 </span>
-                {C.locked(k, f.key) && <i className="lk" aria-hidden="true">🔒</i>}
+                {(C.locked(k, f.key) || typeFields[f.key]) && <i className="lk" aria-hidden="true">🔒</i>}
               </th>
             ))}
             <th className="workflow-head" style={{ "--w": "110px" }}>
@@ -506,27 +517,80 @@ export default function ShipmentTable({ scope }) {
               doDate: alertTooltip(t, "doDate", alerts.do, read("doDate"), alertsSummary?.today),
             };
             const rowAlert = alerts.eta === "overdue" || alerts.freeTime === "expired" || alerts.do ? " alert-bad" : alerts.eta || alerts.freeTime ? " alert-warn" : "";
-            const trackKey = k === "OceanImport" ? C.clean(read("track")).toLowerCase() : "";
+            const multiHouse = k === "OceanImport" && hasHouses(r);
+            const housesOpen = multiHouse && (rowEditing || !collapsed.has(r.id));
+            // Houses shown: shipment fields are one merged cell over all the houses; this row also holds house 1.
+            const span = housesOpen ? r.houses.length : undefined;
+            const houseDraft = rowEditing ? editing.draft : null;
+            const sameClient = housesOpen && r.houses.every((h) => C.id(h.clientId) === C.id(r.houses[0].clientId));
+            const clientMerged = sameClient && !unmergedClients.has(r.id);
+            // A merged client cannot carry the house numbers, so they go on Factory (always shown).
+            const numberField = sameClient ? typeFields.factory : firstHouseField;
+            const trackKey = k === "OceanImport" && !multiHouse ? C.clean(read("track")).toLowerCase() : "";
             const rowTrack = TRACK_CLASS[trackKey] ? " " + TRACK_CLASS[trackKey] : "";
             const alertLevel = { etaDate: alerts.eta, dateOfFreeTimeEnd: alerts.freeTime, doDate: alerts.do };
             const fieldErrors = rowEditing ? editing.errors || {} : {};
             const errorLines = Object.values(fieldErrors);
+            const errorRow = errorLines.length > 0 && (
+              <tr className="row-errors">
+                <td colSpan={fs.length + (showActions ? 4 : 2)}>
+                  <div className="ccl-row-errors" role="alert">
+                    <b>{t("Cannot save this row:", "مش هينفع حفظ الصف ده:")}</b>
+                    <ul>
+                      {errorLines.map((m) => (
+                        <li key={m}>{m}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </td>
+              </tr>
+            );
             return (
               <Fragment key={r.id}>
+              {/* Merged cells cannot be split by a row, so with houses shown the errors come above them. */}
+              {housesOpen && errorRow}
               <tr
                 data-row-id={r.id}
-                className={(sel.has(r.id) ? "selected" : "") + (rowEditing ? " row-editing" : "") + rowTrack + rowAlert + (focusId === r.id ? " row-focus" : "")}
+                className={(sel.has(r.id) ? "selected" : "") + (rowEditing ? " row-editing" : "") + rowTrack + rowAlert + (focusId === r.id ? " row-focus" : "") + (housesOpen ? " house-first" : "")}
               >
                 {fs.map((f) => {
-                  const locked = C.locked(k, f.key) || closed;
-                  const disabled = C.inactive(k, f.key, { certificationType: read("certificationType"), track: read("track") });
+                  // Houses hidden: the per-house fields are only summed up.
+                  const perHouse = multiHouse && HOUSE_FIELD_KEYS.includes(f.key);
+                  if (clientMerged && f.key === "clientId")
+                    return <MergedClientCell key={f.key} r={r} f={f} onUnmerge={() => toggleClientMerge(r.id)} />;
+                  if (perHouse && housesOpen)
+                    return (
+                      <HouseCell
+                        key={f.key} scope={scope} k={k} r={r} f={f} index={0} numbered={f === numberField} draft={houseDraft} onPatch={patchDraft}
+                        onMerge={sameClient && f.key === "clientId" ? () => toggleClientMerge(r.id) : undefined}
+                      />
+                    );
+                  const locked = C.locked(k, f.key) || closed || !!typeFields[f.key];
+                  const disabled =
+                    !perHouse && C.inactive(k, f.key, { certificationType: read("certificationType"), track: read("track"), shipmentType: read("shipmentType") });
                   const isTypes = f.key === "containerType";
                   const isLatest = f.key === "latestUpdate";
                   const autoCalculated = k === "OceanImport" && f.key === "dateOfFreeTimeEnd";
-                  const fieldEditable = rowEditing && !locked && !disabled && !isLatest && !isTypes && !autoCalculated;
+                  const fieldEditable = rowEditing && !perHouse && !locked && !disabled && !isLatest && !isTypes && !autoCalculated;
 
                   let inner;
-                  if (isTypes) inner = <ContainerCell row={row} editing={rowEditing} onChange={patchDraft} />;
+                  if (perHouse) inner = <span className="truncate house-sum" dir="auto">{houseSummary(r.houses, f, fmt)}</span>;
+                  else if (f.key === "shipmentType" && multiHouse)
+                    inner = (
+                      <button
+                        type="button"
+                        className="house-toggle"
+                        aria-expanded={housesOpen}
+                        disabled={rowEditing}
+                        title={housesOpen ? t("Hide houses", "إخفاء الهاوسات") : t("Show houses", "عرض الهاوسات")}
+                        onClick={() => toggleHouses(r.id)}
+                      >
+                        {housesOpen ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" className="house-chev" />}
+                        <span>{display(r.shipmentType, f)}</span>
+                        <b>{fmt.fmtN(r.houses.length)}</b>
+                      </button>
+                    );
+                  else if (isTypes) inner = <ContainerCell row={row} editing={rowEditing} onChange={patchDraft} />;
                   else if (isLatest)
                     inner = (
                       <button className="updbtn" onClick={() => setUpdatesCtx({ scope, id: r.id })}>
@@ -580,11 +644,13 @@ export default function ShipmentTable({ scope }) {
                   const alertClass = alertCell[f.key] ? " cell-alert " + alertCell[f.key] : "";
                   const fieldError = fieldErrors[f.key];
                   // Read-only data cells of Open rows open the details drawer (Latest update keeps its own updates popup).
-                  const clickable = canOpenDetails && !isLatest;
+                  const clickable = canOpenDetails && (!isLatest || perHouse);
                   const baseTitle =
                     fieldError ||
                     alertTitle[f.key] ||
-                    (locked
+                    (perHouse
+                      ? houseSummary(r.houses, f, fmt)
+                      : locked
                       ? t("Locked after entry", "مقفول بعد الإدخال")
                       : autoCalculated
                         ? t("Calculated automatically from ATA Date + Free time", "يتحسب تلقائياً من تاريخ وصول المركب + مدة السماح")
@@ -592,7 +658,7 @@ export default function ShipmentTable({ scope }) {
                           ? undefined
                           : display(read(f.key), f));
                   return (
-                    <td key={f.key} data-field={f.key} style={{ "--gc": fieldColor(f), "--w": fieldWidth(f) + "px" }}>
+                    <td key={f.key} data-field={f.key} rowSpan={span} style={{ "--gc": fieldColor(f), "--w": fieldWidth(f) + "px" }}>
                       <div
                         className={
                           "cbox grp-g" + (f.group + 1) + " " + stateClass + (fieldEditable ? " editing" : "") + alertClass + (fieldError ? " field-error" : "") + (clickable ? " cbox-details" : "")
@@ -606,7 +672,7 @@ export default function ShipmentTable({ scope }) {
                     </td>
                   );
                 })}
-                <td className="workflow-cell" style={{ "--w": "110px" }}>
+                <td className="workflow-cell" rowSpan={span} style={{ "--w": "110px" }}>
                   <div className="cbox status">
                     {/* Ocean Import closes automatically (stage reaches port release): status badge only. */}
                     {closed || !canClose || (r.reportType ?? k) === "OceanImport" ? (
@@ -626,7 +692,7 @@ export default function ShipmentTable({ scope }) {
                   </div>
                 </td>
                 {showActions && (
-                  <td className="actions-cell" style={{ "--w": "120px" }}>
+                  <td className="actions-cell" rowSpan={span} style={{ "--w": "120px" }}>
                     <div className="cbox actions">
                       {rowEditing ? (
                         <>
@@ -699,7 +765,7 @@ export default function ShipmentTable({ scope }) {
                   </td>
                 )}
                 {showActions && (
-                  <td className="op-entered-cell" style={{ "--w": "180px" }}>
+                  <td className="op-entered-cell" rowSpan={span} style={{ "--w": "180px" }}>
                     <div
                       className={"cbox op-entered-card" + (canOpenDetails ? " cbox-details" : "")}
                       title={canOpenDetails ? detailsHint : undefined}
@@ -711,7 +777,7 @@ export default function ShipmentTable({ scope }) {
                     </div>
                   </td>
                 )}
-                <td className="selection-cell" style={{ "--w": "60px" }}>
+                <td className="selection-cell" rowSpan={span} style={{ "--w": "60px" }}>
                   <div className="cbox checkcell">
                     <input
                       className="row-select"
@@ -723,20 +789,8 @@ export default function ShipmentTable({ scope }) {
                   </div>
                 </td>
               </tr>
-              {errorLines.length > 0 && (
-                <tr className="row-errors">
-                  <td colSpan={fs.length + (showActions ? 4 : 2)}>
-                    <div className="ccl-row-errors" role="alert">
-                      <b>{t("Cannot save this row:", "مش هينفع حفظ الصف ده:")}</b>
-                      <ul>
-                        {errorLines.map((m) => (
-                          <li key={m}>{m}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  </td>
-                </tr>
-              )}
+              {!housesOpen && errorRow}
+              {housesOpen && <HouseRows scope={scope} k={k} r={r} fs={clientMerged ? fs.filter((f) => f.key !== "clientId") : fs} numberField={numberField} draft={houseDraft} onPatch={patchDraft} />}
               </Fragment>
             );
           })}

@@ -42,6 +42,7 @@
         common.missingDocs,
         f("inspectionDate", "Inspection date", "التاريخ الفعلي للكشف", "date", 2),
         f("currentStage", "Current stage", "المرحلة الحالية", "text", 3),
+        f("storageFreeTime", "Storage free time", "مدة سماح التخزين", "number", 2),
         common.latestUpdate,
       ],
     },
@@ -113,6 +114,7 @@
       { key: "missingDocs", en: "Missing Docs", ar: "مستندات غير مستلمه" },
       { key: "inspectionDate", en: "Inspection Date", ar: "التاريخ الفعلي للكشف" },
       { key: "currentStage", en: "current stage", ar: null },
+      { key: "storageFreeTime", en: "Storage free time", ar: "مدة سماح التخزين" },
       { key: "latestUpdate", en: "Latest Update", ar: "الحالة الجمركية للشهادة" },
     ],
     Domestic: [
@@ -246,6 +248,7 @@
     return clean(v);
   }
   function inactive(kind, key, row) {
+    if (kind === "OceanImport" && key === "hbl") return value(row, "shipmentType") === "Direct"; // no house
     if (kind === "OceanImport" && key === "inspectionDate") return !allowsInspection(value(row, "track"));
     return kind === "OceanExport" && key === "customsArea" && certificationType(value(row, "certificationType")) !== "Bosla";
   }
@@ -283,7 +286,7 @@
     OceanImport: [
       "hbl", "customsDeclarations", "numberOfContainers", "containerType", "containers", "shippingLine", "commodity", "pod", "terminal",
       "etaDate", "ataDate", "freeTime", "dateOfFreeTimeEnd", "doDate", "missingDocs", "track", "inspectionDate", "currentStage",
-      "clearanceType",
+      "storageFreeTime", "clearanceType",
     ],
     OceanExport: ["customsArea", "containerType", "containers", "cutoff", "loadingDate", "certificateDate", "dateOfCoo", "dateOfReceivingForm13"],
     Domestic: ["missingDocs", "dateOfReceivingMissingDocs"],
@@ -346,6 +349,7 @@
     if (doDate) {
       if (!ata) out.push({ key: "doDate", code: "needsAta" });
       else if (doDate < ata) out.push({ key: "doDate", code: "beforeAta", ata });
+      if (ata && free == null) out.push({ key: "freeTime", code: "doNeedsFreeTime" });
     }
     return out.map((e) => ({ message: e.code, ...e }));
   }

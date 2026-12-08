@@ -101,14 +101,27 @@ const customsClearanceService = {
         return response.data;
     },
 
-    getUpdates: async (id) => {
-        const response = await api.get(`/api/customs-clearance/shipments/${id}/updates`);
+    getUpdates: async (id, houseId = null) => {
+        const response = await api.get(`/api/customs-clearance/shipments/${id}/updates`, { params: houseId ? { houseId } : undefined });
         return response.data;
     },
 
-    addUpdate: async (id, updateText) => {
-        const response = await api.post(`/api/customs-clearance/shipments/${id}/updates`, { updateText });
+    addUpdate: async (id, updateText, houseId = null) => {
+        const response = await api.post(`/api/customs-clearance/shipments/${id}/updates`, { updateText, houseId });
         return response.data;
+    },
+
+    // Ocean Import supplementary data (Open and Closed): shipment fields once, then one entry per house with its docsUpdates.
+    getSupplementary: async (id) => (await api.get(`/api/customs-clearance/shipments/${id}/supplementary`)).data,
+
+    // payload.version = the version that was loaded; refused when someone else saved in between.
+    updateSupplementary: async (id, payload) => {
+        await api.put(`/api/customs-clearance/shipments/${id}/supplementary`, payload);
+    },
+
+    // Append-only "Received DOCS" daily update of one house.
+    addDocsUpdate: async (id, houseId, updateText) => {
+        await api.post(`/api/customs-clearance/shipments/${id}/supplementary/docs-updates`, { houseId, updateText });
     },
 
     // { clients: [{id, name}], ports: [{id, name, code}], shippingLines: [{id, name, abbreviation}],

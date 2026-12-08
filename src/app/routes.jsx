@@ -387,6 +387,12 @@ export default function AppRoutes() {
             <Route index element={<CustomsClearanceWorkspace defaultView="entry" />} />
           </Route>
           <Route
+            path="/customs-clearance/supplementary"
+            element={<ProtectedRoute requiredPermission={CUSTOMS_PERMISSIONS.view} />}
+          >
+            <Route index element={<CustomsClearanceWorkspace defaultView="supplementary" />} />
+          </Route>
+          <Route
             path="/customs-clearance/finance"
             element={
               <ProtectedRoute

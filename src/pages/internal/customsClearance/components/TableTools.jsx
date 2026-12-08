@@ -19,8 +19,9 @@ const FACETS = {
   customsArea: "customsAreas",
 };
 // The tab already fixes the status, and client names live in another module: no rule / sort on them.
-const NO_RULE = new Set(["status"]);
-const NO_SORT = new Set(["status", "clientId"]);
+// PROTOTYPE: storage free time is not in the database yet, so the server cannot filter or sort by it.
+const NO_RULE = new Set(["status", "storageFreeTime"]);
+const NO_SORT = new Set(["status", "clientId", "storageFreeTime"]);
 const JOINS = ["AND", "OR", "NOT"];
 
 /** One rule's value control: faceted dropdown, date, number or text, depending on the column. */

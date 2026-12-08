@@ -7,6 +7,7 @@ import {
     MapPin,
     BriefcaseBusiness,
     FileCheck,
+    FilePlus2,
     UserPlus,
     Phone,
     ShieldCheck,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import {
     CUSTOMS_PERMISSIONS,
+    canAccessCustomsReportType,
     canViewCustomsDashboard,
     canViewCustomsFinance,
     hasPermission,
@@ -105,6 +107,15 @@ export const getInternalNavigation = (user) => [
                         permission: CUSTOMS_PERMISSIONS.view,
                         isVisible: (user) => hasPermission(user, CUSTOMS_PERMISSIONS.view),
                         icon: FileSpreadsheet,
+                    },
+                    {
+                        label: "Supplementary Data",
+                        path: "/customs-clearance/supplementary",
+                        permission: CUSTOMS_PERMISSIONS.view,
+                        isVisible: (user) =>
+                            hasPermission(user, CUSTOMS_PERMISSIONS.view) &&
+                            canAccessCustomsReportType(user, "OceanImport"),
+                        icon: FilePlus2,
                     },
                     {
                         label: "Customs Finance",

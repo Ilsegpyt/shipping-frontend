@@ -24,6 +24,10 @@ export default function OptionSelect({ id, className = "", k, fieldKey, value, r
       ? t("Select POD first", "اختر الميناء أولاً")
       : fieldKey === "terminal" && !options.length
         ? t("No terminals for port", "لا توجد محطات لهذا الميناء")
+        : fieldKey === "factory" && !options.length
+          ? context?.clientId
+            ? t("No factories", "لا توجد مصانع")
+            : t("Select client first", "اختر العميل أولاً")
         : required
           ? t("Select", "اختر")
           : "—";

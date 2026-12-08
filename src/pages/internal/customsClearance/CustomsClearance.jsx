@@ -6,6 +6,7 @@ import { useApp } from "./appContext.js";
 import EntryView from "./components/EntryView.jsx";
 import Dashboard from "./components/Dashboard.jsx";
 import FinanceView from "./components/FinanceView.jsx";
+import SupplementaryView from "./components/SupplementaryView.jsx";
 import { ClosedModal, UpdatesModal } from "./components/Archive.jsx";
 import { copySelected } from "./components/actions.jsx";
 import "./customs-clearance.css";
@@ -58,6 +59,8 @@ function Shell() {
             </div>
           ) : view === "dashboard" && allowDashboard ? (
             <Dashboard />
+          ) : view === "supplementary" ? (
+            <SupplementaryView />
           ) : (
             <EntryView />
           )}

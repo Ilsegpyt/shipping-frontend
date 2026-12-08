@@ -1,4 +1,6 @@
 import C from "./core.js";
+import { SHIPMENT_TYPE_LABELS, factoriesOf } from "./shipmentTypes.js";
+import { INCOTERMS } from "./supplementary.js";
 import { egyptianPorts, portSearchAlias, sortPortsWithPriority } from "../../../../utils/ports.js";
 
 export const uid = () =>
@@ -66,6 +68,15 @@ const TRACK_LABELS = {
   GreenImports: ["Green imports track", "مسار أخضر واردات"],
 };
 
+// Ocean Import row highlight classes keyed by lowercase API track value.
+export const TRACK_CLASS = {
+  blue: "ccl-track track-blue",
+  yellow: "ccl-track track-yellow",
+  green: "ccl-track track-green",
+  red: "ccl-track track-red",
+  greenimports: "ccl-track track-green-imports",
+};
+
 /** Builds every language-dependent helper once per language (and lookup load). */
 export function makeFmt(lang, lookups = {}) {
   const ar = lang === "ar";
@@ -92,6 +103,7 @@ export function makeFmt(lang, lookups = {}) {
   function display(v, f) {
     if (v === "" || v == null) return "—";
     if (f.key === "clientId") return clientName(v);
+    if (f.key === "shipmentType") return SHIPMENT_TYPE_LABELS[v] ? t(...SHIPMENT_TYPE_LABELS[v]) : String(v);
     if (f.key === "clearanceType") return clearanceName(v);
     if (f.key === "certificationType") return certificationName(v);
     if (f.key === "track") return trackLabel(String(v));
@@ -164,6 +176,7 @@ export function makeFmt(lang, lookups = {}) {
       case "guid": return t("Choose a valid client.", "اختار عميل صحيح.");
       case "needsAta": return t("Enter the ATA date before ", "أدخل تاريخ وصول المركب (ATA) قبل ") + l + t(".", ".");
       case "needsFreeTime": return t("Free time must be at least 1 day before entering ", "مدة السماح لازم تكون يوم واحد على الأقل قبل إدخال ") + l + ".";
+      case "doNeedsFreeTime": return t("Enter the free time to save the D/O date.", "اكتب مدة السماح (Free time) عشان تحفظ تاريخ الـ D/O.");
       case "freeTimeEnd":
         return t(
           `Date of free time end must be ${e.expected} (ATA ${e.ata} + ${e.free} free days).`,
@@ -182,7 +195,10 @@ export function makeFmt(lang, lookups = {}) {
 // clients save their GUID; ports, shipping lines and terminals save their name (the API stores text).
 export function dropdownOptions(key, k, lookups, fmt, current = "", context = {}) {
   let options;
-  if (key === "clientId") options = (lookups.clients || []).map((c) => ({ value: String(c.id), label: c.name }));
+  if (key === "clientId") options = (lookups.clients || []).map((c) => ({
+      value: String(c.id),
+      label: c.abbreviation ? `${c.name} (${c.abbreviation})` : c.name,
+    }));
   else if (key === "pod" || key === "pol") {
     // Ocean Import POD and Ocean Export POL are Egyptian ports only; Ocean Export POD (destination) keeps all world ports.
     const egyptOnly = (k === "OceanImport" && key === "pod") || (k === "OceanExport" && key === "pol");
@@ -226,6 +242,10 @@ export function dropdownOptions(key, k, lookups, fmt, current = "", context = {}
     options = (lookups.clearanceTypes?.length ? lookups.clearanceTypes : C.clearanceOptions).map((v) => ({ value: v, label: fmt.clearanceName(v) }));
   else if (key === "certificationType")
     options = (lookups.certificationTypes?.length ? lookups.certificationTypes : C.certificationOptions).map((v) => ({ value: v, label: fmt.certificationName(v) }));
+  else if (key === "shipmentType")
+    options = Object.entries(SHIPMENT_TYPE_LABELS).map(([value, label]) => ({ value, label: fmt.t(...label) }));
+  else if (key === "incoterms") options = INCOTERMS.map((v) => ({ value: v, label: v }));
+  else if (key === "factory") options = factoriesOf(lookups, context?.clientId).map((v) => ({ value: v, label: v }));
   else options = [];
   // Keep a saved value that is no longer in the list (e.g. a deactivated port) so it still shows.
   if (current && !options.some((o) => o.value.toLowerCase() === String(current).toLowerCase()))
