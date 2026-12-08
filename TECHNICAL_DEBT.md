@@ -45,42 +45,48 @@ Living register of deliberately deferred work. Add a stable ID, priority, status
 - **Reason:** Responsive hero variants, font preload and chunk restructuring are outside security stage 2 and need separate measurements.
 - **Acceptance:** Measure identical mobile/desktop routes before and after each isolated change; preserve visual quality, CMS editing, and route behavior.
 
+## Operations dashboard — deferred security work
 
-## Security stage 3 — DOM Injection (deferred by decision, 2026-12-08)
+Decision (2026-12-08): Defer Stage 3 and all Operations dashboard-specific changes (FTL, Airport, Ocean Transport, Customs Clearance and related import/export, forms and rendering). Shared utilities must not change Operations behavior without dedicated regression testing. Continue non-Operations security work. Deferred risks remain open; this is not security clearance for production.
 
-No application code was changed for this stage. The findings remain open security risks, not completed fixes. Prioritize targeted remediation before production rollout; record any explicit risk acceptance if release proceeds first.
+### TD-007 — Operations DOM injection (High)
+- **Status:** Deferred by project owner; Stage 3 not completed.
+- **Scope:** `ftlEngine.js`, `ftlDashboardEngine.js`, other Operations renderers.
+- **Reason:** Avoid changes to tightly coupled rendering and business logic in this workstream.
+- **Risk:** Unescaped dynamic dashboard insights, Excel headers, sheet/file names, quality reports and tooltip values may be interpreted as HTML.
+- **Acceptance:** Trace untrusted data to sinks; apply context-specific escaping or safe DOM APIs; test malicious and legitimate values, Arabic/English, filters and editable tables.
 
-### TD-007 — Dynamic DOM rendering in Operations (High)
-- **Status:** Deferred / unresolved security findings.
-- **Scope:** FTL and Airport Operations engines, including `ftlEngine.js` and `ftlDashboardEngine.js`.
-- **Reason:** Avoid regressions in legacy interactive templates and business workflows without adequate integration coverage.
-- **Risk:** Unescaped dynamic values in HTML templates may permit DOM XSS, including dashboard insights (customer, transporter and destination names), Excel raw-data headers and sheet names, quality reports (file and sheet names), and tooltips. Exploitability depends on data provenance and rendering context.
-- **Acceptance:** Trace untrusted inputs to rendering sinks; use textContent or context-appropriate escaping for dynamic text, preserve trusted markup, review attribute/URL contexts separately, and test malicious and ordinary values in both languages. Do not blanket-sanitize interactive templates or replace all innerHTML uses indiscriminately.
-
-### TD-008 — Inline event handlers (High)
+### TD-008 — Inline event handlers and legacy rendering (High)
 - **Status:** Deferred.
-- **Scope:** Operations dynamic templates and event binding.
-- **Reason:** Broad replacement could break interactive tables, forms and modals.
-- **Risk:** Dynamic handler construction can introduce script injection and complicates strict CSP adoption.
-- **Acceptance:** Audit dynamic handler arguments; migrate incrementally to event listeners or React handlers, preserving behavior and testing each workflow.
+- **Scope:** Operations engines and interactive templates.
+- **Reason:** Broad DOMPurify or handler replacement could break existing interactions.
+- **Risk:** Dynamic event-handler contexts and legacy HTML templates complicate injection prevention and CSP adoption.
+- **Acceptance:** Audit handler inputs, migrate incrementally, test all interactive workflows and CSP compatibility.
 
-### TD-009 — Print and email HTML output (High)
+### TD-009 — Operations print, email and Excel import/export security (High)
 - **Status:** Deferred / review required.
-- **Scope:** Operations print and email HTML generation.
-- **Reason:** Output formats and downstream consumers require separate review.
-- **Risk:** Untrusted values may be interpreted as HTML in generated output.
-- **Acceptance:** Trace output sinks, escape according to context, preserve intended formatting, and test print/email workflows with representative data.
+- **Scope:** Operations report generation, print/email HTML and spreadsheet workflows.
+- **Reason:** Preserve existing report formats and business mappings.
+- **Risk:** Potential HTML injection, formula injection and unsafe file processing; extent not yet verified.
+- **Acceptance:** Review each output context and upload contract; test formulas, filenames, malformed files, legitimate negative numbers and report formatting.
 
-### TD-010 — Legacy backup files (Low)
+### TD-010 — Legacy Operations backup files (Low)
 - **Status:** Deferred.
-- **Scope:** Operations engine backup files.
-- **Reason:** Confirm no imports, tooling or recovery workflow relies on them before removal.
-- **Risk:** Stale duplicate code complicates audits and maintenance.
-- **Acceptance:** Verify references and build behavior, then remove redundant tracked backups in a separate commit.
+- **Scope:** Operations `.backup` source files.
+- **Reason:** Confirm ownership and usage before removal.
+- **Risk:** Stale duplicated code can confuse maintenance and security audits.
+- **Acceptance:** Verify no references or deployment dependency; remove in a separate commit if approved.
 
-### TD-011 — Operations integration regression tests (High)
-- **Status:** Deferred / prerequisite for broader remediation.
-- **Scope:** FTL and Airport Operations workflows.
-- **Reason:** Broad DOM changes require reliable functional coverage.
-- **Risk:** Security refactoring may disrupt shipment workflows, filters, editable tables, imports, exports and insights.
-- **Acceptance:** Establish repeatable integration tests for representative Arabic/English data, HTML-like input, Excel import/export, forms, tooltips and dashboard calculations before wider changes.
+### TD-011 — Operations integration and regression coverage (High)
+- **Status:** Deferred.
+- **Scope:** FTL, Airport, Ocean Transport and Customs Clearance dashboards.
+- **Reason:** Dedicated fixtures and workflow tests are needed before security refactoring.
+- **Risk:** Changes could disrupt shipments, calculations, data entry, permissions or reporting.
+- **Acceptance:** Establish representative test data and cover CRUD, filters, calculations, import/export, permissions and rendering before changes.
+
+### TD-012 — Operations forms, files and authorization review (High)
+- **Status:** Deferred / future dedicated review; not a confirmed vulnerability finding.
+- **Scope:** Operations-specific forms, uploads, API interactions and role/permission enforcement.
+- **Reason:** Explicit scope exclusion for current security workstream.
+- **Risk:** Client-side checks alone cannot enforce authorization or validate untrusted files.
+- **Acceptance:** Inventory workflows and server contracts, review validation and authorization with backend owner, test in staging. Record additional concrete findings here as they are discovered.
