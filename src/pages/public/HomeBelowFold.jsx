@@ -136,11 +136,11 @@ const formatDate = (date) => {
 const stripHtml = (html) => {
   if (!html) return "";
 
-  const temp = document.createElement("div");
+  const temp = document.createElement("template");
 
   temp.innerHTML = html;
 
-  return temp.textContent || temp.innerText || "";
+  return temp.content.textContent || "";
 };
 
 const getExcerpt = (body, maxLength = 180) => {

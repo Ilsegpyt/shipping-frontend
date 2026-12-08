@@ -4,6 +4,7 @@ import SharedCmsPageHero from "./SharedCmsPageHero";
 import SharedContentSection from "./SharedContentSection";
 import SharedSectionHeading from "./SharedSectionHeading";
 import { cleanHtmlImages, prioritizeContentImages } from "../../utils/mediaUrl";
+import { sanitizeCmsHtml } from "../../utils/sanitizeCmsHtml";
 import "./DynamicPageBuilder.css";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
@@ -32,7 +33,7 @@ export const GRID_LAYOUTS = {
 
 // Keep existing TipTap image positioning metadata functional in v2 rendering.
 function prepareRichHtml(html) {
-  const cleaned = cleanHtmlImages(html || "", API_BASE_URL);
+  const cleaned = cleanHtmlImages(sanitizeCmsHtml(html), API_BASE_URL);
   if (typeof DOMParser === "undefined") return cleaned;
   const doc = new DOMParser().parseFromString(cleaned, "text/html");
   doc.querySelectorAll("img").forEach((image) => {
@@ -77,7 +78,7 @@ function prepareRichHtml(html) {
 
 // Image + Text blocks have their own positioning, independent of editor newlines.
 function prepareImageTextHtml(html, block) {
-  const cleaned = cleanHtmlImages(html || "", API_BASE_URL);
+  const cleaned = cleanHtmlImages(sanitizeCmsHtml(html), API_BASE_URL);
   if (typeof DOMParser === "undefined") return cleaned;
   const doc = new DOMParser().parseFromString(cleaned, "text/html");
   const image = doc.querySelector("img");
@@ -162,7 +163,7 @@ const moveSectionItem = (section, id, delta) => {
 };
 const imagePositionOptions = ["center", "top", "bottom", "left", "right"];
 const imageOnlyHtml = (html) => {
-  const cleaned = cleanHtmlImages(html || "", API_BASE_URL);
+  const cleaned = cleanHtmlImages(sanitizeCmsHtml(html), API_BASE_URL);
   if (typeof DOMParser === "undefined") return cleaned;
   const doc = new DOMParser().parseFromString(cleaned, "text/html");
   const img = doc.querySelector("img");
@@ -176,7 +177,7 @@ const imageOnlyHtml = (html) => {
 const coverPosition = (value) => imagePositionOptions.includes(value) ? value : "center";
 function ImageOnlyView({ html, position = "center", className = "", height, publicView = false }) {
   return <div className={`dynamic-cover-image ${className}`} style={{ "--dynamic-cover-position": coverPosition(position), ...(height ? { "--dynamic-cover-height": `${height}px` } : {}) }}
-    dangerouslySetInnerHTML={{ __html: publicView ? prioritizeContentImages(imageOnlyHtml(html)) : imageOnlyHtml(html) }} />;
+    dangerouslySetInnerHTML={{ __html: sanitizeCmsHtml(publicView ? prioritizeContentImages(imageOnlyHtml(html)) : imageOnlyHtml(html)) }} />;
 }
 export const createEmptyDynamicPage = () => ({ version: 2, introLabel: "", blocks: [], sections: [createSection()] });
 function createSection() { return { id: uid("section"), label: "", title: "", subtitle: "", layout: "single", blocks: [], cards: [createCard()] }; }
@@ -261,7 +262,7 @@ export function DynamicPageBuilder({ value, onChange }) {
       </button>
       {selected === block.id
         ? <RichTextEditor value={block.html || ""} onChange={(html) => onPatch({ html })} />
-        : <div className={`dynamic-preview dynamic-content-${block.type}`} dangerouslySetInnerHTML={{ __html: prepareBlockHtml(block) }} />}
+        : <div className={`dynamic-preview dynamic-content-${block.type}`} dangerouslySetInnerHTML={{ __html: sanitizeCmsHtml(prepareBlockHtml(block)) }} />}
     </div>
   );
   const updateSections = (next) => onChange({ ...value, sections: next });
@@ -393,7 +394,7 @@ export function DynamicPageBuilder({ value, onChange }) {
               <button className="dynamic-edit-button" type="button" onClick={() => setSelected(selected === block.id ? null : block.id)}>{selected === block.id ? "Close editor" : "Edit content"}</button>
               {selected === block.id ? <RichTextEditor value={block.html} onChange={(html) => modifyCard(si, ci, (c) => ({ ...c, blocks: c.blocks.map((b, i) => i === bi ? { ...b, html } : b) }))} />
                 : block.contentMode === "imageOnly" ? <ImageOnlyView html={block.html} position={block.imagePosition} className="dynamic-image-only-preview" />
-                : <div className={`dynamic-preview dynamic-content-${block.type}`} dangerouslySetInnerHTML={{ __html: prepareBlockHtml(block) }} />}
+                : <div className={`dynamic-preview dynamic-content-${block.type}`} dangerouslySetInnerHTML={{ __html: sanitizeCmsHtml(prepareBlockHtml(block)) }} />}
             </div>)}
             <div className="dynamic-toolbar dynamic-card-add">
               {CONTENT_MODES.map(([mode, label]) => <button key={mode} type="button" onClick={() => modifyCard(si, ci, (c) => ({ ...c, blocks: [...c.blocks, createContentBlock(mode)] }))}>+ {label}</button>)}
@@ -416,7 +417,7 @@ function RenderBlock({ block, isCard = false }) {
     ? `dynamic-content-highlight--horizontal dynamic-line--${block.linePosition === "bottom" ? "bottom" : "top"}` : "";
   return <div className={`dynamic-render-block ${block.type === "richText" ? "dynamic-plain-block" : `dynamic-content-${block.type}`} ${variant}`}>
     {block.title && <h3 className="dynamic-block-title">{block.title}</h3>}
-    <div className="about-rich dynamic-rich" dangerouslySetInnerHTML={{ __html: prioritizeContentImages(prepareBlockHtml(block)) }} />
+    <div className="about-rich dynamic-rich" dangerouslySetInnerHTML={{ __html: sanitizeCmsHtml(prioritizeContentImages(prepareBlockHtml(block))) }} />
   </div>;
 }
 
