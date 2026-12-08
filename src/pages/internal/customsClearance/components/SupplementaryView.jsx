@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, FilePlus2, RefreshCw, Search } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, FilePlus2, RefreshCw, Search } from "lucide-react";
 import customsClearanceService from "../../../../services/customsClearanceService";
 import { PAGE_SIZES } from "../lib/format.js";
+import { clientNamesOf } from "../lib/houseRows.js";
 import { hasHouses } from "../lib/shipmentTypes.js";
 import { apiError, useApp } from "../appContext.js";
 import SupplementaryEditor from "./SupplementaryEditor.jsx";
@@ -11,7 +12,12 @@ const STATUSES = [
   ["Closed", "Closed", "مغلقة"],
 ];
 const TH = "px-4 py-2.5 text-start text-[11px] font-bold text-slate-500 whitespace-nowrap";
-const TD = "px-4 py-3 whitespace-nowrap";
+const TD = "px-4 py-3 truncate";
+const HOUSE_TD = "px-4 py-2.5 truncate";
+// MB/L, Shipment type, Client (takes the rest), Factory, ACID, Shipment #, ETA, button.
+const COL_WIDTHS = [230, 160, undefined, 100, 190, 160, 125, 125];
+// Joins an opened shipment to its houses.
+const openLine = (open) => ({ borderInlineStart: `3px solid ${open ? "#0ea5e9" : "transparent"}` });
 const ICON_BTN = "w-7 h-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center disabled:opacity-40 cursor-pointer";
 
 /**
@@ -25,6 +31,7 @@ export default function SupplementaryView() {
   const allowed = allowedReportTypes.includes("OceanImport");
 
   const [openId, setOpenId] = useState(null);
+  const [expanded, setExpanded] = useState(() => new Set()); // shipments whose houses are shown
   const [status, setStatus] = useState("Open");
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -68,11 +75,17 @@ export default function SupplementaryView() {
   if (openId) return <SupplementaryEditor key={openId} shipmentId={openId} onBack={() => setOpenId(null)} />;
 
   const totalPages = Math.max(1, Math.ceil(answer.totalCount / pageSize));
-  const clientsOf = (r) => {
-    const ids = hasHouses(r) ? [...new Set(r.houses.map((h) => h.clientId))] : [r.clientId];
-    return clientName(ids[0]) + (ids.length > 1 ? " +" + fmtN(ids.length - 1) : "");
+  // Factory and ACID of a multi-house shipment are on its house rows; so are its clients once they are shown.
+  const single = (r, value) => (hasHouses(r) ? "" : value || "—");
+  const clientsOf = (r) => (hasHouses(r) && expanded.has(r.id) ? "" : clientNamesOf(r, fmt) || "—");
+  const toggleHouses = (e, id) => {
+    e.stopPropagation(); // the row itself opens the editor
+    setExpanded((old) => {
+      const next = new Set(old);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   };
-  const acidOf = (r) => (hasHouses(r) ? t(`${r.houses.length} houses`, `${fmtN(r.houses.length)} هاوس`) : r.oceanImportDetails?.acidNumber || "—");
 
   return (
     <div className="ccl-tw">
@@ -134,12 +147,18 @@ export default function SupplementaryView() {
             <p role="alert" className="p-8 text-center text-sm text-rose-600">{answer.error}</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-xs" id="supplementaryTable">
+              <table className="w-full min-w-[1300px] table-fixed text-xs" id="supplementaryTable">
+                <colgroup>
+                  {COL_WIDTHS.map((width, i) => (
+                    <col key={i} style={{ width }} />
+                  ))}
+                </colgroup>
                 <thead className="bg-slate-50 border-b border-slate-100">
                   <tr>
-                    <th className={TH}>MB/L</th>
+                    <th className={TH + " ps-12"}>MB/L</th>
                     <th className={TH}>{t("Shipment type", "نوع الشحنة")}</th>
                     <th className={TH}>{t("Client", "العميل")}</th>
+                    <th className={TH}>{t("Factory", "المصنع")}</th>
                     <th className={TH}>ACID</th>
                     <th className={TH}>{t("Shipment #", "رقم الشحنة")}</th>
                     <th className={TH}>ETA</th>
@@ -150,11 +169,30 @@ export default function SupplementaryView() {
                   {answer.items.map((r) => (
                     <Fragment key={r.id}>
                     <tr onClick={() => setOpenId(r.id)} className="border-t border-slate-200 hover:bg-sky-50/60 cursor-pointer">
-                      <td className={TD + " font-bold text-slate-900"}>{r.oceanImportDetails?.mbl || "—"}</td>
-                      <td className={TD}>{display(r.shipmentType, { key: "shipmentType" })}</td>
-                      <td className={TD + " max-w-[260px] truncate"} title={clientsOf(r)}>{clientsOf(r)}</td>
-                      <td className={TD}>{acidOf(r)}</td>
-                      <td className={TD}>{r.shipmentNumber || "—"}</td>
+                      <td className={TD + " font-bold text-slate-900"} style={openLine(hasHouses(r) && expanded.has(r.id))} title={r.oceanImportDetails?.mbl}>
+                        {hasHouses(r) ? (
+                          <button
+                            type="button"
+                            aria-expanded={expanded.has(r.id)}
+                            aria-label={expanded.has(r.id) ? t("Hide houses", "إخفاء الهاوسات") : t("Show houses", "إظهار الهاوسات")}
+                            onClick={(e) => toggleHouses(e, r.id)}
+                            className="inline-flex align-middle w-6 h-6 me-2 items-center justify-center rounded-md border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 cursor-pointer"
+                          >
+                            <ChevronDown size={14} className={"transition-transform" + (expanded.has(r.id) ? " rotate-180" : "")} />
+                          </button>
+                        ) : (
+                          <span className="inline-block w-6 me-2" />
+                        )}
+                        {r.oceanImportDetails?.mbl || "—"}
+                      </td>
+                      <td className={TD}>
+                        {display(r.shipmentType, { key: "shipmentType" })}
+                        {hasHouses(r) && ` (${fmtN(r.houses.length)})`}
+                      </td>
+                      <td className={TD} title={clientsOf(r)}>{clientsOf(r)}</td>
+                      <td className={TD}>{single(r, r.factory)}</td>
+                      <td className={TD}>{single(r, r.oceanImportDetails?.acidNumber)}</td>
+                      <td className={TD} title={r.shipmentNumber}>{r.shipmentNumber || "—"}</td>
                       <td className={TD}>{display(r.oceanImportDetails?.etaDate, { key: "etaDate", type: "date" })}</td>
                       <td className={TD + " text-end"}>
                         <button
@@ -165,13 +203,14 @@ export default function SupplementaryView() {
                         </button>
                       </td>
                     </tr>
-                    {hasHouses(r) &&
+                    {hasHouses(r) && expanded.has(r.id) &&
                       r.houses.map((h, i) => (
-                        <tr key={h.id} data-list-house onClick={() => setOpenId(r.id)} className="bg-slate-50/70 text-slate-500 cursor-pointer">
-                          <td className="px-4 py-1.5 ps-8 whitespace-nowrap font-semibold text-sky-800">{t(`House ${i + 1}`, `هاوس ${i + 1}`)}</td>
-                          <td className="px-4 py-1.5 whitespace-nowrap">{h.factory || ""}</td>
-                          <td className="px-4 py-1.5 max-w-[260px] truncate">{clientName(h.clientId)}</td>
-                          <td className="px-4 py-1.5 whitespace-nowrap">{h.acidNumber}</td>
+                        <tr key={h.id} data-list-house onClick={() => setOpenId(r.id)} className="border-t border-slate-100 bg-slate-50 text-slate-700 hover:bg-sky-50/60 cursor-pointer">
+                          <td className={HOUSE_TD + " ps-12 font-semibold text-sky-800"} style={openLine(true)}>{t(`House ${i + 1}`, `هاوس ${i + 1}`)}</td>
+                          <td />
+                          <td className={HOUSE_TD} title={clientName(h.clientId)}>{clientName(h.clientId)}</td>
+                          <td className={HOUSE_TD}>{h.factory || "—"}</td>
+                          <td className={HOUSE_TD}>{h.acidNumber}</td>
                           <td colSpan={3} />
                         </tr>
                       ))}
@@ -179,7 +218,7 @@ export default function SupplementaryView() {
                   ))}
                   {!answer.items.length && (
                     <tr>
-                      <td colSpan={7} className="p-8 text-center text-slate-500">
+                      <td colSpan={8} className="p-8 text-center text-slate-500">
                         {loading ? t("Loading…", "جاري التحميل…") : t("No shipments found.", "لا توجد شحنات.")}
                       </td>
                     </tr>
