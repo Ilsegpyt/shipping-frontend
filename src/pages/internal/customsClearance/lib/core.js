@@ -171,8 +171,9 @@
     Domestic: ["clientId", "commercialInvoiceNumber", "numberOfPieces"],
     OceanExport: ["clientId", "certificationType", "clearanceType", "pol", "pod", "bookingNumber", "commercialInvoiceNumber", "numberOfContainers"],
   };
+  // Ocean Import shipment # and certificate # may each repeat, but not both together. The server checks the pair.
   const uniqueKeys = {
-    OceanImport: ["shipmentNumber", "certificateNumber", "acidNumber", "mbl", "hbl"],
+    OceanImport: ["acidNumber", "mbl", "hbl"],
     Domestic: ["shipmentNumber", "commercialInvoiceNumber", "certificateNumber"],
     OceanExport: ["shipmentNumber", "certificateNumber", "bookingNumber", "commercialInvoiceNumber"],
   };
@@ -393,7 +394,11 @@
       if (clean(v) && ["date", "datetime"].includes(f.type) && (!validISO(String(v)) || (f.type === "date" && String(v).includes("T"))))
         errors.push({ key: f.key, message: f.en + " has an invalid date" });
     }
-    if (clean(row.shipmentNumber) && existing.some((x) => x.id !== ignoreId && id(x.shipmentNumber) === id(row.shipmentNumber)))
+    if (
+      uniqueKeys[kind].includes("shipmentNumber") &&
+      clean(row.shipmentNumber) &&
+      existing.some((x) => x.id !== ignoreId && id(x.shipmentNumber) === id(row.shipmentNumber))
+    )
       errors.push({ key: "shipmentNumber", message: "Shipment # already exists in " + schemas[kind].name });
     return errors;
   }
