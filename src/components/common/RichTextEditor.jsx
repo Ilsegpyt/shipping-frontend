@@ -12,6 +12,7 @@ import Image from "@tiptap/extension-image";
 import { useEffect, useRef, useState } from "react";
 import api from "../../services/api";
 import { cleanImageUrl } from "../../utils/mediaUrl";
+import { getImageFileError } from "../../utils/fileValidation.js";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -530,6 +531,13 @@ export default function RichTextEditor({ value, onChange }) {
     const file = event.target.files?.[0];
 
     if (!file || !editor) return;
+
+    const validationError = getImageFileError(file);
+    if (validationError) {
+      alert(validationError);
+      event.target.value = "";
+      return;
+    }
 
     try {
       setUploadingImage(true);

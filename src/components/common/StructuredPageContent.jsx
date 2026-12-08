@@ -6,6 +6,7 @@ import { DynamicPageRenderer, parseDynamicPage } from "./DynamicPageBuilder";
 import SharedContentSection from "./SharedContentSection";
 import RichTextEditor from "./RichTextEditor";
 import { cleanHtmlImages, prioritizeContentImages } from "../../utils/mediaUrl";
+import { sanitizeCmsHtml } from "../../utils/sanitizeCmsHtml";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
@@ -223,7 +224,7 @@ export function StructuredPageEditor({ value, onChange }) {
 // Public presentation only: preserve stored CMS HTML and image attributes.
 // Match the image/text wrapper used by StructuredAboutRenderer.
 function prepareStructuredRichHtml(html = "") {
-  const cleaned = cleanHtmlImages(html, API_BASE_URL);
+  const cleaned = cleanHtmlImages(sanitizeCmsHtml(html), API_BASE_URL);
   if (!cleaned || typeof DOMParser === "undefined") return cleaned;
   const doc = new DOMParser().parseFromString(cleaned, "text/html");
 
@@ -294,7 +295,7 @@ export function StructuredPageRenderer({ page, parentTitle = "About ILS" }) {
         {data.introText && (
           <div
             className="structured-rich mt-5 max-w-3xl ils-type-body leading-7 text-brand-inverse sm:leading-8"
-            dangerouslySetInnerHTML={{ __html: prioritizeContentImages(prepareStructuredRichHtml(data.introText)) }}
+            dangerouslySetInnerHTML={{ __html: sanitizeCmsHtml(prioritizeContentImages(prepareStructuredRichHtml(data.introText))) }}
           />
         )}
       </SharedCmsPageHero>
@@ -312,7 +313,7 @@ export function StructuredPageRenderer({ page, parentTitle = "About ILS" }) {
                 {section.content && (
                   <div
                     className="structured-rich mt-5 text-base leading-8 text-brand-primary"
-                    dangerouslySetInnerHTML={{ __html: prioritizeContentImages(prepareStructuredRichHtml(section.content)) }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeCmsHtml(prioritizeContentImages(prepareStructuredRichHtml(section.content))) }}
                   />
                 )}
               </div>

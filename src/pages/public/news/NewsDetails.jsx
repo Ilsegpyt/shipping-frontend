@@ -7,6 +7,7 @@ import newsHeroImage from '../../../assets/website/news/06deaf3c-354a-4853-a3d6-
 
 import contentService from '../../../services/publicContentService';
 import { cleanImageUrl, cleanHtmlImages, prioritizeContentImages } from '../../../utils/mediaUrl';
+import { sanitizeCmsHtml } from '../../../utils/sanitizeCmsHtml';
 import { CmsSeo } from '../../../seo/Seo';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
@@ -209,7 +210,7 @@ export default function NewsDetails() {
                             <div
                                 className="prose prose-slate max-w-3xl text-paragraph"
                                 dangerouslySetInnerHTML={{
-                                    __html: prioritizeContentImages(cleanHtmlImages(content.body, API_BASE_URL)),
+                                    __html: sanitizeCmsHtml(prioritizeContentImages(cleanHtmlImages(sanitizeCmsHtml(content.body), API_BASE_URL))),
                                 }}
                             />
 

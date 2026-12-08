@@ -11,6 +11,7 @@ import {
 } from "./LazyCmsEditors";
 import { useEffect, useState } from "react";
 import { cleanHtmlImages, prioritizeContentImages } from "../../utils/mediaUrl";
+import { sanitizeCmsHtml } from "../../utils/sanitizeCmsHtml";
 import { CmsSeo } from "../../seo/Seo";
 
 export const ABOUT_PAGE_MARKER = "<!--ILS_ABOUT_PAGE_V1-->";
@@ -594,7 +595,7 @@ function LegacyStructuredAboutRenderer({ page, styleVariant = "about" }) {
   const renderRich = (html, className = "") => {
     if (!html) return null;
 
-    const cleanedHtml = resolveImages(html);
+    const cleanedHtml = resolveImages(sanitizeCmsHtml(html));
     const preparedHtml = prepareCertificateHtml(cleanedHtml);
 
 
@@ -748,7 +749,7 @@ function LegacyStructuredAboutRenderer({ page, styleVariant = "about" }) {
           }
         }}
         dangerouslySetInnerHTML={{
-          __html: prioritizeContentImages(resolveImages(normalizedHtml)),
+          __html: sanitizeCmsHtml(prioritizeContentImages(resolveImages(normalizedHtml))),
         }}
       />
     );

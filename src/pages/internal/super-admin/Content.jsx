@@ -15,6 +15,7 @@ import RepeatableSection from "../../../components/common/RepeatableSection";
 import ContentBlockEditor from "../../../components/common/ContentBlockEditor";
 import { createEmptyAboutPage, parseAboutPage, serializeAboutPage, StructuredAboutEditor } from "../../../components/common/StructuredAboutContent";
 import { cleanImageUrl } from "../../../utils/mediaUrl";
+import { getImageFileError } from "../../../utils/fileValidation.js";
 import { extractApiErrorMessage, extractApiFieldErrors } from "../../../utils/errorUtils";
 
 const PHILOSOPHY_SCHEMA = "ils-philosophy-v2";
@@ -674,6 +675,14 @@ export default function Content() {
 
       return;
 
+    }
+
+    const validationError = getImageFileError(file);
+    if (validationError) {
+      setSaveFields({});
+      setSaveError(validationError);
+      e.target.value = "";
+      return;
     }
 
     try {
