@@ -44,3 +44,43 @@ Living register of deliberately deferred work. Add a stable ID, priority, status
 - **Scope:** CMS hero images, fonts and large dashboard chunks.
 - **Reason:** Responsive hero variants, font preload and chunk restructuring are outside security stage 2 and need separate measurements.
 - **Acceptance:** Measure identical mobile/desktop routes before and after each isolated change; preserve visual quality, CMS editing, and route behavior.
+
+
+## Security stage 3 — DOM Injection (deferred by decision, 2026-12-08)
+
+No application code was changed for this stage. The findings remain open security risks, not completed fixes. Prioritize targeted remediation before production rollout; record any explicit risk acceptance if release proceeds first.
+
+### TD-007 — Dynamic DOM rendering in Operations (High)
+- **Status:** Deferred / unresolved security findings.
+- **Scope:** FTL and Airport Operations engines, including `ftlEngine.js` and `ftlDashboardEngine.js`.
+- **Reason:** Avoid regressions in legacy interactive templates and business workflows without adequate integration coverage.
+- **Risk:** Unescaped dynamic values in HTML templates may permit DOM XSS, including dashboard insights (customer, transporter and destination names), Excel raw-data headers and sheet names, quality reports (file and sheet names), and tooltips. Exploitability depends on data provenance and rendering context.
+- **Acceptance:** Trace untrusted inputs to rendering sinks; use textContent or context-appropriate escaping for dynamic text, preserve trusted markup, review attribute/URL contexts separately, and test malicious and ordinary values in both languages. Do not blanket-sanitize interactive templates or replace all innerHTML uses indiscriminately.
+
+### TD-008 — Inline event handlers (High)
+- **Status:** Deferred.
+- **Scope:** Operations dynamic templates and event binding.
+- **Reason:** Broad replacement could break interactive tables, forms and modals.
+- **Risk:** Dynamic handler construction can introduce script injection and complicates strict CSP adoption.
+- **Acceptance:** Audit dynamic handler arguments; migrate incrementally to event listeners or React handlers, preserving behavior and testing each workflow.
+
+### TD-009 — Print and email HTML output (High)
+- **Status:** Deferred / review required.
+- **Scope:** Operations print and email HTML generation.
+- **Reason:** Output formats and downstream consumers require separate review.
+- **Risk:** Untrusted values may be interpreted as HTML in generated output.
+- **Acceptance:** Trace output sinks, escape according to context, preserve intended formatting, and test print/email workflows with representative data.
+
+### TD-010 — Legacy backup files (Low)
+- **Status:** Deferred.
+- **Scope:** Operations engine backup files.
+- **Reason:** Confirm no imports, tooling or recovery workflow relies on them before removal.
+- **Risk:** Stale duplicate code complicates audits and maintenance.
+- **Acceptance:** Verify references and build behavior, then remove redundant tracked backups in a separate commit.
+
+### TD-011 — Operations integration regression tests (High)
+- **Status:** Deferred / prerequisite for broader remediation.
+- **Scope:** FTL and Airport Operations workflows.
+- **Reason:** Broad DOM changes require reliable functional coverage.
+- **Risk:** Security refactoring may disrupt shipment workflows, filters, editable tables, imports, exports and insights.
+- **Acceptance:** Establish repeatable integration tests for representative Arabic/English data, HTML-like input, Excel import/export, forms, tooltips and dashboard calculations before wider changes.
