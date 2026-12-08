@@ -3,6 +3,7 @@ import { mapBackendOperationsToFrontend } from '../../../operationsAdapter';
 import { extractErrorMessage } from '../../../OceanTransportDashboard';
 import { getOperationById, lockOperation, unlockOperation, takeOverOperation } from '../../../../../../../services/operationsService';
 import { isLockActive } from '../dateTimeUtils';
+import { containerNumberMessage, emptiedColumns, isValidContainerNumber } from '../../../fclRules';
 
 export default function useShipmentEditLock({
   editingShipments,
@@ -132,7 +133,7 @@ export function createShipmentEditLockActions({
       'shipNo', 'vol', 'cert', 'client', 'bl', 'booking', 'line', 'dest', 'pod', 'pol', 'pow', 'terminal', 'terminalId',
       'free', 'reqDate', 'reqTime', 'arrDate', 'arrTime', 'gateOut', 'gateOutT',
       'size', 'cntr', 'trucker', 'car', 'driver', 'mob', 'checkout', 'invRcv',
-      'missDoc', 'missRcv', 'status', 'clrType', 'customs', 'cut'
+      'missDoc', 'missRcv', 'status', 'clrType', 'customs', 'cut', 'truckGroupId'
     ];
 
     for (let i = 0; i < currentRows.length; i++) {
@@ -449,18 +450,17 @@ export function createShipmentEditLockActions({
   const handleSaveShipmentAction = async (shipRef, shipRows) => {
     if (!shipRows || shipRows.length === 0) return;
 
-    // Client-side validations adhering to backend Validators
-    // Matches OperationContainers.ContainerNumber nvarchar(11) for both Import and Export.
+    const originalRow = (row) =>
+      (shipmentSnapshots[shipRef] || []).find((s) => s._rowId === row._rowId);
+
+    // Same rule as the backend: a new or changed number must be valid, an untouched old one does not block saving.
     for (let i = 0; i < shipRows.length; i++) {
       const r = shipRows[i];
-      if (r.cntr && r.cntr.trim().length > 11) {
-        setShipmentErrors((prev) => ({
-          ...prev,
-          [shipRef]:
-            lang === 'ar'
-              ? `رقم الحاوية لا يمكن أن يتجاوز 11 حرفاً (الحاوية #${i + 1})`
-              : `Container number cannot exceed 11 characters (container #${i + 1})`,
-        }));
+      const isChanged = String(r.cntr ?? '').trim() !== String(originalRow(r)?.cntr ?? '').trim();
+      if (isChanged && !isValidContainerNumber(r.cntr)) {
+        const message = containerNumberMessage(lang, lang === 'ar' ? `الحاوية #${i + 1}` : `container #${i + 1}`);
+        setShipmentErrors((prev) => ({ ...prev, [shipRef]: message }));
+        notify(message, 'error');
         return;
       }
     }
@@ -572,7 +572,8 @@ export function createShipmentEditLockActions({
 
     try {
       if (onSaveShipment) {
-        const success = await onSaveShipment(currentDir, shipRef, shipRows);
+        const rowsToSave = shipRows.map((r) => ({ ...r, _emptied: emptiedColumns(r, originalRow(r)) }));
+        const success = await onSaveShipment(currentDir, shipRef, rowsToSave);
         if (success) {
           try {
             localStorage.removeItem(`ocean_draft_${shipRef}`);

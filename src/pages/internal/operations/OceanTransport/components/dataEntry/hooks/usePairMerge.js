@@ -10,6 +10,9 @@ export default function usePairMerge() {
   };
 }
 
+// truckGroupId is the saved merge decision: the same value on both containers = merged, own id = kept separate.
+const ownGroupId = (r) => r._containerId || r._rowId;
+
 // Plain handlers (no React hooks inside): created on every render after the values they read are declared.
 export function createPairMergeActions({
   activeExportRows,
@@ -44,8 +47,6 @@ export function createPairMergeActions({
   };
 
   const handleMergePair = (shipRef, rowId1, rowId2) => {
-    const pairId = `pair_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-
     const updater = (prev) => {
       const idx1 = prev.findIndex((r) => r._rowId === rowId1 || r._containerId === rowId1);
       const idx2 = prev.findIndex((r) => r._rowId === rowId2 || r._containerId === rowId2);
@@ -61,6 +62,7 @@ export function createPairMergeActions({
       const r1 = list.find((r) => r._rowId === rowId1 || r._containerId === rowId1);
       const r2 = list.find((r) => r._rowId === rowId2 || r._containerId === rowId2);
       if (!r1 || !r2) return prev;
+      const groupId = ownGroupId(r1);
 
       const sharedData = {};
       PAIR_MERGE_COLS.forEach((k) => {
@@ -84,9 +86,13 @@ export function createPairMergeActions({
           return {
             ...r,
             ...sharedData,
-            _pairId: pairId,
-            _unpaired: false,
+            _pairId: groupId,
+            truckGroupId: groupId,
           };
+        }
+        // A container left over from an earlier group must not join the new pair
+        if (r.truckGroupId === groupId) {
+          return { ...r, truckGroupId: ownGroupId(r) };
         }
         return r;
       });
@@ -96,15 +102,6 @@ export function createPairMergeActions({
       setServerPageRows(updater);
     }
     setEditingShipments((prev) => ({ ...prev, [shipRef]: true }));
-
-    try {
-      const saved = JSON.parse(localStorage.getItem('ocean_container_pairs') || '{}');
-      saved[rowId1] = pairId;
-      saved[rowId2] = pairId;
-      localStorage.setItem('ocean_container_pairs', JSON.stringify(saved));
-    } catch {
-      /* localStorage unavailable or bad JSON: pair is still kept in memory */
-    }
 
     notify(
       lang === 'ar'
@@ -123,7 +120,8 @@ export function createPairMergeActions({
           return {
             ...r,
             _pairId: null,
-            _unpaired: true,
+            truckGroupId: ownGroupId(r),
+            _carChanged: false,
           };
         }
         return r;
@@ -131,16 +129,6 @@ export function createPairMergeActions({
 
     if (isServerSide) {
       setServerPageRows(unmergeUpdater);
-    }
-
-    try {
-      const saved = JSON.parse(localStorage.getItem('ocean_container_pairs') || '{}');
-      Object.keys(saved).forEach((k) => {
-        if (saved[k] === pairId) delete saved[k];
-      });
-      localStorage.setItem('ocean_container_pairs', JSON.stringify(saved));
-    } catch {
-      /* localStorage unavailable or bad JSON: pair is still kept in memory */
     }
 
     notify(
@@ -165,10 +153,15 @@ export function createPairMergeActions({
         (r._rowId !== rowId && r._containerId !== rowId) &&
         is20Container(r.size) &&
         !r._pairId &&
+        // Already kept separate: ask again only after the car was changed
+        (targetRow._carChanged || !targetRow.truckGroupId || !r.truckGroupId) &&
         String(r.car || '').trim().toLowerCase() === clean.toLowerCase()
     );
 
     if (match) {
+      // Separate unless the user accepts: handleMergePair overrides this
+      [match, targetRow].forEach((r) => onUpdateCell(currentDir, r._rowId, 'truckGroupId', ownGroupId(r)));
+      onUpdateCell(currentDir, targetRow._rowId, '_carChanged', false);
       setPairPromptModal({
         shipRef,
         row1: match,
@@ -202,6 +195,7 @@ export function createPairMergeActions({
   const handleCarChange = (enteredVal, rowId) => {
     if (onUpdateCell) {
       onUpdateCell(currentDir, rowId, 'car', enteredVal);
+      onUpdateCell(currentDir, rowId, '_carChanged', true);
     }
     if (lookups.vehicles?.length > 0) {
       const clean = String(enteredVal).trim().toLowerCase();

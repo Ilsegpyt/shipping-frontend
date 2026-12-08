@@ -34,17 +34,6 @@ function formatShipmentDate(dStr) {
   return `${day}-${month}-${year}`;
 }
 
-function getRowPairId(row) {
-  if (!row) return null;
-  if (row._pairId) return row._pairId;
-  try {
-    const saved = JSON.parse(localStorage.getItem('ocean_container_pairs') || '{}');
-    const id = row._rowId || row._containerId;
-    if (id && saved[id]) return saved[id];
-  } catch (e) {}
-  return null;
-}
-
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -416,9 +405,9 @@ export default function EmailDraftModal({
               const isFirstRow = rIdx === 0;
               const nextR = shipRows[rIdx + 1];
               const prevR = shipRows[rIdx - 1];
-              const pCurrent = r._pairId || getRowPairId(r);
-              const pNext = nextR?._pairId || (nextR ? getRowPairId(nextR) : null);
-              const pPrev = prevR?._pairId || (prevR ? getRowPairId(prevR) : null);
+              const pCurrent = r._pairId;
+              const pNext = nextR?._pairId;
+              const pPrev = prevR?._pairId;
 
               const isPairFirst = Boolean(pCurrent && pNext && pCurrent === pNext);
               const isPairSecond = Boolean(pCurrent && pPrev && pCurrent === pPrev);

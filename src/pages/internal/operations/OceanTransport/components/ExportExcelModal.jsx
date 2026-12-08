@@ -36,17 +36,6 @@ function formatShipmentDate(dStr) {
   return `${day}-${month}-${year}`;
 }
 
-function getRowPairId(row) {
-  if (!row) return null;
-  if (row._pairId) return row._pairId;
-  try {
-    const saved = JSON.parse(localStorage.getItem('ocean_container_pairs') || '{}');
-    const id = row._rowId || row._containerId;
-    if (id && saved[id]) return saved[id];
-  } catch (e) {}
-  return null;
-}
-
 export default function ExportExcelModal({
   isOpen,
   onClose,
@@ -427,8 +416,8 @@ export default function ExportExcelModal({
         // Add 2x20' container pair merges (for transportation & schedule columns)
         shipRows.forEach((r, rIdx) => {
           const nextR = shipRows[rIdx + 1];
-          const p1 = r._pairId || getRowPairId(r);
-          const p2 = nextR?._pairId || (nextR ? getRowPairId(nextR) : null);
+          const p1 = r._pairId;
+          const p2 = nextR?._pairId;
           const isPairFirst = Boolean(p1 && p2 && p1 === p2);
 
           if (isPairFirst) {

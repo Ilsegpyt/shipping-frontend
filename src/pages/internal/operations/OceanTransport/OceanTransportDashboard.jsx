@@ -51,6 +51,7 @@ import {
   unapproveFclSuggestion,
 } from '../../../../services/operationsService';
 import { mapBackendOperationsToFrontend, normalizeContainerType } from './operationsAdapter';
+import { containerNumberMessage, isValidContainerNumber, toClearFields } from './fclRules';
 
 import FclTab from './components/FclTab';
 import DataEntryTab from './components/DataEntryTab';
@@ -859,6 +860,10 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
     const first = updatedRows[0];
     const opId = toGuidOrNull(first._operationId);
 
+    // The API keeps the old text on null and clears it on '', so '' is sent only for what the user emptied.
+    const emptied = first._emptied || [];
+    const blankFor = (key) => (emptied.includes(key) ? '' : null);
+
     // If shipment has no server GUID (uploaded or draft shipment), try to create it in the database
     if (!opId) {
       const isImp = first.operationType
@@ -1024,8 +1029,9 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
       }
 
       const payload = {
-        shipmentNumber: first.shipNo?.trim() || null,
-        certificateNumber: first.cert?.trim() || null,
+        shipmentNumber: first.shipNo?.trim() || blankFor('shipNo'),
+        certificateNumber: first.cert?.trim() || blankFor('cert'),
+        clearInvoicesReceivedDate: emptied.includes('invRcv'),
         invoicesReceivedDate: first.invRcv
           ? (first.invRcv.includes('T') ? first.invRcv : `${first.invRcv.slice(0, 10)}T00:00:00Z`)
           : null,
@@ -1079,6 +1085,8 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
             driverId: resolvedDriverId,
             driverName: r.driver?.trim() || null,
             driverMobile: r.mob?.trim() || null,
+            truckGroupId: toGuidOrNull(r.truckGroupId),
+            clearFields: toClearFields(r._emptied),
             checkOutFromThePort: r.checkout
               ? (r.checkout.includes('T') ? r.checkout : `${r.checkout.slice(0, 10)}T00:00:00Z`)
               : null,
@@ -1187,9 +1195,9 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
       }
 
       const payload = {
-        shipmentNumber: first.shipNo?.trim() || null,
-        certificateNumber: clr === 'CERT' ? (first.cert?.trim() || null) : null,
-        customs: clr === 'BOSLA' ? (first.customs?.trim() || null) : null,
+        shipmentNumber: first.shipNo?.trim() || blankFor('shipNo'),
+        certificateNumber: clr === 'CERT' ? (first.cert?.trim() || blankFor('cert')) : null,
+        customs: clr === 'BOSLA' ? (first.customs?.trim() || blankFor('customs')) : null,
         polId: resolvedPolId,
         podId: resolvedPodId,
         powId: resolvedPowId,
@@ -1250,6 +1258,8 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
             driverId: resolvedDriverId,
             driverName: r.driver?.trim() || null,
             driverMobile: r.mob?.trim() || null,
+            truckGroupId: toGuidOrNull(r.truckGroupId),
+            clearFields: toClearFields(r._emptied),
             missingDocs: r.missDoc?.trim() || null,
             missingDocsReceivedDate: r.missRcv ? r.missRcv.slice(0, 10) : null,
           };
@@ -1316,6 +1326,12 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
 
   const handleApproveMatch = async (match) => {
     const { im, ex, pairKey, score } = match;
+
+    // This number is copied to the export shipment, where the API refuses a wrong one
+    if (!isValidContainerNumber(im?.cntr)) {
+      showToast(containerNumberMessage(lang, im.cntr), 'error');
+      return;
+    }
 
     const cntrNorm = String(im?.cntr || '').trim().toUpperCase();
     const blNorm = String(im?.bl || '').trim().toUpperCase();

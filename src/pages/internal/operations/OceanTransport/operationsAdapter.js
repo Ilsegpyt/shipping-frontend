@@ -38,6 +38,27 @@ export function cleanDocValue(val) {
   return s;
 }
 
+const carKey = (c) => String(c.vehicleCarNumber || '').trim().toLowerCase();
+
+// Merged by the user: same saved truckGroupId (ignored if the cars were changed to different ones later).
+const isMergedByUser = (c1, c2) =>
+  Boolean(c1.truckGroupId) &&
+  c1.truckGroupId === c2.truckGroupId &&
+  !(carKey(c1) && carKey(c2) && carKey(c1) !== carKey(c2));
+
+// Keeps the saved order, only moving a merged container next to its partner (the table shows pairs as adjacent rows).
+function placeMergedTogether(containers) {
+  const rest = [...containers];
+  const ordered = [];
+  while (rest.length > 0) {
+    const current = rest.shift();
+    ordered.push(current);
+    const partnerIdx = rest.findIndex((c) => isMergedByUser(current, c));
+    if (partnerIdx !== -1) ordered.push(...rest.splice(partnerIdx, 1));
+  }
+  return ordered;
+}
+
 export function mapBackendOperationsToFrontend(operations = []) {
   const entry = {
     Import: [],
@@ -66,7 +87,7 @@ export function mapBackendOperationsToFrontend(operations = []) {
     const ref = op.id ? `OPS-${op.id.slice(0, 8).toUpperCase()}` : (op.shipmentNumber || 'OPS-UNKNOWN');
 
     const containers = Array.isArray(op.containers) && op.containers.length > 0
-      ? op.containers
+      ? placeMergedTogether(op.containers)
       : [
         // Fallback if an operation has 0 containers in the DB
         {
@@ -80,7 +101,8 @@ export function mapBackendOperationsToFrontend(operations = []) {
 
     const rowIndices = [];
 
-    // Calculate 20' pairs within this operation
+    // Calculate 20' pairs within this operation: the saved decision wins, and containers
+    // without one (older data) are still paired by this browser's old pairs or the same truck.
     let savedPairs = {};
     try {
       savedPairs = JSON.parse(localStorage.getItem('ocean_container_pairs') || '{}');
@@ -93,18 +115,18 @@ export function mapBackendOperationsToFrontend(operations = []) {
       const c1Id = c1.id || `${op.id}_${i}`;
       const c2Id = c2.id || `${op.id}_${i + 1}`;
 
-      const c1Car = String(c1.vehicleCarNumber || '').trim();
-      const c2Car = String(c2.vehicleCarNumber || '').trim();
-
       const isBoth20 = is20Container(c1.containerType) && is20Container(c2.containerType);
       const isSavedPair = (savedPairs[c1Id] && savedPairs[c1Id] === savedPairs[c2Id]);
       const isSameTruck = isBoth20 && (
-        (c1Car && c1Car.toLowerCase() === c2Car.toLowerCase()) ||
+        (carKey(c1) && carKey(c1) === carKey(c2)) ||
         (c1.vehicleId && c1.vehicleId === c2.vehicleId)
       );
 
-      if (!pairMap.has(c1Id) && !pairMap.has(c2Id) && (isSavedPair || isSameTruck)) {
-        const pId = savedPairs[c1Id] || `pair_${op.id}_${c1Id}_${c2Id}`;
+      const isDecided = Boolean(c1.truckGroupId || c2.truckGroupId);
+      const isPair = isDecided ? isMergedByUser(c1, c2) : (isSavedPair || isSameTruck);
+
+      if (!pairMap.has(c1Id) && !pairMap.has(c2Id) && isPair) {
+        const pId = (isDecided ? c1.truckGroupId : savedPairs[c1Id]) || `pair_${op.id}_${c1Id}_${c2Id}`;
         pairMap.set(c1Id, pId);
         pairMap.set(c2Id, pId);
         i++; // skip next since it's already paired
@@ -124,6 +146,7 @@ export function mapBackendOperationsToFrontend(operations = []) {
         _lockedAtUtc: op.lockedAtUtc || op.LockedAtUtc || null,
         _containerId: cntr.id,
         _pairId: pairMap.get(rowId) || null,
+        truckGroupId: cntr.truckGroupId || null,
         _ref: ref,
         _rowId: rowId,
         _ordinal: cntr.ordinal || (idx + 1),

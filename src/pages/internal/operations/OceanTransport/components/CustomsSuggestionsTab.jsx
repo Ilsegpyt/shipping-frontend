@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ClipboardCheck, Loader2, RefreshCw, X, XCircle } from 'lucide-react';
 import SearchableSelect from '../../../../../components/common/SearchableSelect';
 import { CONTAINER_TYPES } from '../constants';
+import { containerNumberMessage, isValidContainerNumber } from '../fclRules';
 import { normalizeContainerType } from '../operationsAdapter';
 import { extractApiErrorMessage } from '../../../../../utils/errorUtils';
 import {
@@ -246,6 +247,11 @@ function ApproveModal({ suggestion, lookups, lang, onClose, onApproved, notify }
       setError(ar
         ? `رقم الشهادة أطول من ${MAX_CERTIFICATE} حرف، وده أقصى طول في FCL.`
         : `Certificate # is longer than ${MAX_CERTIFICATE} characters, the FCL limit.`);
+      return;
+    }
+    const wrongNumber = form.containers.findIndex((r) => !isValidContainerNumber(r.containerNumber));
+    if (wrongNumber !== -1) {
+      setError(containerNumberMessage(lang, ar ? `الحاوية #${wrongNumber + 1}` : `container #${wrongNumber + 1}`));
       return;
     }
     setSaving(true);
