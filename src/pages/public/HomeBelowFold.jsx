@@ -3,7 +3,7 @@ import { sanitizePhoneInput } from "../../utils/phoneInput.js";
 import ApiFieldError from "../../components/common/ApiFieldError";
 import { extractApiFieldErrors, extractApiErrorMessage } from '../../utils/errorUtils.js';
 import { useEffect, useState, useRef } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import contentService from "../../services/publicContentService";
 import useSolutionHeroImages from "../../hooks/useSolutionHeroImages";
 import contactInquiriesService from "../../services/contactInquiriesService";
@@ -221,7 +221,8 @@ function HomeBelowFold() {
   const solutionImage = useSolutionHeroImages({
   waitForCms: true,
 });
-  const { hash } = useLocation();
+  const { pathname, search, hash, state } = useLocation();
+  const navigate = useNavigate();
   const [newsItems, setNewsItems] = useState([]);
 
   const [airFreightContent, setAirFreightContent] = useState(null);
@@ -246,16 +247,39 @@ function HomeBelowFold() {
   useEffect(() => {
     if (!hash) return;
 
-    const sectionId = decodeURIComponent(hash.slice(1));
+    let sectionId;
+    try {
+      sectionId = decodeURIComponent(hash.slice(1));
+    } catch {
+      return;
+    }
+
+    const clearOnExit = sectionId === "contact" || sectionId === "solutions";
     let attempts = 0;
     let frameId;
+    let observer;
+    let hasEntered = false;
 
     const scrollToSection = () => {
       const section = document.getElementById(sectionId);
 
       if (section) {
+        if (clearOnExit && "IntersectionObserver" in window) {
+          observer = new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting && entry.intersectionRatio > 0) {
+              hasEntered = true;
+            } else if (hasEntered && !entry.isIntersecting) {
+              observer.disconnect();
+              navigate({ pathname, search, hash: "" }, { replace: true, state });
+            }
+          });
+          observer.observe(section);
+        }
+
         section.scrollIntoView({
-          behavior: "smooth",
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "instant"
+            : "smooth",
           block: "start",
         });
         return;
@@ -273,8 +297,9 @@ function HomeBelowFold() {
       if (frameId) {
         cancelAnimationFrame(frameId);
       }
+      observer?.disconnect();
     };
-  }, [hash]);
+  }, [hash, pathname, search, state, navigate]);
 
   useEffect(() => {
     let isMounted = true;
