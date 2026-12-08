@@ -191,6 +191,25 @@ Decision (2026-12-08): Static inventory of the supplied frontend archive at 72b8
 - **Risk:** Untrusted spreadsheet/clipboard values may be interpreted as formulas in some output formats or consumers; broad escaping could corrupt legitimate numbers, text and intentional formulas.
 - **Acceptance:** Inventory output cell types and clipboard/CSV contexts; verify untrusted strings remain text, preserve valid negative numbers and intended formulas, test malformed inputs and representative reports in supported spreadsheet applications; review any server-generated files with backend owner. Do not change shared libraries or Operations workflows without dedicated regression coverage.
 
+## Stage 7 — dependency and secrets review (deferred)
+
+Decision (2026-12-08): No dependency updates, package removals or lockfile changes authorized. The developer's npm audit reported 20 findings (1 critical, 9 high, 10 moderate); npm audit --omit=dev reported 14 (7 high, 7 moderate). These counts are audit findings, not confirmed exploitable application vulnerabilities. Secrets review remains unperformed.
+
+### TD-026 — Dependency security remediation (High; critical audit finding)
+- **Status:** Deferred / open.
+- **Evidence:** Reported cross-spawn (critical), brace-expansion, follow-redirects, react-router, source-map-js, unzipper, vite, xlsx and zod (high), plus moderate findings including glob, minimatch and uuid. Review actual dependency paths and runtime reachability; Vite may be listed as non-dev despite primarily serving build/development functions.
+- **Acceptance:** Review compatible targeted updates and lockfile changes, verify build and regression tests, repeat both audit commands. No forced audit fixes or broad upgrades. Keep spreadsheet dependencies deferred with Operations; the reported forced fix proposes a breaking exceljs@1.7.0 change and xlsx has no fix in the reported registry audit.
+
+### TD-027 — Secrets and environment configuration review (High) — [Backend Review Required]
+- **Status:** Deferred / open; no secrets scan completed.
+- **Acceptance:** Inventory client-exposed environment variables, tracked configuration and repository history without copying secret values into logs. Coordinate server configuration, secret storage and rotation with backend/deployment owner if exposure is confirmed.
+
+## Stage 8 — final verification
+
+- Final local build, regression checks and merge review remain pending on the developer's current working tree.
+- TD-022 impersonation redirect loop remains open and was reported on develop as well; not a security-stage regression in the tested comparison. Do not declare impersonation passed or production readiness established.
+- No source-code changes or dependency updates in this documentation step.
+
 ## Backend review index
 
 These entries require backend or deployment-owner coordination; they are review requests, not confirmed backend vulnerabilities. Operations entries remain deferred. See the original IDs for full acceptance criteria.
@@ -216,3 +235,5 @@ These entries require backend or deployment-owner coordination; they are review 
 | TD-022 | Reproduce impersonation loop; verify identity and authorization contract | Shared authentication |
 | TD-023 | Dashboard route, identity and customer permission synchronization | Shared authentication |
 | TD-025 | Spreadsheet/clipboard trust boundaries and any server-side exports/imports | Deferred — Operations |
+
+| TD-027 | Server configuration, secret storage and rotation if exposure is confirmed | Shared / deployment |
