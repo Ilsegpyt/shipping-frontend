@@ -90,3 +90,26 @@ Decision (2026-12-08): Defer Stage 3 and all Operations dashboard-specific chang
 - **Reason:** Explicit scope exclusion for current security workstream.
 - **Risk:** Client-side checks alone cannot enforce authorization or validate untrusted files.
 - **Acceptance:** Inventory workflows and server contracts, review validation and authorization with backend owner, test in staging. Record additional concrete findings here as they are discovered.
+
+## Stage 4 — non-Operations forms and uploads
+
+### TD-013 — Confirm server-side upload contracts and content verification (High)
+- **Status:** Open / backend coordination; extends TD-005.
+- **Scope:** Recruitment CV and CMS image upload (including cropped images).
+- **Reason:** Frontend metadata checks are usability checks, not trustworthy content verification. Backend source/contracts for this revision were not supplied. No new image size limit, format allowlist or SVG prohibition imposed.
+- **Risk:** Spoofed MIME/extension, malicious file content, excessive uploads and unsafe serving policies remain possible unless enforced by the server.
+- **Acceptance:** Confirm server limits, validate signatures and decoded content, review SVG/active-content handling, storage and serving headers, access control and malware scanning; test direct API requests and valid legacy formats.
+
+### TD-014 — Form validation and submission contract alignment (Medium)
+- **Status:** Deferred / review required.
+- **Scope:** Public forms, authentication, customer/user administration outside Operations.
+- **Reason:** Preserve current required fields, phone rules, API mappings and password policies until current server DTOs are confirmed. Public quote and agent submit handlers do not visibly guard concurrent submissions.
+- **Risk:** Inconsistent client/server constraints, duplicate requests; client-side validation cannot enforce authorization or rate limits.
+- **Acceptance:** Review server DTOs, idempotency/rate limits and existing loading behavior; add focused regression tests and avoid shared changes affecting Operations (TD-012).
+
+### TD-015 — Minimize sensitive form error logging (Medium)
+- **Status:** Open / coordinate with authentication and final security review.
+- **Scope:** Public recruitment/contact form handlers and API error logging.
+- **Reason:** Existing handlers log raw errors and sometimes response data; audit logging consumers before changing diagnostics.
+- **Risk:** Error objects may include submitted personal information or request metadata.
+- **Acceptance:** Keep user-facing field errors, avoid logging payloads/tokens/PII, use safe diagnostic summaries and test error handling.
