@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, ChevronDown, Lock, Plus, RefreshCw, Save } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Lock, Pencil, Plus, RefreshCw, Save } from "lucide-react";
 import { useAuth } from "../../../../auth/AuthContext";
 import customsClearanceService, { CUSTOMS_PERMISSIONS, hasPermission } from "../../../../services/customsClearanceService";
 import C from "../lib/core.js";
@@ -35,10 +35,11 @@ const CARD = "rounded-2xl border border-slate-200 bg-white shadow-xs";
 const GRID = "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3";
 const TH = "px-2 py-2 text-start text-[11px] font-bold text-slate-500";
 const INPUT =
-  "w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-200/70 disabled:bg-slate-50 disabled:text-slate-500";
+  "w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-200/70 disabled:bg-slate-50 disabled:text-slate-700";
 const BTN =
   "inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold shadow-2xs cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed";
 const BTN_PLAIN = BTN + " bg-white border-slate-200 text-slate-700 hover:bg-slate-50";
+const BTN_MAIN = BTN + " bg-[#0f4c81] border-[#0f4c81] text-white hover:bg-[#0c3d68]";
 
 export default function SupplementaryEditor({ shipmentId, onBack }) {
   const { fmt, lang, toast, openDialog, closeDialog } = useApp();
@@ -46,6 +47,7 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
   const { user } = useAuth();
   const [loaded, setLoaded] = useState(null); // { ship, saved }
   const [draft, setDraft] = useState(null);
+  const [editing, setEditing] = useState(false); // read-only until Edit, and again after a save
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -59,6 +61,7 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
   const show = useCallback((data) => {
     setLoaded(data);
     setDraft(draftOf(data.saved));
+    setEditing(false);
     setError("");
   }, []);
 
@@ -195,11 +198,22 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
               <RefreshCw size={13} className={busy ? "animate-spin" : ""} />
               {t("Reload", "إعادة تحميل")}
             </button>
-            {canEdit && (
-              <button type="button" disabled={busy || !dirty} onClick={save} className={BTN + " bg-[#0f4c81] border-[#0f4c81] text-white hover:bg-[#0c3d68]"}>
-                <Save size={14} />
-                {t("Save", "حفظ")}
+            {canEdit && !editing && (
+              <button type="button" disabled={busy} onClick={() => setEditing(true)} className={BTN_MAIN}>
+                <Pencil size={14} />
+                {t("Edit", "تعديل")}
               </button>
+            )}
+            {editing && (
+              <>
+                <button type="button" disabled={busy} onClick={() => discardThen(() => show(loaded))} className={BTN_PLAIN}>
+                  {t("Cancel", "إلغاء")}
+                </button>
+                <button type="button" disabled={busy || !dirty} onClick={save} className={BTN_MAIN}>
+                  <Save size={14} />
+                  {t("Save", "حفظ")}
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -211,7 +225,7 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
             {SHIPMENT_FIELDS.map((f) => (
               <Labeled key={f.key} f={f} id={"s-" + f.key}>
                 {f.type === "select" ? (
-                  <SelectField id={"s-" + f.key} fieldKey={f.key} value={draft[f.key]} disabled={!canEdit} onChange={setField} />
+                  <SelectField id={"s-" + f.key} fieldKey={f.key} value={draft[f.key]} disabled={!editing || busy} onChange={setField} />
                 ) : f.type === "calculated" ? (
                   <input
                     id={"s-" + f.key}
@@ -221,7 +235,7 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
                     placeholder={t("Calculated automatically", "بيتحسب تلقائي")}
                   />
                 ) : (
-                  <Input id={"s-" + f.key} f={f} value={draft[f.key]} disabled={!canEdit} onChange={(v) => setField(f.key, v)} />
+                  <Input id={"s-" + f.key} f={f} value={draft[f.key]} disabled={!editing || busy} onChange={(v) => setField(f.key, v)} />
                 )}
               </Labeled>
             ))}
@@ -255,6 +269,7 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
                     house={h}
                     updates={saved.houses.find((x) => x.houseId === h.houseId)?.docsUpdates || []}
                     canEdit={canEdit}
+                    locked={!editing || busy}
                     onChange={(key, v) => setHouseField(i, key, v)}
                     onAddUpdate={(text) => addDocsUpdate(h.houseId, text)}
                   />
@@ -269,7 +284,7 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
 }
 
 /** One house: who it belongs to, its inputs, and (when opened) its daily updates and remaining main data. */
-function HouseRow({ index, single, main, house, updates, canEdit, onChange, onAddUpdate }) {
+function HouseRow({ index, single, main, house, updates, canEdit, locked, onChange, onAddUpdate }) {
   const { fmt } = useApp();
   const { t, fmtN, clientName } = fmt;
   const [open, setOpen] = useState(false);
@@ -287,7 +302,7 @@ function HouseRow({ index, single, main, house, updates, canEdit, onChange, onAd
         </td>
         {HOUSE_FIELDS.map((f) => (
           <td key={f.key} className="p-2" style={{ minWidth: f.type === "note" ? 140 : f.type === "date" ? 132 : 100 }}>
-            <Input id={`h${index}-${f.key}`} label={fmt.label(f)} f={f} value={house[f.key]} disabled={!canEdit} onChange={(v) => onChange(f.key, v)} />
+            <Input id={`h${index}-${f.key}`} label={fmt.label(f)} f={f} value={house[f.key]} disabled={locked} onChange={(v) => onChange(f.key, v)} />
           </td>
         ))}
         <td className="p-2 min-w-[125px]">
