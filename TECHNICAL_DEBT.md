@@ -116,7 +116,7 @@ Decision (2026-12-08): Defer Stage 3 and all Operations dashboard-specific chang
 
 ## Stage 5 — authentication and token storage
 
-Stage 5 limits code changes to status-only authentication diagnostics. Raw error logging in other forms remains open under TD-015. No token storage, interceptor, permission or Operations behavior changed.
+Decision (2026-12-08): Stage 5 is deferred in full. Its code changes were stashed (stage5-auth-diagnostics) and HEAD returned to 72b8370. Authentication diagnostics are not deployed or retained in the working tree. The impersonation loop reproduced on both the pre-Stage-5 branch and the develop baseline, as reported by the developer. Its root cause remains unverified. No authentication, token, permission or Operations code changes are authorized in this workstream.
 
 ### TD-016 — Secure impersonation token storage (High) — [Backend Review Required]
 - **Status:** Deferred / open.
@@ -160,6 +160,37 @@ Stage 5 limits code changes to status-only authentication diagnostics. Raw error
 - **Risk:** Regressions in session recovery, permissions or impersonation may go undetected.
 - **Acceptance:** Test all roles, login failures, refresh concurrency, expiry, logout, impersonation restoration and unauthorized API access in staging.
 
+### TD-022 — Impersonation infinite redirect loop (High) — [Backend Review Required]
+- **Status:** Open / deferred by project owner; functional regression reported.
+- **Scope:** `src/auth/AuthContext.jsx`, `src/services/api.js`, internal dashboard and backend identity/authorization endpoints.
+- **Evidence:** Developer reported repeated login/dashboard navigation after impersonation and a GET `/api/customers/?pageNumber=1&pageSize=1` returning 403. The issue persisted after stashing Stage 5 and on the develop baseline. The interceptor treats all 403 responses as deactivation (TD-018); this is a plausible loop amplifier, not a verified root cause.
+- **Risk:** Impersonation may be unusable; repeated requests and session redirects can disrupt work. Do not bypass authorization to resolve the symptom.
+- **Acceptance:** Reproduce with the same account/customer and backend revision; inspect the first failed request, session identity, role mapping, and backend policy; distinguish permission denial from deactivation; verify stable customer dashboard, refresh, end impersonation, logout and denial of unauthorized access across portals.
+
+### TD-023 — Dashboard permission and token synchronization (High) — [Backend Review Required]
+- **Status:** Open / investigation deferred; linked to TD-022.
+- **Scope:** Internal dashboard customer-list request, route guards, impersonation context and backend customer authorization.
+- **Reason:** A customer-list request returned 403 during the reported loop. The active identity, route and permission contract at that instant have not been verified.
+- **Risk:** Incorrect dashboard selection or stale identity/permission state may lead to forbidden requests or broken navigation.
+- **Acceptance:** Trace route selection and request initiation during identity transitions, confirm token identity and permission contracts without recording secrets, verify correct dashboard access and retain server authorization.
+
+### TD-024 — Safe authentication diagnostic logging (High)
+- **Status:** Deferred / Stage 5 patch retained in stash, not applied.
+- **Scope:** Login, ForgotPassword, ResetPassword, ActivateAccount, AuthContext and authService; coordinate broader logging policy under TD-015.
+- **Risk:** Raw Axios error objects may expose request bodies, credentials, authorization headers or personal data in application logs.
+- **Acceptance:** Reapply only reviewed diagnostic changes in isolation; log operation and status without payloads or tokens; preserve user-facing errors and test authentication flows against a known-good baseline. Browser Network visibility is unaffected.
+
+## Stage 6 — spreadsheet injection review
+
+Decision (2026-12-08): Static inventory of the supplied frontend archive at 72b8370 found spreadsheet generation/import confined to FTL/Airport, Ocean Transport and Customs Clearance (including finance). No spreadsheet workflow was identified outside Operations. Stage 6 is deferred in full under the existing scope exclusion; no source or dependency changes were made. This inventory does not establish safety of spreadsheet files or unprovided backend exports.
+
+### TD-025 — Operations spreadsheet formula and clipboard injection review (High) — [Backend Review Required]
+- **Status:** Deferred with Operations; extends TD-009.
+- **Scope:** `src/pages/internal/operations/FtlAirport/engine/ftlEngine.js`, `src/pages/internal/operations/OceanTransport/tptEngine.js`, `src/pages/internal/operations/OceanTransport/components/ExportExcelModal.jsx`, `src/pages/internal/customsClearance/lib/exporters.js`, `fclExportHelper.js`, `financeExportHelper.js`; any related backend spreadsheet endpoints.
+- **Evidence:** Spreadsheet imports/exports use xlsx, xlsx-js-style and ExcelJS. FTL also writes CSV/plain-text/HTML clipboard formats. Presence of these APIs alone does not prove formula injection.
+- **Risk:** Untrusted spreadsheet/clipboard values may be interpreted as formulas in some output formats or consumers; broad escaping could corrupt legitimate numbers, text and intentional formulas.
+- **Acceptance:** Inventory output cell types and clipboard/CSV contexts; verify untrusted strings remain text, preserve valid negative numbers and intended formulas, test malformed inputs and representative reports in supported spreadsheet applications; review any server-generated files with backend owner. Do not change shared libraries or Operations workflows without dedicated regression coverage.
+
 ## Backend review index
 
 These entries require backend or deployment-owner coordination; they are review requests, not confirmed backend vulnerabilities. Operations entries remain deferred. See the original IDs for full acceptance criteria.
@@ -182,3 +213,6 @@ These entries require backend or deployment-owner coordination; they are review 
 | TD-018 | Distinguish forbidden, deactivated and expired sessions | Shared / non-Operations |
 | TD-020 | Cookie flags, refresh rotation, revocation and CSRF | Shared / non-Operations |
 | TD-021 | Authentication integration and authorization regression tests | Shared / non-Operations |
+| TD-022 | Reproduce impersonation loop; verify identity and authorization contract | Shared authentication |
+| TD-023 | Dashboard route, identity and customer permission synchronization | Shared authentication |
+| TD-025 | Spreadsheet/clipboard trust boundaries and any server-side exports/imports | Deferred — Operations |
