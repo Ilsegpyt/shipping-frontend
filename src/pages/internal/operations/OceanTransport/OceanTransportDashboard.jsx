@@ -45,13 +45,14 @@ import {
   getOperationsCounts,
   getCachedLookups,
   clearLookupsCache,
+  getOperationDrivers,
   createPort,
   getAllFclApprovals,
   approveFclSuggestion,
   unapproveFclSuggestion,
 } from '../../../../services/operationsService';
 import { mapBackendOperationsToFrontend, normalizeContainerType } from './operationsAdapter';
-import { containerNumberMessage, isValidContainerNumber, toClearFields } from './fclRules';
+import { containerNumberMessage, isValidContainerNumber, toClearFields, toDriverFields } from './fclRules';
 
 import FclTab from './components/FclTab';
 import DataEntryTab from './components/DataEntryTab';
@@ -273,6 +274,18 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
       }
     } catch (err) {
       console.error('Failed to refresh active operations:', err);
+    }
+  };
+
+  // A typed driver may have just been added to the drivers list by the save
+  const refreshDriversAfterSave = async (containers) => {
+    if (!containers.some((c) => c.driverName && c.driverMobile)) return;
+    clearLookupsCache();
+    try {
+      const drivers = await getOperationDrivers();
+      if (Array.isArray(drivers)) setLookups((prev) => ({ ...prev, drivers }));
+    } catch (err) {
+      console.warn('Drivers list refresh after save:', err);
     }
   };
 
@@ -1053,16 +1066,6 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
             if (m) resolvedTruckerId = m.id;
           }
 
-          let resolvedDriverId = toGuidOrNull(r.driverId);
-          if (!resolvedDriverId && (r.driver || r.mob) && lookups.drivers?.length > 0) {
-            const m = lookups.drivers.find(
-              (d) =>
-                (r.mob && d.mobileNumber && d.mobileNumber.trim() === String(r.mob).trim()) ||
-                (r.driver && d.name && d.name.trim().toLowerCase() === String(r.driver).trim().toLowerCase())
-            );
-            if (m) resolvedDriverId = m.id;
-          }
-
           let resolvedVehicleId = toGuidOrNull(r.carId);
           if (!resolvedVehicleId && r.car && lookups.vehicles?.length > 0) {
             const m = lookups.vehicles.find(
@@ -1082,11 +1085,9 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
             transporterId: resolvedTruckerId,
             vehicleId: resolvedVehicleId,
             carNumber: r.car?.trim() || null,
-            driverId: resolvedDriverId,
-            driverName: r.driver?.trim() || null,
-            driverMobile: r.mob?.trim() || null,
+            ...toDriverFields({ ...r, driverId: toGuidOrNull(r.driverId) }, lookups.drivers),
             truckGroupId: toGuidOrNull(r.truckGroupId),
-            clearFields: toClearFields(r._emptied),
+            clearFields: toClearFields(r),
             checkOutFromThePort: r.checkout
               ? (r.checkout.includes('T') ? r.checkout : `${r.checkout.slice(0, 10)}T00:00:00Z`)
               : null,
@@ -1100,6 +1101,7 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
 
       try {
         await updateImportOperation(opId, payload);
+        await refreshDriversAfterSave(payload.containers);
         if (!silent) {
           showToast(
             lang === 'ar'
@@ -1223,16 +1225,6 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
             if (m) resolvedTruckerId = m.id;
           }
 
-          let resolvedDriverId = toGuidOrNull(r.driverId);
-          if (!resolvedDriverId && (r.driver || r.mob) && lookups.drivers?.length > 0) {
-            const m = lookups.drivers.find(
-              (d) =>
-                (r.mob && d.mobileNumber && d.mobileNumber.trim() === String(r.mob).trim()) ||
-                (r.driver && d.name && d.name.trim().toLowerCase() === String(r.driver).trim().toLowerCase())
-            );
-            if (m) resolvedDriverId = m.id;
-          }
-
           let resolvedVehicleId = toGuidOrNull(r.carId);
           if (!resolvedVehicleId && r.car && lookups.vehicles?.length > 0) {
             const m = lookups.vehicles.find(
@@ -1255,11 +1247,9 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
             transporterId: resolvedTruckerId,
             vehicleId: resolvedVehicleId,
             carNumber: r.car?.trim() || null,
-            driverId: resolvedDriverId,
-            driverName: r.driver?.trim() || null,
-            driverMobile: r.mob?.trim() || null,
+            ...toDriverFields({ ...r, driverId: toGuidOrNull(r.driverId) }, lookups.drivers),
             truckGroupId: toGuidOrNull(r.truckGroupId),
-            clearFields: toClearFields(r._emptied),
+            clearFields: toClearFields(r),
             missingDocs: r.missDoc?.trim() || null,
             missingDocsReceivedDate: r.missRcv ? r.missRcv.slice(0, 10) : null,
           };
@@ -1268,6 +1258,7 @@ export default function OceanTransportDashboard({ defaultView = 'dashboard' }) {
 
       try {
         await updateExportOperation(opId, payload);
+        await refreshDriversAfterSave(payload.containers);
         if (!silent) {
           showToast(
             lang === 'ar'

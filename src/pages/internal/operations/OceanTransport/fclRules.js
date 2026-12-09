@@ -48,5 +48,34 @@ const CLEARABLE_CONTAINER_FIELDS = {
   missRcv: 'MissingDocsReceivedDate',
 };
 
-export const toClearFields = (emptied) =>
-  (emptied || []).map((k) => CLEARABLE_CONTAINER_FIELDS[k]).filter(Boolean);
+export const toClearFields = (row) => {
+  const emptied = row._emptied || [];
+  const fields = emptied.map((k) => CLEARABLE_CONTAINER_FIELDS[k]).filter(Boolean);
+  // A mobile saved without a driver name has nothing else left to send once it is emptied.
+  if (emptied.includes('mob') && isBlank(row.driver) && !fields.includes('Driver')) fields.push('Driver');
+  return fields;
+};
+
+const sameText = (a, b) => !isBlank(a) && String(a).trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+
+/**
+ * Driver part of the save payload: a listed driver goes by id, any other driver goes as typed.
+ * Many drivers share a first name, so the name and the mobile must both agree with the list.
+ */
+export const toDriverFields = (row, drivers = []) => {
+  const name = String(row.driver ?? '').trim();
+  const mobile = String(row.mob ?? '').trim();
+  const matches = (d) =>
+    (name || mobile) &&
+    (!name || sameText(name, d.name) || sameText(name, d.driverNumber)) &&
+    (!mobile || sameText(mobile, d.mobileNumber));
+
+  const current = row.driverId ? drivers.find((d) => d.id === row.driverId) : null;
+  const driverId = row.driverId && (!current || matches(current))
+    ? row.driverId
+    : drivers.find(matches)?.id || null;
+
+  return driverId
+    ? { driverId, driverName: null, driverMobile: null }
+    : { driverId: null, driverName: name || null, driverMobile: mobile || null };
+};
