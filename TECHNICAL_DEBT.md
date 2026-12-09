@@ -116,7 +116,7 @@ Decision (2026-12-08): Defer Stage 3 and all Operations dashboard-specific chang
 
 ## Stage 5 — authentication and token storage
 
-Decision (2026-12-08): Stage 5 is deferred in full. Its code changes were stashed (stage5-auth-diagnostics) and HEAD returned to 72b8370. Authentication diagnostics are not deployed or retained in the working tree. The impersonation loop reproduced on both the pre-Stage-5 branch and the develop baseline, as reported by the developer. Its root cause remains unverified. No authentication, token, permission or Operations code changes are authorized in this workstream.
+Decision (2026-12-08): Stage 5 is deferred in full. Its code changes were initially stashed (stage5-auth-diagnostics) and HEAD returned to 72b8370. The developer subsequently dropped that stash at the project owner's request. Authentication diagnostics are not retained in that stash or in the working tree. The impersonation loop reproduced on both the pre-Stage-5 branch and the develop baseline, as reported by the developer. Its root cause remains unverified. No authentication, token, permission or Operations code changes are authorized in this workstream.
 
 ### TD-016 — Secure impersonation token storage (High) — [Backend Review Required]
 - **Status:** Deferred / open.
@@ -175,10 +175,10 @@ Decision (2026-12-08): Stage 5 is deferred in full. Its code changes were stashe
 - **Acceptance:** Trace route selection and request initiation during identity transitions, confirm token identity and permission contracts without recording secrets, verify correct dashboard access and retain server authorization.
 
 ### TD-024 — Safe authentication diagnostic logging (High)
-- **Status:** Deferred / Stage 5 patch retained in stash, not applied.
+- **Status:** Deferred / Stage 5 patch canceled; stash dropped, not applied.
 - **Scope:** Login, ForgotPassword, ResetPassword, ActivateAccount, AuthContext and authService; coordinate broader logging policy under TD-015.
 - **Risk:** Raw Axios error objects may expose request bodies, credentials, authorization headers or personal data in application logs.
-- **Acceptance:** Reapply only reviewed diagnostic changes in isolation; log operation and status without payloads or tokens; preserve user-facing errors and test authentication flows against a known-good baseline. Browser Network visibility is unaffected.
+- **Acceptance:** Develop and review any future diagnostic changes in isolation; log operation and status without payloads or tokens; preserve user-facing errors and test authentication flows against a known-good baseline. Browser Network visibility is unaffected.
 
 ## Stage 6 — spreadsheet injection review
 
@@ -206,34 +206,153 @@ Decision (2026-12-08): No dependency updates, package removals or lockfile chang
 
 ## Stage 8 — final verification
 
-- Final local build, regression checks and merge review remain pending on the developer's current working tree.
+- Local frontend security merge completed at `2593e7e` on `develop`; 61 automated tests and the production build passed. Subsequent GEO merge `c59ce33` on `develop` passed all 95 automated tests (61 existing + 34 SEO/GEO) and the production build. Full production and role-specific integration verification remain open.
 - TD-022 impersonation redirect loop remains open and was reported on develop as well; not a security-stage regression in the tested comparison. Do not declare impersonation passed or production readiness established.
-- No source-code changes or dependency updates in this documentation step.
+- No runtime source-code changes or dependency updates in this documentation step.
+
+## SEO, GEO and AEO — deferred improvements
+
+Decision (2026-12-09): GEO agreed scope merged locally into `develop` at `c59ce33`. AEO was a read-only technical audit of Home, Sea Freight, Container Types and News Details; no runtime source, CMS content, database, API, UI or rendering changes were made. No additional dependencies are authorized. Preserve current business logic, functionality, performance and Operations exclusions. Findings below are local observations or future review items, not proof of production indexing or AI citation behavior.
+
+### TD-028 — Initial HTML content availability / public-page pre-rendering (High) — [Deployment Review Required]
+- **Status:** Deferred / study only.
+- **Scope:** `index.html`, public React routes, CMS delivery and build/deployment pipeline.
+- **Evidence:** Local preview response for `/solutions/sea-freight` contains general company metadata and an empty root; the rendered main content contains 2,188 characters and one JSON-LD script. The application currently uses client-side rendering (CSR).
+- **Reason:** Pre-rendering or SSR would change the current rendering/delivery architecture; no such change is authorized.
+- **Risk:** Consumers that do not execute JavaScript or cannot retrieve CMS data may miss page content and structured data.
+- **Acceptance:** Establish actual production crawler behavior before selecting an approach; evaluate public-only pre-rendering separately if justified; preserve identical visible content, private-route isolation, CMS updates, canonical URLs, caching, security and existing performance. No bot-only content or migration to a new framework without approval.
+
+### TD-029 — Page-specific initial metadata (High) — [Deployment Review Required]
+- **Status:** Deferred; related to TD-028.
+- **Scope:** `index.html`, `src/seo/Seo.jsx`, `src/seo/seoConfig.js`, `src/seo/seoUtils.js`, public route delivery.
+- **Evidence:** Sea Freight has a generic company title/description and social preview in its initial HTML; the page-specific title and production canonical appear after JavaScript execution. The GEO fallback metadata is already implemented.
+- **Reason:** Generating route-specific initial metadata requires an additional build or delivery mechanism; preserve the existing SEO logic.
+- **Risk:** Non-rendering crawlers and social preview clients may receive generic metadata rather than page-specific information.
+- **Acceptance:** Reuse approved page metadata without extra per-visit API requests; verify initial and rendered titles, descriptions, canonical and social tags across representative public routes; preserve private-page noindex behavior and existing asset loading.
+
+### TD-030 — Dynamic sitemap and individual news discovery (Medium) — [Backend Review Required]
+- **Status:** Deferred / retain static sitemap.
+- **Scope:** `public/sitemap.xml`, `public/robots.txt`, public CMS page and news routes.
+- **Evidence:** The reviewed static sitemap contains 32 public URLs matching the existing public SEO configuration; individual news URLs and automatically discovered new CMS pages are absent.
+- **Reason:** Automatic sitemap generation requires additional logic and agreement on publication and canonical routing contracts.
+- **Risk:** New public content may not be discovered promptly; manually maintained URLs may become stale.
+- **Acceptance:** Define published, indexable canonical URLs with the backend/deployment owner; include eligible news and CMS pages, exclude private/draft/duplicate URLs, avoid fabricated lastmod values and additional per-visit API calls; validate XML and actual page resolution before submitting the production sitemap. A manual update remains an option if separately approved.
+
+### TD-031 — Context-aware heading hierarchy (Medium)
+- **Status:** Deferred / no rendering changes authorized.
+- **Scope:** `StructuredAboutContent.jsx`, dynamic CMS block/card renderers, `.dynamic-block-title`, `.dynamic-card-title` and associated styles.
+- **Evidence:** Sea Freight renders one H1, no H2 and four H3 elements inside main; Container Types uses the same dynamic block title class under an existing H2. Home has one H1, five H2 and 21 H3 elements in main; the sampled news article has one H1.
+- **Reason:** A global H3-to-H2 replacement could damage valid heading hierarchies. Context-sensitive levels require a rendering decision.
+- **Risk:** Skipped or inappropriate heading levels can reduce structural clarity and accessibility; no direct ranking impact has been established.
+- **Acceptance:** Audit section/card/block nesting across CMS layouts and news; preserve text, ordering, CSS appearance, editing and API mappings; test heading hierarchy and accessibility without changing unrelated rendering or Operations workflows.
+
+### TD-032 — Long text inside heading elements (Low)
+- **Status:** Deferred / CMS content frozen.
+- **Scope:** Container Types and dynamic CMS headings.
+- **Evidence:** Two H3 elements in the sampled Container Types page contain extended text resembling paragraph content.
+- **Reason:** Reclassifying or splitting these strings could change approved CMS content or its presentation.
+- **Risk:** Long headings can make navigation and content structure less clear.
+- **Acceptance:** Review the original fields and intended semantics with the content owner; only after approval separate headings from descriptive paragraphs where appropriate; preserve wording and appearance unless specifically authorized. No automatic content rewrite.
+
+### TD-033 — Footer heading hierarchy (Low)
+- **Status:** Deferred / review only.
+- **Scope:** Website footer and shared public layout.
+- **Evidence:** Sea Freight contains two H3 elements outside main: Navigation and Contact.
+- **Reason:** Footer headings require evaluation in their own landmark and across public pages; no global heading replacement is authorized.
+- **Risk:** Potential inconsistency in page-wide heading navigation; the observed H3 elements alone do not establish an accessibility failure.
+- **Acceptance:** Review footer semantics and accessible navigation with representative pages and assistive technology; preserve layout, links, styling and behavior if a change is approved.
+
+### TD-034 — Contextual internal linking (Medium)
+- **Status:** Deferred / CMS content frozen.
+- **Scope:** Public CMS service pages, related services/resources and existing navigation.
+- **Evidence:** Sea Freight has only Home and Solutions breadcrumb links inside main; contextual links were not identified in that sample. Existing site-wide navigation is not included in this count.
+- **Reason:** Adding contextual links would change approved page content.
+- **Risk:** Related information may be less readily discoverable through in-content navigation.
+- **Acceptance:** Inventory existing crawlable links and canonical destinations; obtain content-owner approval before adding relevant contextual links; preserve CMS URL validation and avoid duplicate, misleading or broken links.
+
+### TD-035 — Direct answers and FAQ content (Medium)
+- **Status:** Deferred / CMS content frozen.
+- **Scope:** Public service, resource and company pages.
+- **Reason:** AEO content optimization requires content-owner approval; the current audit deliberately did not add, remove or rewrite CMS text.
+- **Risk:** Existing content may not directly answer common customer questions; content accuracy and completeness have not been comprehensively assessed.
+- **Acceptance:** If approved, inventory real customer questions, verify answers with service owners, use existing CMS fields and semantic structure, and publish only accurate visible content. Do not add hidden answers, unsupported claims or FAQ schema solely for ranking purposes.
+
+### TD-036 — Production search and answer-engine verification (High) — [Deployment Review Required]
+- **Status:** Open / post-deployment verification.
+- **Scope:** Production public pages, robots/sitemap, metadata, structured data, search indexing and answer-engine citations.
+- **Reason:** GEO and AEO checks were performed locally; production crawler access, rendered content and actual search/AI visibility have not been verified. The current wildcard robots rule allows crawling generally; training-crawler policy remains a separate owner decision.
+- **Risk:** Deployment, crawler capabilities, indexing directives or content delivery may prevent discovery despite passing local tests.
+- **Acceptance:** Verify production HTTP responses, robots/sitemap, canonical URLs, public/private indexability, metadata and structured data; review search-console and crawler evidence where available; establish representative query/citation measurements over time. Confirm any training-crawler policy with the owner. Do not treat robots.txt as access control or guarantee indexing, rankings or AI citations.
+
+### TD-037 — Unauthenticated refresh 401 during public-page audits (Medium) — [Backend Review Required]
+- **Status:** Open / observation; deferred with authentication.
+- **Scope:** `src/auth/AuthContext.jsx`, `src/services/api.js`, refresh endpoint and public-page session recovery.
+- **Evidence:** Logged-out local Lighthouse comparisons reported `/api/auth/refresh` returning 401 on both pre-GEO and GEO builds, with Best Practices score 96. This is not established as a GEO regression or a security defect.
+- **Reason:** Session recovery and interceptor changes are outside current scope and may affect shared portal/Operations behavior. Related to TD-017, TD-018, TD-020 and TD-021.
+- **Risk:** Expected or unnecessary refresh failures may create console noise or extra work; actual behavior and impact require verification.
+- **Acceptance:** Confirm expected unauthenticated refresh contract with backend owner; distinguish absent, expired and invalid sessions; verify logged-in/out behavior, concurrency, permission enforcement and all affected portals before any change. Do not suppress errors merely to improve Lighthouse scores.
+
+## SEO/GEO/AEO local verification record
+
+- GEO commits: `ed094e7` (initial metadata), `b35bfeb` (organization structured data), `26c45cc` (34 SEO/GEO regression tests); merge `c59ce33` into local `develop`.
+- Final build at merge: Vite 8.2.2, 2,435 modules, 1.34 s, 95/95 tests passed. Main JS gzip 86.47 kB before GEO and 86.56 kB after (+0.09 kB); main CSS 141.76 kB and hero video 9,504.66 kB unchanged. Existing large-chunk warning remains under TD-006.
+- Matched logged-out mobile quick check (one run per page per branch, as reported): Home LCP 3.687 s to 3.622 s; News Details LCP 5.370 s to 5.348 s. No material regression identified in this limited sample. This does not establish field Core Web Vitals or production performance.
+- AEO audit: Sea Freight rendered Service and BreadcrumbList nodes, a production canonical and readable main content. Heading hierarchy and contextual-link limitations are recorded above. Presence of schema types is not a complete schema validation.
+- No additional AEO code changes or CMS edits; no new runtime dependencies or API requests. No production push/deployment is established by these records. No new GEO/AEO implementation is authorized by this register.
 
 ## Backend review index
 
 These entries require backend or deployment-owner coordination; they are review requests, not confirmed backend vulnerabilities. Operations entries remain deferred. See the original IDs for full acceptance criteria.
 
-| ID | Backend review required | Scope |
-| --- | --- | --- |
-| TD-001 | CMS stored URL inventory and deployment routing | Shared / non-Operations |
-| TD-002 | Upload policy and persisted media contracts | Shared / non-Operations |
-| TD-005 | Server URL/upload validation and security headers | Shared / non-Operations |
-| TD-007 | Operations data trust boundaries; deferred with Operations | Deferred — Operations |
-| TD-008 | CSP coordination; deferred with Operations | Deferred — Operations |
-| TD-009 | Report/email generation and spreadsheet upload contracts; deferred | Deferred — Operations |
-| TD-011 | Operations integration fixtures and API contracts; deferred | Deferred — Operations |
-| TD-012 | Operations validation and authorization; deferred | Deferred — Operations |
-| TD-013 | File signatures, size limits, serving and access control | Shared / non-Operations |
-| TD-014 | DTO constraints, rate limits and idempotency | Shared / non-Operations |
-| TD-015 | Coordinate server logging and PII handling | Shared / non-Operations |
-| TD-016 | Impersonation token lifecycle and privileged session restoration | Shared / non-Operations |
-| TD-017 | Refresh failure contract; frontend queue fix also needed | Shared / non-Operations |
-| TD-018 | Distinguish forbidden, deactivated and expired sessions | Shared / non-Operations |
-| TD-020 | Cookie flags, refresh rotation, revocation and CSRF | Shared / non-Operations |
-| TD-021 | Authentication integration and authorization regression tests | Shared / non-Operations |
-| TD-022 | Reproduce impersonation loop; verify identity and authorization contract | Shared authentication |
-| TD-023 | Dashboard route, identity and customer permission synchronization | Shared authentication |
-| TD-025 | Spreadsheet/clipboard trust boundaries and any server-side exports/imports | Deferred — Operations |
+| ID     | Backend review required                                                              | Scope                         |	Priority |
+| ------ | ------------------------------------------------------------------------------------ | ----------------------------- | -------- |
+| TD-001 | CMS stored URL inventory and deployment routing                                      | Shared / non-Operations       | High     |
+| TD-002 | Upload policy and persisted media contracts                                          | Shared / non-Operations       | Medium   |
+| TD-005 | Server URL/upload validation and security headers                                    | Shared / non-Operations       | High     |
+| TD-007 | Operations data trust boundaries; deferred with Operations                           | Deferred — Operations         | High     |
+| TD-008 | CSP coordination; deferred with Operations                                           | Deferred — Operations         | High     |
+| TD-009 | Report/email generation and spreadsheet upload contracts; deferred                   | Deferred — Operations         | High     |
+| TD-011 | Operations integration fixtures and API contracts; deferred                          | Deferred — Operations         | High     |
+| TD-012 | Operations validation and authorization; deferred                                    | Deferred — Operations         | High     |
+| TD-013 | File signatures, size limits, serving and access control                             | Shared / non-Operations       | High     |
+| TD-014 | DTO constraints, rate limits and idempotency                                         | Shared / non-Operations       | Medium   |
+| TD-015 | Coordinate server logging and PII handling                                           | Shared / non-Operations       | Medium   |
+| TD-016 | Impersonation token lifecycle and privileged session restoration                     | Shared / non-Operations       | High     |
+| TD-017 | Refresh failure contract; frontend queue fix also needed                             | Shared / non-Operations       | High     |
+| TD-018 | Distinguish forbidden, deactivated and expired sessions                              | Shared / non-Operations       | High     |
+| TD-020 | Cookie flags, refresh rotation, revocation and CSRF                                  | Shared / non-Operations       | High     |
+| TD-021 | Authentication integration and authorization regression tests                        | Shared / non-Operations       | High     |
+| TD-022 | Reproduce impersonation loop; verify identity and authorization contract             | Shared authentication         | High     |
+| TD-023 | Dashboard route, identity and customer permission synchronization                    | Shared authentication         | High     |
+| TD-025 | Spreadsheet/clipboard trust boundaries and any server-side exports/imports           | Deferred — Operations         | High     |
+| TD-027 | Server configuration, secret storage and rotation if exposure is confirmed           | Shared / deployment           | High     |
+| TD-028 | Public-page pre-rendering feasibility and delivery architecture                      | Public / deployment           | High     |
+| TD-029 | Route-specific initial metadata delivery                                             | Public / deployment           | High     |
+| TD-030 | Published CMS/news canonical URL inventory and sitemap generation                    | Public / backend / deployment | Medium   |
+| TD-036 | Production crawler access, indexing and verification                                 | Public / deployment           | High     |
+| TD-037 | Unauthenticated refresh contract and session recovery; deferred with authentication  | Shared authentication         | Medium   |
 
-| TD-027 | Server configuration, secret storage and rotation if exposure is confirmed | Shared / deployment |
+
+## Frontend & Content Review Index
+
+These entries primarily require frontend or content-owner review.
+Operations and authentication restrictions remain applicable.
+CMS content changes require explicit project-owner approval.
+
+| ID     | Frontend review required                   | Scope                   |	Priority |
+| ------ | ------------------------------------------ | ----------------------- | -------- |
+| TD-003 | Network error fallback for hero images     |   Public / Frontend     | Medium   |
+| TD-004 | HTML image normalization                   | 	CMS / Frontend        | Medium   |
+| TD-006 | Performance follow-up                      | 	Shared / Frontend     | Medium   |
+| TD-010 | Legacy Operations backup files             |   Deferred — Operations | Low      |
+| TD-019 | Authentication session cleanup             | 	Shared authentication | Medium   |
+| TD-024 | Safe authentication diagnostic logging     | 	Shared authentication | High     |
+| TD-026 | Dependency security remediation            | 	Frontend dependencies | High*    |
+| TD-031 | Dynamic heading hierarchy                  | 	CMS / Frontend        | Medium   |
+| TD-032 | Long text inside heading elements          |   CMS / Content         | Low      |
+| TD-033 | Footer heading hierarchy                   | 	Public / Frontend     | Low      |
+| TD-034 | Contextual internal linking                | 	CMS / Content         | Medium   |
+| TD-035 | Direct answers and FAQ content             | 	CMS / Content         | Medium   |
+
+* TD-026 includes a critical npm audit finding.
+  Spreadsheet dependency changes remain deferred with Operations.
