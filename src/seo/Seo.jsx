@@ -8,7 +8,7 @@ import { resolveStructuredData, applyStructuredData } from "./structuredData";
 const SeoContext = createContext(null);
 
 // One owner of the document title and description, including route transitions.
-// Keep index.html's original title as the pre-JavaScript fallback.
+// index.html provides site-wide metadata until React resolves the current route.
 export function SeoProvider({ children }) {
   const location = useLocation();
   const [override, setOverride] = useState(null);
