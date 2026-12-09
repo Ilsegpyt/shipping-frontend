@@ -8,6 +8,7 @@ import {
   CUSTOMS_PERMISSIONS,
   canViewCustomsDashboard,
   canViewCustomsFinance,
+  canViewCustomsSupplementary,
 } from "../services/customsClearanceService";
 
 const loadWebsiteLayout = () => import("../layouts/WebsiteLayout");
@@ -388,7 +389,12 @@ export default function AppRoutes() {
           </Route>
           <Route
             path="/customs-clearance/supplementary"
-            element={<ProtectedRoute requiredPermission={CUSTOMS_PERMISSIONS.view} />}
+            element={
+              <ProtectedRoute
+                requiredPermission={CUSTOMS_PERMISSIONS.view}
+                customCheck={canViewCustomsSupplementary}
+              />
+            }
           >
             <Route index element={<CustomsClearanceWorkspace defaultView="supplementary" />} />
           </Route>

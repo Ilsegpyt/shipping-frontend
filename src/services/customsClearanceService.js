@@ -260,15 +260,6 @@ export const CUSTOMS_REPORT_SCOPE_PERMISSIONS = {
     Domestic: CUSTOMS_PERMISSIONS.domesticView,
 };
 
-// The three scoped executive roles: capped Excel exports.
-export const CUSTOMS_EXECUTIVE_ROLES = [
-    'Import Customs Clearance Operation Executive',
-    'Export Customs Clearance Operation Executive',
-    'Domestic Customs Clearance Operation Executive',
-];
-
-export const SUPERVISOR_CUSTOMS_ROLE = 'Supervisor Customs Clearance Operation';
-
 export const isSuperAdminUser = (user) =>
     Boolean(
         user?.isSuperAdmin ||
@@ -296,7 +287,7 @@ export const canAccessCustomsReportType = (user, reportType) =>
     );
 
 // Customs Dashboard: Super Admin, or a role granted customsclearance.dashboard.view
-// (same rule as GET /api/customs-clearance/dashboard/shipments). Not the customs supervisor for now.
+// (same rule as GET /api/customs-clearance/dashboard/shipments): Supervisor Customs + Customs Clearance Manager.
 export const canViewCustomsDashboard = (user) =>
     Boolean(
         isSuperAdminUser(user) ||
@@ -304,20 +295,14 @@ export const canViewCustomsDashboard = (user) =>
             hasPermission(user, CUSTOMS_PERMISSIONS.dashboardView))
     );
 
-const customsRoleNameOf = (user) => user?.roleName || user?.role || '';
-
-// Temporary frontend-only gate: restrict Customs Finance to Super Admin only.
+// Customs Finance: Super Admin, or a role granted customsclearance.finance.view
+// (same rule as the Finance API): Supervisor Customs + Customs Clearance Manager.
 export const canViewCustomsFinance = (user) =>
-    Boolean(isSuperAdminUser(user));
+    Boolean(isSuperAdminUser(user) || hasPermission(user, CUSTOMS_PERMISSIONS.financeView));
 
-// The three customs executives may export at most MAX_EXECUTIVE_EXCEL_SHIPMENTS shipments per Excel file;
-// the supervisor and Super Admin are unlimited.
-export const isRestrictedCustomsExecutive = (user) =>
-    Boolean(
-        !isSuperAdminUser(user) &&
-        customsRoleNameOf(user) !== SUPERVISOR_CUSTOMS_ROLE &&
-        CUSTOMS_EXECUTIVE_ROLES.includes(customsRoleNameOf(user))
-    );
+// Supplementary Data page: Super Admin only for now (same rule as its API). Its own permission comes later.
+export const canViewCustomsSupplementary = (user) =>
+    Boolean(isSuperAdminUser(user));
 
 export default customsClearanceService;
 

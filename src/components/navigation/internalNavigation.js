@@ -24,6 +24,7 @@ import {
     canAccessCustomsReportType,
     canViewCustomsDashboard,
     canViewCustomsFinance,
+    canViewCustomsSupplementary,
     hasPermission,
 } from "../../services/customsClearanceService";
 import { canViewFtlDashboard } from "../../auth/portalHome";
@@ -113,6 +114,7 @@ export const getInternalNavigation = (user) => [
                         path: "/customs-clearance/supplementary",
                         permission: CUSTOMS_PERMISSIONS.view,
                         isVisible: (user) =>
+                            canViewCustomsSupplementary(user) &&
                             hasPermission(user, CUSTOMS_PERMISSIONS.view) &&
                             canAccessCustomsReportType(user, "OceanImport"),
                         icon: FilePlus2,

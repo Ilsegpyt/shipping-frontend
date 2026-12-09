@@ -6,7 +6,6 @@ import C from "../lib/core.js";
 import { clientNamesOf, isHouseField } from "../lib/houseRows.js";
 import { hasHouses, withTypeFields } from "../lib/shipmentTypes.js";
 import { PAGE_SIZES } from "../lib/format.js";
-import { userIdOf } from "../lib/softLock.js";
 import { apiError, useApp } from "../appContext.js";
 import { ExcelExportDialog } from "./dialogs/ExportDialog.jsx";
 import { ConfirmDialog } from "./dialogs/TableDialogs.jsx";
@@ -58,15 +57,12 @@ function containerInfo(r) {
 }
 
 const closedBy = (r, t) => r.closedByName || t("Operations", "فريق العمليات");
-const sameUser = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
 
-/** COST STATUS (closed Ocean Import only): SENT first, then RECEIVED by a different user (Super Admin exempt). */
-function costAccess(r, user) {
-  const superAdmin = isSuperAdminUser(user);
-  const canSent = superAdmin || hasPermission(user, CUSTOMS_PERMISSIONS.costSent);
-  const canReceived = superAdmin || hasPermission(user, CUSTOMS_PERMISSIONS.costReceived);
-  const sameAsSender = !superAdmin && sameUser(r.costSentByUserId, userIdOf(user));
-  return { canSent, canReceived, sameAsSender };
+/** COST STATUS (closed Ocean Import only): SENT first, then RECEIVED; the same user may do both. */
+function costAccess(user) {
+  const canSent = hasPermission(user, CUSTOMS_PERMISSIONS.costSent);
+  const canReceived = hasPermission(user, CUSTOMS_PERMISSIONS.costReceived);
+  return { canSent, canReceived };
 }
 
 function CostDone({ by, at, ar, tone }) {
@@ -110,7 +106,7 @@ function CostSentCell({ row: r, user, onMark }) {
   const { fmt, lang } = useApp();
   const { t } = fmt;
   if (r.costSentAtUtc) return <CostDone by={r.costSentByName} at={r.costSentAtUtc} ar={lang === "ar"} tone="sky" />;
-  if (!costAccess(r, user).canSent) return <span className="text-slate-400 font-medium">{t("Pending", "معلّق")}</span>;
+  if (!costAccess(user).canSent) return <span className="text-slate-400 font-medium">{t("Pending", "معلّق")}</span>;
   return (
     <button
       type="button"
@@ -128,19 +124,7 @@ function CostReceivedCell({ row: r, user, onMark }) {
   const { t } = fmt;
   if (r.costReceivedAtUtc) return <CostDone by={r.costReceivedByName} at={r.costReceivedAtUtc} ar={lang === "ar"} tone="emerald" />;
   if (!r.costSentAtUtc) return <span className="text-slate-400 font-medium">—</span>;
-  const { canReceived, sameAsSender } = costAccess(r, user);
-  if (!canReceived) return <span className="text-slate-400 font-medium">{t("Pending", "معلّق")}</span>;
-  if (sameAsSender)
-    return (
-      <span
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 text-xs font-semibold cursor-not-allowed"
-        title={t("A different user must mark Received (you marked it as Sent).", "لازم مستخدم تاني يأكد الاستلام (انت اللي أكدت الإرسال).")}
-        aria-disabled="true"
-      >
-        <Inbox size={12} />
-        <span>{t("Mark Received", "تأكيد الاستلام")}</span>
-      </span>
-    );
+  if (!costAccess(user).canReceived) return <span className="text-slate-400 font-medium">{t("Pending", "معلّق")}</span>;
   return (
     <button
       type="button"
@@ -209,8 +193,13 @@ export default function ClosedArchiveView({ onBack }) {
   const from = data.totalCount ? (page - 1) * pageSize + 1 : 0;
   const to = Math.min(page * pageSize, data.totalCount);
   const openHistory = (r) => setHistoryRow(r);
-  // Temporary frontend-only gate: show Cost Status columns (Sent / Received) to Super Admin only.
-  const showCost = reportType === "OceanImport" && isSuperAdminUser(user);
+  // Cost Status columns (Sent / Received): Super Admin, or a role granted one of the cost status permissions
+  // (Customs Clearance Manager).
+  const showCost = reportType === "OceanImport" && (
+    isSuperAdminUser(user) ||
+    hasPermission(user, CUSTOMS_PERMISSIONS.costSent) ||
+    hasPermission(user, CUSTOMS_PERMISSIONS.costReceived)
+  );
   const columnCount = showCost ? 11 : 9;
 
   // COST STATUS: confirm, call the API, then refresh the row (table + open drawer) from GET /shipments/{id}.

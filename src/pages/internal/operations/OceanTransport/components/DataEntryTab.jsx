@@ -282,11 +282,17 @@ export default function DataEntryTab({
     user?.role === 'SuperAdmin' ||
     user?.permissions?.includes('operations.create')
   );
-  // Temporary: Customs Suggestions tab is restricted to Super Admin only.
+  // Customs Suggestions tab: Super Admin + Customs Clearance Manager + Supervisor/Executive Maritime Transportation.
   const canViewCustomsSuggestions = Boolean(
     user?.isSuperAdmin ||
     user?.role === 'SuperAdmin' ||
-    user?.roleName === 'Super Admin'
+    user?.roleName === 'Super Admin' ||
+    user?.roleName === 'Customs Clearance Manager' ||
+    user?.roleName === 'Supervisor Maritime Transportation' ||
+    user?.roleName === 'Ocean Operations Manager' ||
+    user?.roleName === 'Executive Maritime Transportation' ||
+    user?.roleName === 'Ocean Operations Specialist' ||
+    user?.role === 'Executive Maritime Transportation'
   );
 
   // FCL "Customs Suggestions" tab badge (pending Ocean Import shipments from Customs Clearance).
