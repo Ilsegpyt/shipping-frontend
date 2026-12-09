@@ -286,7 +286,7 @@ export default function InactiveDetailsDrawer({
                                   </td>
                                   <td className="py-2.5 px-3">
                                     <div className="font-semibold text-slate-800">
-                                      {c.carNumber || '—'}
+                                      {c.vehicleCarNumber || '—'}
                                     </div>
                                     <div className="text-[10.5px] text-slate-500">
                                       {c.driverName || '—'} {c.driverMobileNumber ? `(${c.driverMobileNumber})` : ''}
