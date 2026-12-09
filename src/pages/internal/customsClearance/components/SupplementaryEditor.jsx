@@ -18,6 +18,8 @@ const MAIN_HOUSE_KEYS = [
   "clientId", "factory", "acidNumber", "hbl", "certificateNumber", "track", "customsDeclarations", "commodity",
   "missingDocs", "inspectionDate", "currentStage", "latestUpdate",
 ];
+// Shown per house in the top box, next to the current stage and the updates.
+const ENTRY_HOUSE_KEYS = ["certificateNumber", "track", "customsDeclarations", "commodity", "missingDocs", "inspectionDate"];
 const fieldOf = (key) =>
   typeFields[key] || C.schemas.OceanImport.fields.find((f) => f.key === key) || { key, en: key, ar: key, type: "text" };
 const mainValue = (ship, key) => ship[key] ?? ship.oceanImportDetails?.[key];
@@ -231,7 +233,7 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
               <EntryStatus
                 key={h.id}
                 house={houses.length > 1 ? t(`House ${i + 1}`, `هاوس ${i + 1}`) + " · " + fmt.clientName(h.clientId) : ""}
-                stage={h.currentStage}
+                main={h}
                 updates={loaded.entryUpdates.get(h.id) || []}
               />
             ))}
@@ -298,7 +300,7 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
   );
 }
 
-/** One house: who it belongs to, its inputs, and (when opened) its daily updates and remaining main data. */
+/** One house: who it belongs to, its inputs, and (when opened) its daily updates. */
 function HouseRow({ index, single, main, house, updates, canEdit, locked, onChange, onAddUpdate }) {
   const { fmt } = useApp();
   const { t, fmtN, clientName } = fmt;
@@ -337,7 +339,6 @@ function HouseRow({ index, single, main, house, updates, canEdit, locked, onChan
         <tr className="bg-slate-50/60">
           <td colSpan={HOUSE_FIELDS.length + 2} className="p-3 space-y-3">
             <DocsUpdates updates={updates} canEdit={canEdit} onAdd={onAddUpdate} />
-            <MainData keys={MAIN_HOUSE_KEYS} valueOf={(key) => main[key]} />
           </td>
         </tr>
       )}
@@ -349,17 +350,30 @@ function HouseRow({ index, single, main, house, updates, canEdit, locked, onChan
 const FIRST_UPDATES = 1;
 
 /** Read-only, as written in Data Entry: the house's current stage and its updates, newest first. */
-function EntryStatus({ house, stage, updates }) {
+function EntryStatus({ house, main, updates }) {
   const { fmt } = useApp();
   const { t, stamp } = fmt;
   const [all, setAll] = useState(false);
   const shown = all ? updates : updates.slice(0, FIRST_UPDATES);
   return (
-    <div className="mt-3 pt-3 border-t border-slate-200 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3" data-entry-status>
+    <div className="mt-3 pt-3 border-t border-slate-200 grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3" data-entry-status>
       <div className="min-w-0">
-        {house && <p className="mb-1 text-[11px] font-bold text-[#0f4c81]">{house}</p>}
-        <p className="text-[10.5px] text-slate-400">{t("Current stage", "المرحلة الحالية")}</p>
-        <p className="text-xs font-semibold text-slate-700 break-words" dir="auto">{stage ? fmt.optionLabel(stage) : "—"}</p>
+        {house && <p className="mb-2 text-[11px] font-bold text-[#0f4c81]">{house}</p>}
+        <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2">
+          {ENTRY_HOUSE_KEYS.map((key) => {
+            const f = fieldOf(key);
+            return (
+              <div key={key} className="min-w-0">
+                <dt className="text-[10.5px] text-slate-400">{fmt.label(f)}</dt>
+                <dd className="text-xs font-semibold text-slate-700 break-words" dir="auto">{fmt.display(main[key], f)}</dd>
+              </div>
+            );
+          })}
+          <div className="min-w-0 col-span-full">
+            <dt className="text-[10.5px] text-slate-400">{t("Current stage", "المرحلة الحالية")}</dt>
+            <dd className="text-xs font-semibold text-slate-700 break-words" dir="auto">{main.currentStage ? fmt.optionLabel(main.currentStage) : "—"}</dd>
+          </div>
+        </dl>
       </div>
       <div className="min-w-0">
         <p className="mb-1 text-[10.5px] text-slate-400">
