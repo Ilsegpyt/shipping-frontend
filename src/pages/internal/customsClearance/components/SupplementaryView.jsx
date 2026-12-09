@@ -14,8 +14,8 @@ const STATUSES = [
 const TH = "px-4 py-2.5 text-start text-[11px] font-bold text-slate-500 whitespace-nowrap";
 const TD = "px-4 py-3 truncate";
 const HOUSE_TD = "px-4 py-2.5 truncate";
-// MB/L, Shipment type, Client (takes the rest), Factory, ACID, Shipment #, ETA, button.
-const COL_WIDTHS = [230, 160, undefined, 100, 190, 160, 125, 125];
+// Shipment #, MB/L, Shipment type, Certificate #, Client (takes the rest), ACID, button.
+const COL_WIDTHS = [200, 210, 160, 150, undefined, 190, 125];
 // Joins an opened shipment to its houses.
 const openLine = (open) => ({ borderInlineStart: `3px solid ${open ? "#0ea5e9" : "transparent"}` });
 const ICON_BTN = "w-7 h-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center disabled:opacity-40 cursor-pointer";
@@ -75,7 +75,7 @@ export default function SupplementaryView() {
   if (openId) return <SupplementaryEditor key={openId} shipmentId={openId} onBack={() => setOpenId(null)} />;
 
   const totalPages = Math.max(1, Math.ceil(answer.totalCount / pageSize));
-  // Factory and ACID of a multi-house shipment are on its house rows; so are its clients once they are shown.
+  // Certificate # and ACID of a multi-house shipment are on its house rows; so are its clients once they are shown.
   const single = (r, value) => (hasHouses(r) ? "" : value || "—");
   const clientsOf = (r) => (hasHouses(r) && expanded.has(r.id) ? "" : clientNamesOf(r, fmt) || "—");
   const toggleHouses = (e, id) => {
@@ -155,13 +155,12 @@ export default function SupplementaryView() {
                 </colgroup>
                 <thead className="bg-slate-50 border-b border-slate-100">
                   <tr>
-                    <th className={TH + " ps-12"}>MB/L</th>
+                    <th className={TH + " ps-12"}>{t("Shipment #", "رقم الشحنة")}</th>
+                    <th className={TH}>MB/L</th>
                     <th className={TH}>{t("Shipment type", "نوع الشحنة")}</th>
+                    <th className={TH}>{t("Certificate #", "رقم الشهادة")}</th>
                     <th className={TH}>{t("Client", "العميل")}</th>
-                    <th className={TH}>{t("Factory", "المصنع")}</th>
                     <th className={TH}>ACID</th>
-                    <th className={TH}>{t("Shipment #", "رقم الشحنة")}</th>
-                    <th className={TH}>ETA</th>
                     <th className={TH} />
                   </tr>
                 </thead>
@@ -169,7 +168,7 @@ export default function SupplementaryView() {
                   {answer.items.map((r) => (
                     <Fragment key={r.id}>
                     <tr onClick={() => setOpenId(r.id)} className="border-t border-slate-200 hover:bg-sky-50/60 cursor-pointer">
-                      <td className={TD + " font-bold text-slate-900"} style={openLine(hasHouses(r) && expanded.has(r.id))} title={r.oceanImportDetails?.mbl}>
+                      <td className={TD + " font-bold text-slate-900"} style={openLine(hasHouses(r) && expanded.has(r.id))} title={r.shipmentNumber}>
                         {hasHouses(r) ? (
                           <button
                             type="button"
@@ -183,17 +182,16 @@ export default function SupplementaryView() {
                         ) : (
                           <span className="inline-block w-6 me-2" />
                         )}
-                        {r.oceanImportDetails?.mbl || "—"}
+                        {r.shipmentNumber || "—"}
                       </td>
+                      <td className={TD} title={r.oceanImportDetails?.mbl}>{r.oceanImportDetails?.mbl || "—"}</td>
                       <td className={TD}>
                         {display(r.shipmentType, { key: "shipmentType" })}
                         {hasHouses(r) && ` (${fmtN(r.houses.length)})`}
                       </td>
+                      <td className={TD} title={single(r, r.certificateNumber)}>{single(r, r.certificateNumber)}</td>
                       <td className={TD} title={clientsOf(r)}>{clientsOf(r)}</td>
-                      <td className={TD}>{single(r, r.factory)}</td>
                       <td className={TD}>{single(r, r.oceanImportDetails?.acidNumber)}</td>
-                      <td className={TD} title={r.shipmentNumber}>{r.shipmentNumber || "—"}</td>
-                      <td className={TD}>{display(r.oceanImportDetails?.etaDate, { key: "etaDate", type: "date" })}</td>
                       <td className={TD + " text-end"}>
                         <button
                           type="button"
@@ -207,18 +205,18 @@ export default function SupplementaryView() {
                       r.houses.map((h, i) => (
                         <tr key={h.id} data-list-house onClick={() => setOpenId(r.id)} className="border-t border-slate-100 bg-slate-50 text-slate-700 hover:bg-sky-50/60 cursor-pointer">
                           <td className={HOUSE_TD + " ps-12 font-semibold text-sky-800"} style={openLine(true)}>{t(`House ${i + 1}`, `هاوس ${i + 1}`)}</td>
-                          <td />
+                          <td colSpan={2} />
+                          <td className={HOUSE_TD} title={h.certificateNumber}>{h.certificateNumber || "—"}</td>
                           <td className={HOUSE_TD} title={clientName(h.clientId)}>{clientName(h.clientId)}</td>
-                          <td className={HOUSE_TD}>{h.factory || "—"}</td>
                           <td className={HOUSE_TD}>{h.acidNumber}</td>
-                          <td colSpan={3} />
+                          <td />
                         </tr>
                       ))}
                     </Fragment>
                   ))}
                   {!answer.items.length && (
                     <tr>
-                      <td colSpan={8} className="p-8 text-center text-slate-500">
+                      <td colSpan={7} className="p-8 text-center text-slate-500">
                         {loading ? t("Loading…", "جاري التحميل…") : t("No shipments found.", "لا توجد شحنات.")}
                       </td>
                     </tr>

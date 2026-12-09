@@ -45,7 +45,7 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
   const { fmt, lang, toast, openDialog, closeDialog } = useApp();
   const { t, stamp, statusName } = fmt;
   const { user } = useAuth();
-  const [loaded, setLoaded] = useState(null); // { ship, saved }
+  const [loaded, setLoaded] = useState(null); // { ship, saved, entryUpdates }
   const [draft, setDraft] = useState(null);
   const [editing, setEditing] = useState(false); // read-only until Edit, and again after a save
   const [error, setError] = useState("");
@@ -56,7 +56,13 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
       customsClearanceService.getById(shipmentId),
       customsClearanceService.getSupplementary(shipmentId),
     ]);
-    return { ship, saved };
+    // The updates written in Data Entry, per house (a shipment without a type has one, without a house id).
+    const entryUpdates = new Map(
+      await Promise.all(
+        mainHouses(ship).map(async (h) => [h.id, await customsClearanceService.getUpdates(shipmentId, ship.houses?.length ? h.id : null)]),
+      ),
+    );
+    return { ship, saved, entryUpdates };
   }, [shipmentId]);
   const show = useCallback((data) => {
     setLoaded(data);
@@ -220,7 +226,16 @@ export default function SupplementaryEditor({ shipmentId, onBack }) {
 
         <section className={CARD + " p-4 space-y-4"}>
           <SectionTitle>{t("Shipment · entered once", "الشحنة · بتتكتب مرة واحدة")}</SectionTitle>
-          <MainData keys={MAIN_SHIPMENT_KEYS} valueOf={(key) => (key === "containerType" ? containerSummary(ship, fmt) : mainValue(ship, key))} />
+          <MainData keys={MAIN_SHIPMENT_KEYS} valueOf={(key) => (key === "containerType" ? containerSummary(ship, fmt) : mainValue(ship, key))}>
+            {houses.map((h, i) => (
+              <EntryStatus
+                key={h.id}
+                house={houses.length > 1 ? t(`House ${i + 1}`, `هاوس ${i + 1}`) + " · " + fmt.clientName(h.clientId) : ""}
+                stage={h.currentStage}
+                updates={loaded.entryUpdates.get(h.id) || []}
+              />
+            ))}
+          </MainData>
           <div className={GRID}>
             {SHIPMENT_FIELDS.map((f) => (
               <Labeled key={f.key} f={f} id={"s-" + f.key}>
@@ -330,11 +345,56 @@ function HouseRow({ index, single, main, house, updates, canEdit, locked, onChan
   );
 }
 
+// Data Entry updates shown before "Show all": the latest one.
+const FIRST_UPDATES = 1;
+
+/** Read-only, as written in Data Entry: the house's current stage and its updates, newest first. */
+function EntryStatus({ house, stage, updates }) {
+  const { fmt } = useApp();
+  const { t, stamp } = fmt;
+  const [all, setAll] = useState(false);
+  const shown = all ? updates : updates.slice(0, FIRST_UPDATES);
+  return (
+    <div className="mt-3 pt-3 border-t border-slate-200 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3" data-entry-status>
+      <div className="min-w-0">
+        {house && <p className="mb-1 text-[11px] font-bold text-[#0f4c81]">{house}</p>}
+        <p className="text-[10.5px] text-slate-400">{t("Current stage", "المرحلة الحالية")}</p>
+        <p className="text-xs font-semibold text-slate-700 break-words" dir="auto">{stage ? fmt.optionLabel(stage) : "—"}</p>
+      </div>
+      <div className="min-w-0">
+        <p className="mb-1 text-[10.5px] text-slate-400">
+          {t("Latest updates", "آخر التحديثات")} ({fmt.fmtN(updates.length)})
+        </p>
+        {updates.length ? (
+          <>
+            <ol className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+              {shown.map((u) => (
+                // dir="auto" on the item: the date goes on the same side as its text (Arabic right, English left).
+                <li key={u.id} className="py-1" dir="auto">
+                  <p className="text-xs font-semibold text-slate-700 whitespace-pre-wrap break-words">{u.updateText}</p>
+                  <p className="text-[10.5px] text-slate-400">{stamp(u.updatedAtUtc)} · {u.updatedBy}</p>
+                </li>
+              ))}
+            </ol>
+            {updates.length > FIRST_UPDATES && (
+              <button type="button" onClick={() => setAll(!all)} className="mt-1 text-[11px] font-semibold text-sky-700 hover:underline cursor-pointer">
+                {all ? t("Show less", "عرض أقل") : t(`Show all (${fmt.fmtN(updates.length)})`, `عرض الكل (${fmt.fmtN(updates.length)})`)}
+              </button>
+            )}
+          </>
+        ) : (
+          <p className="text-xs text-slate-400">{t("No updates yet.", "لا توجد تحديثات بعد.")}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function SectionTitle({ children }) {
   return <h3 className="text-sm font-bold text-[#0f4c81] border-s-4 border-sky-500 ps-2">{children}</h3>;
 }
 
-function MainData({ keys, valueOf }) {
+function MainData({ keys, valueOf, children }) {
   const { fmt } = useApp();
   return (
     <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
@@ -353,6 +413,7 @@ function MainData({ keys, valueOf }) {
           );
         })}
       </dl>
+      {children}
     </div>
   );
 }
@@ -394,8 +455,7 @@ function DocsUpdates({ updates, canEdit, onAdd }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2" data-docs-updates>
       <p className="text-[11px] font-semibold text-slate-600">
-        {t("Received DOCS daily updates", "التحديثات اليومية لاستلام المستندات")}
-        <span className="ms-2 font-normal text-slate-400">{t("Added at once; older updates are kept.", "بتتضاف على طول، والقديم بيفضل محفوظ.")}</span>
+        {t("Daily updates", "التحديثات اليومية")}
       </p>
       {canEdit && (
         <div className="flex gap-2">
@@ -419,8 +479,8 @@ function DocsUpdates({ updates, canEdit, onAdd }) {
       {updates.length ? (
         <ol className="max-h-56 overflow-y-auto divide-y divide-slate-100">
           {updates.map((u) => (
-            <li key={u.id} className="py-1.5">
-              <p className="text-xs text-slate-800 whitespace-pre-wrap break-words" dir="auto">{u.updateText}</p>
+            <li key={u.id} className="py-1.5" dir="auto">
+              <p className="text-xs text-slate-800 whitespace-pre-wrap break-words">{u.updateText}</p>
               <p className="text-[10.5px] text-slate-400">{stamp(u.updatedAtUtc)} · {u.updatedBy}</p>
             </li>
           ))}
