@@ -1,5 +1,5 @@
 import { BrowserRouter } from 'react-router-dom';
-import { AuthProvider } from './auth/AuthContext';
+import { AuthProvider } from './auth/AuthProvider';
 import ScrollToTop from "./components/website/ScrollToTop";
 import AppRoutes from "./app/routes";
 

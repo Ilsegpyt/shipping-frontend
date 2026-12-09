@@ -289,7 +289,8 @@ export default function CustomerProfile() {
                 )}
             </div>
 
-            {/* Change Password */}
+            {/* Change Password (hidden while impersonating: it would change the staff member's password) */}
+            {!impersonation && (
             <div className="ils-profile-panel">
                 <div className="border-b border-brand-border pb-5">
                     <h3 className="ils-profile-section-title"><ShieldCheck size={20} aria-hidden="true" /> Change Password</h3>
@@ -343,6 +344,7 @@ export default function CustomerProfile() {
                     </form>
                 </div>
             </div>
+            )}
         </DashboardPage>
     );
 }
