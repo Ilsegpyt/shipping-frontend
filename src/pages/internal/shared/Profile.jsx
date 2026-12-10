@@ -2,7 +2,7 @@ import { ProfileSummary, PasswordField } from "../../../components/dashboard/Das
 import { sanitizePhoneInput } from "../../../utils/phoneInput.js";
 import ApiFieldError from '../../../components/common/ApiFieldError';
 import { useState, useEffect } from 'react';
-import { UserRound, ShieldCheck } from 'lucide-react';
+import { UserRound, ShieldCheck,X } from 'lucide-react';
 import { DashboardPage, DashboardPageHeader, DashboardButton } from '../../../components/dashboard/DashboardUI';
 import { useAuth } from '../../../auth/AuthContext';
 import { updateProfile, updateEmail } from '../../../auth/authService';
@@ -243,10 +243,10 @@ export default function Profile() {
                         <button
                             type="button"
                             onClick={() => setError('')}
-                            className="ml-3 text-brand-danger hover:text-brand-danger font-bold"
-                            title="Close"
+aria-label="Dismiss error"
+                             className="ils-dashboard-modal-close"
                         >
-                            ✕
+                             <X className="h-5 w-5" aria-hidden="true" />
                         </button>
                     </div>
                 )}

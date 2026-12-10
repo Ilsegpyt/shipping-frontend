@@ -1,6 +1,7 @@
 import { LoadingSpinner } from "../../components/common/LoadingScreen";
 import { extractApiErrorMessage } from '../../utils/errorUtils.js';
 import React, { useState } from 'react';
+// import { preload } from 'react-dom';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { login, getMe } from '../../auth/authService';
 import { useAuth } from '../../auth/AuthContext';
@@ -20,6 +21,8 @@ export default function Login() {
     if (!authLoading && user) {
         return <Navigate to={getPortalHome(user.tokenType, user)} replace />;
     }
+
+    // preload(dashboardHero, { as: "image", fetchPriority: "high" });
 
     const handleLogin = async (e) => {
         e.preventDefault();
@@ -60,16 +63,16 @@ export default function Login() {
 
     return (
         <div
-            className="relative flex min-h-screen items-center justify-center bg-slate-950 bg-cover bg-center"
+            className="ils-public-auth relative flex min-h-screen items-center justify-center bg-slate-950 bg-cover bg-center"
         >
             <img src={dashboardHero} alt="" aria-hidden="true" loading="eager" fetchPriority="high"
                 className="absolute inset-0 h-full w-full object-cover object-center" />
             <div className="absolute inset-0 bg-slate-950/65" />
 
             <div className="relative z-10 w-full max-w-md rounded-xl border border-white/20 bg-white p-8 shadow-2xl">
-                <h2 className="mb-6 text-center text-2xl font-bold text-gray-800">
+                <h1 className="mb-6 text-center text-2xl font-bold text-gray-800">
                     Login
-                </h2>
+                </h1>
 
                 {error && (
                     <div role="alert" className="mb-4 rounded-lg border border-brand-danger-border bg-brand-danger-soft p-3 text-sm text-brand-danger">
@@ -79,11 +82,12 @@ export default function Login() {
 
                 <form onSubmit={handleLogin}>
                     <div className="mb-4">
-                        <label className="mb-2 block text-sm font-medium text-gray-700">
+                        <label htmlFor="login-email" className="mb-2 block text-sm font-medium text-gray-700">
                             Email
                         </label>
 
                         <input
+                            id="login-email"
                             type="email"
                             autoComplete="username"
                             value={email}
@@ -94,11 +98,12 @@ export default function Login() {
                     </div>
 
                     <div className="mb-2">
-                        <label className="mb-2 block text-sm font-medium text-gray-700">
+                        <label htmlFor="login-password" className="mb-2 block text-sm font-medium text-gray-700">
                             Password
                         </label>
 
                         <input
+                            id="login-password"
                             type="password"
                             autoComplete="current-password"
                             value={password}

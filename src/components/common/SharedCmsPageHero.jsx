@@ -8,8 +8,10 @@ import seaFreightImage from "../../assets/website/solutions/seafreight.webp";
 export default function SharedCmsPageHero({ label, title, children, image }) {
   const { pathname, search } = useLocation();
   const { image: cmsHeroImage, loading: heroLoading } = useCmsStaticHeroImage(pathname, title);
-  const selectedImage = cmsHeroImage || image || seaFreightImage;
-  const resolvedImage = cleanImageUrl(selectedImage, import.meta.env.VITE_API_BASE_URL || "");
+  const apiBase = import.meta.env.VITE_API_BASE_URL || "";
+  const resolvedImage = cleanImageUrl(cmsHeroImage, apiBase)
+    || cleanImageUrl(image, apiBase)
+    || cleanImageUrl(seaFreightImage, apiBase);
   const normalizedPath = pathname.replace(/\/$/, "");
   const isNewsIndex = normalizedPath === "/news";
   const isNewsDetail = /^\/news\/[^/]+/.test(normalizedPath);

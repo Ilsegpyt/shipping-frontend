@@ -1,3 +1,4 @@
+import { getCvFileError } from '../../../utils/fileValidation.js';
 import ApiFieldError from '../../../components/common/ApiFieldError';
 import { extractApiErrorMessage, extractApiFieldErrors } from '../../../utils/errorUtils.js';
 import SharedCmsPageHero from "../../../components/common/SharedCmsPageHero";
@@ -13,8 +14,6 @@ const departments = [
     'Human Resources',
     'Other',
 ];
-
-const MAX_CV_SIZE = 5 * 1024 * 1024; // 5 MB
 
 const inputClass =
     'mt-2 w-full rounded-none border border-brand-primary-hover bg-brand-surface px-4 py-3 text-sm text-brand-text outline-none transition placeholder:text-brand-muted focus:border-brand-accent focus:ring-2 focus:ring-brand-accent/15';
@@ -35,8 +34,9 @@ export default function Recruitment() {
         setFieldErrors({});
         setSubmitted(false);
 
-        if (file && file.size > MAX_CV_SIZE) {
-            setCvError('CV file size must not exceed 5 MB.');
+        const validationError = file ? getCvFileError(file) : '';
+        if (validationError) {
+            setCvError(validationError);
             event.target.value = '';
         }
     };
@@ -52,9 +52,10 @@ export default function Recruitment() {
         setFieldErrors({});
         setSubmitted(false);
 
-        if (cvFile && cvFile.size > MAX_CV_SIZE) {
-            setCvError('CV file size must not exceed 5 MB.');
-            cvInput.focus();
+        const validationError = getCvFileError(cvFile);
+        if (validationError) {
+            setCvError(validationError);
+            cvInput?.focus();
             return;
         }
 
@@ -99,11 +100,11 @@ export default function Recruitment() {
                             Careers
                         </p>
 
-                        <h2 className="mt-3 text-xl font-semibold tracking-tight text-brand-text sm:text-2xl">
+                        <h2 className="mt-3 ils-type-section-title tracking-tight text-brand-primary">
                             Join our team
                         </h2>
 
-                        <p className="mt-4 text-base leading-7 text-brand-muted">
+                        <p className="mt-4 text-paragraph">
                             Select the department you are interested in and upload your
                             CV. You can also leave us a message with any additional
                             information about your application.
@@ -148,12 +149,12 @@ export default function Recruitment() {
 
                                 <input
                                     id="cv"
-                                    name="cv" aria-invalid={Boolean(fieldErrors["cv"]?.length)}
+                                    name="cv"
                                     type="file"
                                     accept=".pdf,application/pdf"
                                     required
                                     onChange={handleCvChange}
-                                    aria-invalid={Boolean(cvError)}
+                                    aria-invalid={Boolean(cvError || fieldErrors["cv"]?.length)}
                                     aria-describedby={cvError ? 'cv-error' : undefined}
                                     className="mt-2 block w-full cursor-pointer rounded-none border border-brand-primary-hover bg-brand-surface text-sm text-brand-text file:mr-4 file:border-0 file:bg-brand-surface file:px-4 file:py-3 file:text-sm file:font-medium file:text-brand-text hover:file:bg-brand-border"
                                 />

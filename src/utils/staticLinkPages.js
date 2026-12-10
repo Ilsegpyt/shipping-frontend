@@ -42,6 +42,8 @@ export function getSafeCmsLink(value) {
     const parsed = new URL(url, window.location.origin);
     if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return null;
     if (parsed.origin === window.location.origin) {
+      // A normalized internal path must not become a protocol-relative URL.
+      if (parsed.pathname.startsWith("//")) return null;
       return { to: `${parsed.pathname}${parsed.search}${parsed.hash}` };
     }
     return { href: parsed.href };

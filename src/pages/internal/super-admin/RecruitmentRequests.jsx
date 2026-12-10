@@ -1,9 +1,9 @@
+import { DashboardPagination, DashboardStatCard } from "../../../components/dashboard/DashboardUI";
 import { DetailSkeleton } from "../../../components/dashboard/DashboardContentSkeleton";
 import { TableSkeletonRows } from "../../../components/common/TableSkeleton";
-import { DashboardPage, DashboardPageHeader, DashboardButton, DashboardSearchField, DashboardTableSurface } from "../../../components/dashboard/DashboardUI";
+import { DashboardPage, DashboardPageHeader, DashboardButton, DashboardSearchField, DashboardTableSurface, DashboardToolbar } from "../../../components/dashboard/DashboardUI";
 import "../../../components/dashboard/dashboard-ui.css";
 import "../../../components/dashboard/management-recruitment.css";
-import "../../../components/dashboard/management-heading.css";
 import { useEffect, useMemo, useState } from 'react';
 import {
     Search,
@@ -15,8 +15,7 @@ import {
     FileText,
     Calendar,
     MessageSquare,
-    ChevronLeft,
-    ChevronRight,
+
 } from 'lucide-react';
 
 import api from '../../../services/api';
@@ -321,74 +320,51 @@ export default function RecruitmentRequests() {
 
             {/* Stats */}
             <div className="grid grid-cols-1 gap-4">
-                <div className="ils-recruitment-stat">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <p className="text-sm font-medium text-brand-muted">
-                                Total Requests
-                            </p>
-
-                            <p className="mt-2 text-2xl font-semibold text-brand-text">
-                                {totalCount}
-                            </p>
-                        </div>
-
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-surface-muted">
-                            <UserPlus className="h-5 w-5 text-brand-text" />
-                        </div>
-                    </div>
-                </div>
+                <DashboardStatCard label="Total Requests" value={<>{totalCount}</>} icon={UserPlus} />
             </div>
 
             {/* Main Card */}
             <DashboardTableSurface>
                 {/* Toolbar */}
-                <div className="flex flex-col gap-3 border-b border-brand-border p-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="ils-dashboard-toolbar-search">
-                        <Search className="ils-recruitment-search-icon" />
-
-                        <input
-                            type="text"
-                            value={search}
-                            onChange={(event) => {
-                                setSearch(event.target.value);
-                                setPage(1);
-                            }}
-                            placeholder="Search by applicant name, email, phone, department, or CV..." title="Search by applicant name, email, phone, department, or CV"
-                            className="ils-recruitment-search-input"
-                        />
-                    </div>
-
-                    <button
-                        type="button"
-                        onClick={() =>
-                            loadApplications(true)
-                        }
-                        disabled={refreshing}
-                        className="ils-dashboard-button ils-dashboard-button--secondary"
-                    >
-                        <RefreshCw
-                            className={`h-4 w-4 ${refreshing
-                                ? 'animate-spin'
-                                : ''
-                                }`}
-                        />
-
-                        Refresh
-                    </button>
-                </div>
+                <DashboardToolbar
+                    className="ils-dashboard-toolbar--embedded"
+                    actions={
+                        <DashboardButton
+                            variant="secondary"
+                            onClick={() => loadApplications(true)}
+                            disabled={refreshing}
+                        >
+                            <RefreshCw
+                                className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''
+                                    }`}
+                            />
+                            Refresh
+                        </DashboardButton>
+                    }
+                >
+                    <DashboardSearchField
+                        value={search}
+                        onChange={(event) => {
+                            setSearch(event.target.value);
+                            setPage(1);
+                        }}
+                        placeholder="Search by applicant name, email, phone, department, or CV..."
+                        title="Search by applicant name, email, phone, department, or CV"
+                    />
+                </DashboardToolbar>
 
                 {/* Error */}
                 {error && (
-                    <div className="flex items-center justify-between border-b border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
+                    <div className="flex items-center justify-between gap-3 border-b border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
                         <span>{error}</span>
                         <button
                             type="button"
                             onClick={() => setError('')}
-                            className="ml-3 font-bold text-brand-danger hover:text-brand-danger"
-                            title="Close"
+aria-label="Dismiss error"
+                            className="ils-dashboard-modal-close"
+
                         >
-                            ✕
+                            <X className="h-5 w-5" aria-hidden="true" />
                         </button>
                     </div>
                 )}
@@ -431,8 +407,8 @@ export default function RecruitmentRequests() {
                                         className="px-5 py-12 text-center"
                                     >
                                         <div className="flex flex-col items-center">
-                                            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-surface-muted">
-                                                <UserPlus className="h-5 w-5 text-brand-neutral" />
+                                            <div className="flex h-12 w-12 items-center justify-center rounded-none bg-brand-surface-muted">
+                                                <UserPlus className="h-5 w-5 " />
                                             </div>
 
                                             <p className="mt-3 text-sm font-medium text-brand-text">
@@ -526,7 +502,7 @@ export default function RecruitmentRequests() {
                                                                         application
                                                                     )
                                                                 }
-                                                                className="shrink-0 rounded-md border border-brand-border bg-brand-surface px-2.5 py-1.5 text-xs font-medium text-brand-text transition hover:bg-brand-surface-tint"
+                                                                className="shrink-0 rounded-none border border-brand-border bg-brand-surface px-2.5 py-1.5 text-xs font-medium text-brand-text transition hover:bg-brand-surface-tint"
                                                             >
                                                                 View CV
                                                             </button>
@@ -556,19 +532,13 @@ export default function RecruitmentRequests() {
                                                 </td>
 
                                                 <td className="px-5 py-4 text-right">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            openDetails(
-                                                                application
-                                                            )
-                                                        }
-                                                        className="inline-flex h-9 items-center gap-2 rounded-lg border border-brand-border bg-brand-surface px-3 text-sm font-medium text-brand-text transition hover:bg-brand-surface-tint"
+                                                    <DashboardButton
+                                                        variant="secondary"
+                                                        icon={Eye}
+                                                        onClick={() => openDetails(application)}
                                                     >
-                                                        <Eye className="h-4 w-4" />
-
                                                         View
-                                                    </button>
+                                                    </DashboardButton>
                                                 </td>
                                             </tr>
                                         );
@@ -582,42 +552,14 @@ export default function RecruitmentRequests() {
                 {/* Pagination */}
                 {!loading &&
                     filteredApplications.length > 0 && (
-                        <div className="flex items-center justify-between border-t border-brand-border px-5 py-4">
-                            <p className="text-sm text-brand-muted">
-                                Page{' '}
-                                <span className="font-medium text-brand-text">
-                                    {page}
-                                </span>{' '}
-                                of{' '}
-                                <span className="font-medium text-brand-text">
-                                    {totalPages}
-                                </span>
-                            </p>
-
-                            <div className="flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={
-                                        goToPreviousPage
-                                    }
-                                    disabled={page <= 1}
-                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-brand-border bg-brand-surface text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                    <ChevronLeft className="h-4 w-4" />
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={goToNextPage}
-                                    disabled={
-                                        page >= totalPages
-                                    }
-                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-brand-border bg-brand-surface text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                    <ChevronRight className="h-4 w-4" />
-                                </button>
-                            </div>
-                        </div>
+                        <DashboardPagination
+                            page={page}
+                            totalPages={totalPages}
+                            totalItems={totalCount}
+                            pageSize={PAGE_SIZE}
+                            onPrevious={goToPreviousPage}
+                            onNext={goToNextPage}
+                        />
                     )}
             </DashboardTableSurface>
 
@@ -636,7 +578,7 @@ export default function RecruitmentRequests() {
                             }
                         }}
                     >
-                        <div className="ils-dashboard-modal-panel ils-recruitment-modal-panel">
+                        <div className="ils-dashboard-modal-panel ils-dashboard-details-modal">
                             {/* Modal Header */}
                             <div className="ils-dashboard-modal-header flex items-center justify-between gap-4">
                                 <div>
@@ -653,26 +595,27 @@ export default function RecruitmentRequests() {
                                 <button
                                     type="button"
                                     onClick={closeDetails}
-                                    className="flex h-9 w-9 items-center justify-center rounded-lg text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-text"
+                                    className="ils-dashboard-modal-close"
+aria-label="Close dialog"
                                 >
-                                    <X className="h-5 w-5" />
+                                    <X className="h-5 w-5" aria-hidden="true" />
                                 </button>
                             </div>
 
                             {/* Modal Content */}
-                            <div className="ils-recruitment-modal-body">
+                            <div className="ils-dashboard-details-body">
                                 {detailsLoading ? (
                                     <DetailSkeleton fields={6} label="Loading request details..." />
                                 ) : detailsError ? (
-                                    <div className="flex items-center justify-between rounded-xl border border-brand-danger-border bg-brand-danger-soft p-4 text-sm text-brand-danger">
+                                    <div className="flex items-center justify-between gap-3 border border-brand-danger-border bg-brand-danger-soft p-4 text-sm text-brand-danger">
                                         <span>{detailsError}</span>
                                         <button
                                             type="button"
                                             onClick={() => setDetailsError('')}
-                                            className="ml-3 font-bold text-brand-danger hover:text-brand-danger"
-                                            title="Close"
+                                            className="ils-dashboard-modal-close"
+aria-label="Close dialog"
                                         >
-                                            ✕
+                                           <X className="h-5 w-5" aria-hidden="true" />
                                         </button>
                                     </div>
                                 ) : selectedApplication ? (
@@ -684,16 +627,16 @@ export default function RecruitmentRequests() {
                                             </h3>
 
                                             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                                                <div className="rounded-xl border border-brand-border bg-brand-surface-tint p-4">
+                                                <div className="ils-dashboard-detail-card">
                                                     <div className="flex items-center gap-2">
                                                         <BriefcaseBusiness className="h-4 w-4 text-brand-neutral" />
 
-                                                        <p className="text-xs text-brand-neutral">
+                                                        <p className="ils-dashboard-detail-label">
                                                             Department
                                                         </p>
                                                     </div>
 
-                                                    <p className="mt-2 font-medium text-brand-text">
+                                                    <p className="ils-dashboard-detail-value">
                                                         {formatValue(
                                                             getValue(
                                                                 selectedApplication,
@@ -704,16 +647,16 @@ export default function RecruitmentRequests() {
                                                     </p>
                                                 </div>
 
-                                                <div className="rounded-xl border border-brand-border bg-brand-surface-tint p-4">
+                                                <div className="ils-dashboard-detail-card">
                                                     <div className="flex items-center gap-2">
                                                         <FileText className="h-4 w-4 text-brand-neutral" />
 
-                                                        <p className="text-xs text-brand-neutral">
+                                                        <p className="ils-dashboard-detail-label">
                                                             CV File
                                                         </p>
                                                     </div>
 
-                                                    <p className="mt-2 break-all font-medium text-brand-text">
+                                                    <p className="ils-dashboard-detail-value break-all">
                                                         {formatValue(
                                                             getValue(
                                                                 selectedApplication,
@@ -735,7 +678,7 @@ export default function RecruitmentRequests() {
                                                                         selectedApplication
                                                                     )
                                                                 }
-                                                                className="mt-3 inline-flex items-center gap-2 rounded-lg border border-brand-border bg-brand-surface px-3 py-2 text-sm font-medium text-brand-text transition hover:bg-brand-surface-muted"
+                                                                className="mt-3 inline-flex items-center gap-2 rounded-none border border-brand-border bg-brand-surface px-3 py-2 text-sm font-medium text-brand-text transition hover:bg-brand-surface-muted"
                                                             >
                                                                 <Eye className="h-4 w-4" />
                                                                 View CV
@@ -755,7 +698,7 @@ export default function RecruitmentRequests() {
                                                 </h3>
                                             </div>
 
-                                            <div className="rounded-xl border border-brand-border bg-brand-surface-tint p-4">
+                                            <div className="ils-dashboard-detail-card">
                                                 <p className="whitespace-pre-wrap text-sm leading-6 text-brand-text">
                                                     {formatValue(
                                                         getValue(

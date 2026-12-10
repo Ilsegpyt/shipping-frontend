@@ -1,28 +1,23 @@
+import { DashboardPagination } from "../../../components/dashboard/DashboardUI";
 import ApiFieldError from "../../../components/common/ApiFieldError";
-import { DashboardStatusBadge, DashboardPage, DashboardPageHeader, DashboardButton, DashboardTableSurface, DashboardActionMenu, DashboardActionItem } from "../../../components/dashboard/DashboardUI";
-import "../../../components/dashboard/management-heading.css";
+import { DashboardStatusBadge, DashboardPage, DashboardPageHeader, DashboardButton, DashboardTableSurface, DashboardActionMenu, DashboardActionItem, DashboardSearchField, DashboardToolbar } from "../../../components/dashboard/DashboardUI";
 import "../../../components/dashboard/management-operations-lookups.css";
 import { useEffect, useState } from 'react';
 import {
-  Anchor,
-  MapPin,
-  User,
-  Ship,
-  Truck,
-  Car,
-  Plus,
-  Search,
-  RefreshCw,
-  CheckCircle2,
-  XCircle,
-  X,
-  AlertCircle,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
-  Building2,
-  Ellipsis
+    Anchor,
+    MapPin,
+    User,
+    Ship,
+    Truck,
+    Car,
+    Plus,
+    RefreshCw,
+    CheckCircle2,
+    XCircle,
+    X,
+    AlertCircle,
+    Building2,
+    Ellipsis,
 } from 'lucide-react';
 import * as opsService from '../../../services/operationsService';
 import { useAuth } from '../../../auth/AuthContext';
@@ -638,15 +633,14 @@ export default function OperationsLookups() {
             <span className="text-xs font-bold uppercase tracking-wider text-brand-muted">
               Sector / Mode:
             </span>
-            <div className="inline-flex rounded-lg border border-brand-border bg-brand-surface p-1 text-xs font-semibold shadow-2xs">
+            <div className="inline-flex rounded-none border border-brand-border bg-brand-surface p-1 text-xs font-semibold shadow-2xs">
               <button
                 type="button"
                 onClick={() => handleSubTypeChange('fcl')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${
-                  subType === 'fcl'
-                    ? 'bg-brand-primary text-brand-inverse font-bold shadow-xs'
-                    : 'text-brand-muted hover:text-brand-primary-hover hover:bg-brand-surface-tint'
-                }`}
+                className={`inline-flex items-center gap-1.5 rounded-none px-3.5 py-1.5 transition ${subType === 'fcl'
+                  ? 'bg-brand-primary text-brand-inverse font-bold shadow-xs'
+                  : 'text-brand-muted hover:text-brand-primary-hover hover:bg-brand-surface-tint'
+                  }`}
               >
                 <span>🚢</span>
                 <span>{currentTabObj.fclLabel}</span>
@@ -654,11 +648,10 @@ export default function OperationsLookups() {
               <button
                 type="button"
                 onClick={() => handleSubTypeChange('ftl')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${
-                  subType === 'ftl'
-                    ? 'bg-brand-primary text-brand-inverse font-bold shadow-xs'
-                    : 'text-brand-muted hover:text-brand-primary-hover hover:bg-brand-surface-tint'
-                }`}
+                className={`inline-flex items-center gap-1.5 rounded-none px-3.5 py-1.5 transition ${subType === 'ftl'
+                  ? 'bg-brand-primary text-brand-inverse font-bold shadow-xs'
+                  : 'text-brand-muted hover:text-brand-primary-hover hover:bg-brand-surface-tint'
+                  }`}
               >
                 <span>✈️ / 🚚</span>
                 <span>{currentTabObj.ftlLabel}</span>
@@ -674,13 +667,13 @@ export default function OperationsLookups() {
 
       {/* Alerts */}
       {successMsg && (
-        <div className="flex items-center gap-2 rounded-lg bg-brand-success-soft p-3 text-sm text-brand-success border border-brand-success-border">
+        <div className="flex items-center gap-2 rounded-none bg-brand-success-soft p-3 text-sm text-brand-success border border-brand-success-border">
           <CheckCircle2 size={16} className="text-brand-success shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
       {error && (
-        <div className="flex items-center justify-between gap-2 rounded-lg bg-brand-danger-soft p-3 text-sm text-brand-danger border border-brand-danger-border shadow-xs transition">
+        <div className="flex items-center justify-between gap-2 rounded-none bg-brand-danger-soft p-3 text-sm text-brand-danger border border-brand-danger-border shadow-xs transition">
           <div className="flex items-center gap-2">
             <AlertCircle size={16} className="text-brand-danger shrink-0" />
             <span>{error}</span>
@@ -688,403 +681,374 @@ export default function OperationsLookups() {
           <button
             type="button"
             onClick={() => setError('')}
-            className="text-brand-danger hover:text-brand-danger font-bold px-2 py-0.5 rounded cursor-pointer"
-            title="Close"
+aria-label="Dismiss error"
+             className="ils-dashboard-modal-close"
           >
-            ✕
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
       )}
 
       {/* Filters & Actions Bar */}
-      <div className="ils-ops-toolbar flex flex-col gap-3 border bg-brand-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-neutral" />
-          <input
-            type="text"
-            placeholder={`Search ${currentEntityTitle}...`}
-            value={searchTerm}
-            onChange={handleSearchChange}
-            className="w-full rounded-lg border border-brand-border pl-9 pr-4 py-2 text-sm text-brand-text placeholder-brand-neutral focus:border-brand-accent focus:outline-none focus:ring-1 focus:ring-brand-accent"
-          />
-        </div>
+      <DashboardToolbar
+        className="ils-ops-toolbar"
+        actions={
+          <>
+            {/* Status Filters */}
+            <div className="inline-flex rounded-none border border-brand-border bg-brand-surface-tint p-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() =>
+                  handleStatusFilterChange('active')
+                }
+                className={`inline-flex items-center gap-1.5 border px-3 py-1.5 transition ${statusFilter === 'active'
+                  ? 'bg-brand-success-soft text-brand-success border-brand-success-border font-bold'
+                  : 'border-transparent text-brand-muted hover:text-brand-text'
+                  }`}
+                title="View Active items"
+              >
+                <CheckCircle2
+                  size={13}
+                  className="text-brand-success"
+                />
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Status Buttons ("Active" / "Inactive" / "All") */}
-          <div className="inline-flex rounded-lg border border-brand-border bg-brand-surface-tint p-1 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => handleStatusFilterChange('active')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${statusFilter === 'active'
-                ? 'bg-brand-surface text-brand-primary-hover shadow-2xs font-bold'
-                : 'text-brand-muted hover:text-brand-text'
-                }`}
-              title="View Active items"
-            >
-              <CheckCircle2 size={13} className="text-brand-success" />
-              <span>Active</span>
-              <span
-                className={`ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] ${statusFilter === 'active' ? 'bg-brand-surface-blue text-brand-primary-hover' : 'bg-brand-surface-muted/80 text-brand-muted'
+                <span>Active</span>
+
+                <span
+                  className={`ml-0.5 px-1.5 py-0.2 text-[10px] ${statusFilter === 'active'
+                    ? 'bg-brand-success-border text-brand-success'
+                    : 'bg-brand-surface-muted/80 text-brand-muted'
+                    }`}
+                >
+                  {activeCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleStatusFilterChange('inactive')
+                }
+                className={`inline-flex items-center gap-1.5 border px-3 py-1.5 transition ${statusFilter === 'inactive'
+                    ? 'bg-brand-danger-soft text-brand-danger border-brand-danger-border font-bold'
+                    : 'border-transparent text-brand-muted hover:text-brand-danger'
+                  }`}
+                title="View Inactive items"
+              >
+                <XCircle
+                  size={13}
+                  className="text-brand-danger"
+                />
+
+                <span>Inactive</span>
+
+                <span
+                  className={`ml-0.5 px-1.5 py-0.2 text-[10px] ${statusFilter === 'inactive'
+                      ? 'bg-brand-danger-border text-brand-danger'
+                      : 'bg-brand-surface-muted/80 text-brand-muted'
+                    }`}
+                >
+                  {inactiveCount}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleStatusFilterChange('all')
+                }
+                className={`inline-flex items-center gap-1.5 border px-3 py-1.5 transition ${statusFilter === 'all'
+                    ? 'bg-brand-surface-blue text-brand-primary border-brand-border font-bold'
+                    : 'border-transparent text-brand-muted hover:text-brand-text'
                   }`}
               >
-                {activeCount}
-              </span>
-            </button>
+                <span>All</span>
 
-            <button
-              type="button"
-              onClick={() => handleStatusFilterChange('inactive')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${statusFilter === 'inactive'
-                ? 'bg-brand-danger-soft text-brand-danger shadow-2xs font-bold border border-brand-danger-border'
-                : 'text-brand-muted hover:text-brand-danger'
-                }`}
-              title="View Inactive items"
-            >
-              <XCircle size={13} className="text-brand-danger" />
-              <span>Inactive</span>
-              <span
-                className={`ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] ${statusFilter === 'inactive' ? 'bg-brand-danger-border text-brand-danger' : 'bg-brand-surface-muted/80 text-brand-muted'
-                  }`}
+                <span
+                  className={`ml-0.5 px-1.5 py-0.2 text-[10px] ${statusFilter === 'all'
+                      ? 'bg-brand-border text-brand-primary'
+                      : 'bg-brand-surface-muted/80 text-brand-muted'
+                    }`}
+                >
+                  {activeCount + inactiveCount}
+                </span>
+              </button>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-sm text-brand-muted whitespace-nowrap">
+              Per page:
+              <select
+                className="ils-dashboard-field"
+                value={pageSize}
+                onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}
               >
-                {inactiveCount}
-              </span>
-            </button>
+                {[25, 50, 100, 200].map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
+            </label>
 
-            <button
-              type="button"
-              onClick={() => handleStatusFilterChange('all')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${statusFilter === 'all'
-                ? 'bg-brand-surface text-brand-text shadow-2xs font-bold'
-                : 'text-brand-muted hover:text-brand-text'
-                }`}
+            {/* Refresh */}
+            <DashboardButton
+              variant="secondary"
+              onClick={() =>
+                loadData(
+                  activeTab,
+                  subType,
+                  page,
+                  pageSize,
+                  debouncedSearch,
+                  statusFilter
+                )
+              }
+              disabled={loading}
             >
-              <span>All</span>
-              <span
-                className={`ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] ${statusFilter === 'all' ? 'bg-brand-surface-muted text-brand-text' : 'bg-brand-surface-muted/80 text-brand-muted'
+              <RefreshCw
+                className={`h-4 w-4 ${loading ? 'animate-spin' : ''
                   }`}
-              >
-                {activeCount + inactiveCount}
-              </span>
-            </button>
-          </div>
+              />
 
-          <button
-            type="button"
-            onClick={() => loadData(activeTab, subType, page, pageSize, debouncedSearch, statusFilter)}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-border bg-brand-surface px-3 py-2 text-sm font-medium text-brand-text shadow-2xs hover:bg-brand-surface-tint transition"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin text-brand-primary' : 'text-brand-muted'} />
-            <span>Refresh</span>
-          </button>
-        </div>
-      </div>
+              Refresh
+            </DashboardButton>
+          </>
+        }
+      >
+        <DashboardSearchField
+          placeholder={`Search ${currentEntityTitle}...`}
+          value={searchTerm}
+          onChange={handleSearchChange}
+          title={`Search ${currentEntityTitle}`}
+        />
+      </DashboardToolbar>
 
       {/* Table */}
       <DashboardTableSurface>
-      <div className="ils-ops-table-wrapper">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-brand-muted">
-            <thead className="border-b border-brand-border bg-brand-surface-tint text-xs font-semibold uppercase tracking-wider text-brand-muted">
-              <tr>
-                {activeTab === 'ports' && (
-                  subType === 'ftl' ? (
-                    <>
-                      <th className="px-6 py-3.5">Airport Name</th>
-                      <th className="px-6 py-3.5">IATA / Airport Code</th>
-                    </>
-                  ) : (
-                    <>
-                      <th className="px-6 py-3.5">Sea Port Name</th>
-                      <th className="px-6 py-3.5">Port Code</th>
-                    </>
-                  )
-                )}
-                {activeTab === 'destinations' && <th className="px-6 py-3.5">Destination Name</th>}
-                {activeTab === 'terminals' && (
-                  subType === 'ftl' ? (
-                    <th className="px-6 py-3.5">Terminal Name</th>
-                  ) : (
-                    <>
-                      <th className="px-6 py-3.5">Sea Port</th>
+        <div className="ils-ops-table-wrapper">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm text-brand-muted">
+              <thead className="border-b border-brand-border bg-brand-surface-tint text-xs font-semibold uppercase tracking-wider text-brand-muted">
+                <tr>
+                  {activeTab === 'ports' && (
+                    subType === 'ftl' ? (
+                      <>
+                        <th className="px-6 py-3.5">Airport Name</th>
+                        <th className="px-6 py-3.5">IATA / Airport Code</th>
+                      </>
+                    ) : (
+                      <>
+                        <th className="px-6 py-3.5">Sea Port Name</th>
+                        <th className="px-6 py-3.5">Port Code</th>
+                      </>
+                    )
+                  )}
+                  {activeTab === 'destinations' && <th className="px-6 py-3.5">Destination Name</th>}
+                  {activeTab === 'terminals' && (
+                    subType === 'ftl' ? (
                       <th className="px-6 py-3.5">Terminal Name</th>
-                      <th className="px-6 py-3.5">Code</th>
-                      <th className="px-6 py-3.5">Arabic Name</th>
-                    </>
-                  )
-                )}
-                {activeTab === 'drivers' && (
-                  subType === 'ftl' ? (
-                    <>
-                      <th className="px-6 py-3.5">Driver Name</th>
-                      <th className="px-6 py-3.5">Driver #</th>
-                      <th className="px-6 py-3.5">Mobile Number</th>
-                    </>
-                  ) : (
-                    <>
-                      <th className="px-6 py-3.5">Driver #</th>
-                      <th className="px-6 py-3.5">Driver Name</th>
-                      <th className="px-6 py-3.5">Mobile Number</th>
-                    </>
-                  )
-                )}
-                {activeTab === 'lines' && (
-                  <>
-                    <th className="px-6 py-3.5">Abbreviation</th>
-                    <th className="px-6 py-3.5">Shipping Line Name</th>
-                  </>
-                )}
-                {activeTab === 'transporters' && (
-                  <th className="px-6 py-3.5">Transporter Name</th>
-                )}
-                {activeTab === 'vehicles' && (
-                  subType === 'ftl' ? (
-                    <>
-                      <th className="px-6 py-3.5">Plate Number</th>
-                      <th className="px-6 py-3.5">Truck Type</th>
-                      <th className="px-6 py-3.5">Transporter</th>
-                    </>
-                  ) : (
-                    <th className="px-6 py-3.5">Car Number / Plate</th>
-                  )
-                )}
-
-                <th className="px-6 py-3.5">Status</th>
-                <th className="px-6 py-3.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-brand-border">
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-brand-neutral">
-                    <RefreshCw className="mx-auto h-6 w-6 animate-spin text-brand-primary mb-2" />
-                    Loading {currentEntityTitle}...
-                  </td>
-                </tr>
-              ) : data.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-brand-neutral">
-                    No {statusFilter === 'active' ? 'active ' : statusFilter === 'inactive' ? 'inactive ' : ''}
-                    {currentEntityTitle} found.
-                  </td>
-                </tr>
-              ) : (
-                data.map((item) => (
-                  <tr key={item.id} className="hover:bg-brand-surface-tint/80 transition">
-                    {activeTab === 'ports' && (
+                    ) : (
                       <>
-                        <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                        <td className="px-6 py-3.5 font-mono text-xs text-brand-primary-hover font-bold">{item.code || '-'}</td>
+                        <th className="px-6 py-3.5">Sea Port</th>
+                        <th className="px-6 py-3.5">Terminal Name</th>
+                        <th className="px-6 py-3.5">Code</th>
+                        <th className="px-6 py-3.5">Arabic Name</th>
                       </>
-                    )}
-                    {activeTab === 'destinations' && (
-                      <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                    )}
-                    {activeTab === 'terminals' && (
-                      subType === 'ftl' ? (
-                        <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                      ) : (
-                        <>
-                          <td className="px-6 py-3.5 text-brand-text">
-                            <span className="font-medium text-brand-text">{item.portName || '-'}</span>
-                            {item.portCode ? (
-                              <span className="ml-1.5 font-mono text-xs text-brand-primary-hover font-bold">({item.portCode})</span>
-                            ) : null}
-                          </td>
-                          <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                          <td className="px-6 py-3.5 font-mono text-xs text-brand-primary-hover font-bold">{item.code || '-'}</td>
-                          <td className="px-6 py-3.5 text-brand-muted" dir="rtl">{item.arabicName || '-'}</td>
-                        </>
-                      )
-                    )}
-                    {activeTab === 'drivers' && (
-                      subType === 'ftl' ? (
-                        <>
-                          <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                          <td className="px-6 py-3.5 font-mono text-xs text-brand-text">{item.driverNumber || '-'}</td>
-                          <td className="px-6 py-3.5 text-brand-muted">{item.mobileNumber || '-'}</td>
-                        </>
-                      ) : (
-                        <>
-                          <td className="px-6 py-3.5 font-mono text-xs text-brand-text">{item.driverNumber}</td>
-                          <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                          <td className="px-6 py-3.5 text-brand-muted">{item.mobileNumber || '-'}</td>
-                        </>
-                      )
-                    )}
-                    {activeTab === 'lines' && (
+                    )
+                  )}
+                  {activeTab === 'drivers' && (
+                    subType === 'ftl' ? (
                       <>
-                        <td className="px-6 py-3.5 font-mono text-xs font-bold text-brand-primary-hover">{item.abbreviation || '-'}</td>
-                        <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                        <th className="px-6 py-3.5">Driver Name</th>
+                        <th className="px-6 py-3.5">Driver #</th>
+                        <th className="px-6 py-3.5">Mobile Number</th>
                       </>
-                    )}
-                    {activeTab === 'transporters' && (
-                      <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
-                    )}
-                    {activeTab === 'vehicles' && (
-                      subType === 'ftl' ? (
-                        <>
-                          <td className="px-6 py-3.5 font-bold text-brand-text tracking-wide">{item.plateNumber}</td>
-                          <td className="px-6 py-3.5">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-brand-surface-blue text-brand-primary-hover border border-brand-border">
-                              {item.truckType || 'Jambo 6m'}
-                            </span>
-                          </td>
-                          <td className="px-6 py-3.5 text-brand-text font-medium">{item.transporterName || '-'}</td>
-                        </>
-                      ) : (
-                        <td className="px-6 py-3.5 font-bold text-brand-text tracking-wide">{item.carNumber}</td>
-                      )
-                    )}
+                    ) : (
+                      <>
+                        <th className="px-6 py-3.5">Driver #</th>
+                        <th className="px-6 py-3.5">Driver Name</th>
+                        <th className="px-6 py-3.5">Mobile Number</th>
+                      </>
+                    )
+                  )}
+                  {activeTab === 'lines' && (
+                    <>
+                      <th className="px-6 py-3.5">Abbreviation</th>
+                      <th className="px-6 py-3.5">Shipping Line Name</th>
+                    </>
+                  )}
+                  {activeTab === 'transporters' && (
+                    <th className="px-6 py-3.5">Transporter Name</th>
+                  )}
+                  {activeTab === 'vehicles' && (
+                    subType === 'ftl' ? (
+                      <>
+                        <th className="px-6 py-3.5">Plate Number</th>
+                        <th className="px-6 py-3.5">Truck Type</th>
+                        <th className="px-6 py-3.5">Transporter</th>
+                      </>
+                    ) : (
+                      <th className="px-6 py-3.5">Car Number / Plate</th>
+                    )
+                  )}
 
-                    <td className="px-6 py-3.5">
-                      {(() => {
-                        const isItemActive = item.isActive !== false && !item.isDeleted;
-                        return (
-                          <DashboardStatusBadge tone={isItemActive ? 'positive' : 'negative'}>
-                            {isItemActive ? 'Active' : 'Inactive'}
-                          </DashboardStatusBadge>
-                        );
-                      })()}
-                    </td>
-
-                    <td className="px-6 py-3.5 text-right">
-                      {(() => {
-                        const isItemActive = item.isActive !== false && !item.isDeleted;
-                        const canDeactivate = isItemActive && !isDestinationsOnly;
-                        return (
-                          <div className="relative inline-flex justify-end">
-                            <button
-                              type="button"
-                              id={`ops-actions-${activeTab}-${subType}-${item.id}`}
-                              className="ils-dashboard-action-trigger"
-                              aria-label={`Actions for ${item.name || item.plateNumber || item.carNumber || item.driverNumber || 'item'}`}
-                              aria-expanded={openActionId === item.id}
-                              onClick={() => setOpenActionId((current) => current === item.id ? null : item.id)}
-                            >
-                              <Ellipsis size={19} />
-                            </button>
-                            {openActionId === item.id && (
-                              <>
-                                <button type="button" className="fixed inset-0 z-[999] cursor-default" aria-label="Close actions" onClick={() => setOpenActionId(null)} />
-                                <DashboardActionMenu anchorId={`ops-actions-${activeTab}-${subType}-${item.id}`}>
-                                  <DashboardActionItem action="edit" onClick={() => { setOpenActionId(null); handleOpenEdit(item); }} />
-                                  {canDeactivate && (
-                                    <>
-                                      <div className="ils-dashboard-action-separator" />
-                                      <DashboardActionItem action="deactivate" onClick={() => { setOpenActionId(null); handleOpenDelete(item); }} />
-                                    </>
-                                  )}
-                                  {!isItemActive && (
-                                    <>
-                                      <div className="ils-dashboard-action-separator" />
-                                      <DashboardActionItem action="activate" disabled={submitting} onClick={() => { setOpenActionId(null); handleDirectActivate(item); }} />
-                                    </>
-                                  )}
-                                </DashboardActionMenu>
-                              </>
-                            )}
-                          </div>
-                        );
-                      })()}
+                  <th className="px-6 py-3.5">Status</th>
+                  <th className="px-6 py-3.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-brand-border">
+                {loading ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-12 text-center text-brand-neutral">
+                      <RefreshCw className="mx-auto h-6 w-6 animate-spin text-brand-primary mb-2" />
+                      Loading {currentEntityTitle}...
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                ) : data.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-12 text-center text-brand-neutral">
+                      No {statusFilter === 'active' ? 'active ' : statusFilter === 'inactive' ? 'inactive ' : ''}
+                      {currentEntityTitle} found.
+                    </td>
+                  </tr>
+                ) : (
+                  data.map((item) => (
+                    <tr key={item.id} className="hover:bg-brand-surface-tint/80 transition">
+                      {activeTab === 'ports' && (
+                        <>
+                          <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                          <td className="px-6 py-3.5 font-mono text-xs text-brand-primary-hover font-bold">{item.code || '-'}</td>
+                        </>
+                      )}
+                      {activeTab === 'destinations' && (
+                        <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                      )}
+                      {activeTab === 'terminals' && (
+                        subType === 'ftl' ? (
+                          <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                        ) : (
+                          <>
+                            <td className="px-6 py-3.5 text-brand-text">
+                              <span className="font-medium text-brand-text">{item.portName || '-'}</span>
+                              {item.portCode ? (
+                                <span className="ml-1.5 font-mono text-xs text-brand-primary-hover font-bold">({item.portCode})</span>
+                              ) : null}
+                            </td>
+                            <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                            <td className="px-6 py-3.5 font-mono text-xs text-brand-primary-hover font-bold">{item.code || '-'}</td>
+                            <td className="px-6 py-3.5 text-brand-muted" dir="rtl">{item.arabicName || '-'}</td>
+                          </>
+                        )
+                      )}
+                      {activeTab === 'drivers' && (
+                        subType === 'ftl' ? (
+                          <>
+                            <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                            <td className="px-6 py-3.5 font-mono text-xs text-brand-text">{item.driverNumber || '-'}</td>
+                            <td className="px-6 py-3.5 text-brand-muted">{item.mobileNumber || '-'}</td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="px-6 py-3.5 font-mono text-xs text-brand-text">{item.driverNumber}</td>
+                            <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                            <td className="px-6 py-3.5 text-brand-muted">{item.mobileNumber || '-'}</td>
+                          </>
+                        )
+                      )}
+                      {activeTab === 'lines' && (
+                        <>
+                          <td className="px-6 py-3.5 font-mono text-xs font-bold text-brand-primary-hover">{item.abbreviation || '-'}</td>
+                          <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                        </>
+                      )}
+                      {activeTab === 'transporters' && (
+                        <td className="px-6 py-3.5 font-medium text-brand-text">{item.name}</td>
+                      )}
+                      {activeTab === 'vehicles' && (
+                        subType === 'ftl' ? (
+                          <>
+                            <td className="px-6 py-3.5 font-bold text-brand-text tracking-wide">{item.plateNumber}</td>
+                            <td className="px-6 py-3.5">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-none text-xs font-semibold bg-brand-surface-blue text-brand-primary-hover border border-brand-border">
+                                {item.truckType || 'Jambo 6m'}
+                              </span>
+                            </td>
+                            <td className="px-6 py-3.5 text-brand-text font-medium">{item.transporterName || '-'}</td>
+                          </>
+                        ) : (
+                          <td className="px-6 py-3.5 font-bold text-brand-text tracking-wide">{item.carNumber}</td>
+                        )
+                      )}
 
-      </DashboardTableSurface>
+                      <td className="px-6 py-3.5">
+                        {(() => {
+                          const isItemActive = item.isActive !== false && !item.isDeleted;
+                          return (
+                            <DashboardStatusBadge tone={isItemActive ? 'positive' : 'negative'}>
+                              {isItemActive ? 'Active' : 'Inactive'}
+                            </DashboardStatusBadge>
+                          );
+                        })()}
+                      </td>
+
+                      <td className="px-6 py-3.5 text-right">
+                        {(() => {
+                          const isItemActive = item.isActive !== false && !item.isDeleted;
+                          const canDeactivate = isItemActive && !isDestinationsOnly;
+                          return (
+                            <div className="relative inline-flex justify-end">
+                              <button
+                                type="button"
+                                id={`ops-actions-${activeTab}-${subType}-${item.id}`}
+                                className="ils-dashboard-action-trigger"
+                                aria-label={`Actions for ${item.name || item.plateNumber || item.carNumber || item.driverNumber || 'item'}`}
+                                aria-expanded={openActionId === item.id}
+                                onClick={() => setOpenActionId((current) => current === item.id ? null : item.id)}
+                              >
+                                <Ellipsis size={19} />
+                              </button>
+                              {openActionId === item.id && (
+                                <>
+                                  <button type="button" className="fixed inset-0 z-[999] cursor-default" aria-label="Close actions" onClick={() => setOpenActionId(null)} />
+                                  <DashboardActionMenu anchorId={`ops-actions-${activeTab}-${subType}-${item.id}`}>
+                                    <DashboardActionItem action="edit" onClick={() => { setOpenActionId(null); handleOpenEdit(item); }} />
+                                    {canDeactivate && (
+                                      <>
+                                        <div className="ils-dashboard-action-separator" />
+                                        <DashboardActionItem action="deactivate" onClick={() => { setOpenActionId(null); handleOpenDelete(item); }} />
+                                      </>
+                                    )}
+                                    {!isItemActive && (
+                                      <>
+                                        <div className="ils-dashboard-action-separator" />
+                                        <DashboardActionItem action="activate" disabled={submitting} onClick={() => { setOpenActionId(null); handleDirectActivate(item); }} />
+                                      </>
+                                    )}
+                                  </DashboardActionMenu>
+                                </>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
 
       {/* Pagination Controls */}
       {!loading && totalCount > 0 && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-4 py-3 bg-brand-surface border border-brand-border rounded-xl shadow-2xs mt-3">
-          <div className="text-xs text-brand-muted flex flex-wrap items-center gap-2">
-            <span>
-              Showing <span className="font-bold text-brand-text">{totalCount === 0 ? 0 : ((page - 1) * pageSize) + 1}</span> to{' '}
-              <span className="font-bold text-brand-text">{Math.min(page * pageSize, totalCount)}</span> of{' '}
-              <span className="font-bold text-brand-text">{totalCount.toLocaleString()}</span> entries
-            </span>
-            <span className="text-brand-neutral">|</span>
-            <label className="flex items-center gap-1.5 text-brand-muted">
-              <span>Per page:</span>
-              <select
-                value={pageSize}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value));
-                  setPage(1);
-                }}
-                className="rounded border border-brand-border bg-brand-surface-tint px-2 py-1 text-xs font-semibold text-brand-text outline-none focus:border-brand-accent cursor-pointer"
-              >
-                <option value={25}>25</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-                <option value={200}>200</option>
-              </select>
-            </label>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage(1)}
-              className="p-1.5 rounded-lg border border-brand-border text-brand-muted hover:bg-brand-surface-tint disabled:opacity-40 disabled:cursor-not-allowed transition"
-              title="First Page"
-            >
-              <ChevronsLeft size={16} />
-            </button>
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="p-1.5 rounded-lg border border-brand-border text-brand-muted hover:bg-brand-surface-tint disabled:opacity-40 disabled:cursor-not-allowed transition"
-              title="Previous Page"
-            >
-              <ChevronLeft size={16} />
-            </button>
-
-            <div className="flex items-center gap-1 px-2 text-xs font-medium text-brand-text">
-              <span>Page</span>
-              <input
-                type="number"
-                min={1}
-                max={totalPages}
-                value={page}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
-                  if (!isNaN(val) && val >= 1 && val <= totalPages) {
-                    setPage(val);
-                  }
-                }}
-                className="w-14 rounded border border-brand-border bg-brand-surface px-1.5 py-1 text-center text-xs font-bold text-brand-text outline-none focus:border-brand-accent"
-              />
-              <span>of {totalPages.toLocaleString()}</span>
-            </div>
-
-            <button
-              type="button"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="p-1.5 rounded-lg border border-brand-border text-brand-muted hover:bg-brand-surface-tint disabled:opacity-40 disabled:cursor-not-allowed transition"
-              title="Next Page"
-            >
-              <ChevronRight size={16} />
-            </button>
-            <button
-              type="button"
-              disabled={page >= totalPages}
-              onClick={() => setPage(totalPages)}
-              className="p-1.5 rounded-lg border border-brand-border text-brand-muted hover:bg-brand-surface-tint disabled:opacity-40 disabled:cursor-not-allowed transition"
-              title="Last Page"
-            >
-              <ChevronsRight size={16} />
-            </button>
-          </div>
-        </div>
+        <DashboardPagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={totalCount}
+            pageSize={pageSize}
+            onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+            onNext={() => setPage((p) => Math.min(totalPages, p + 1))}
+        />
       )}
+      </DashboardTableSurface>
 
       {/* ----------------- ADD MODAL ----------------- */}
       {addModalOpen && (
@@ -1095,7 +1059,7 @@ export default function OperationsLookups() {
               <button
                 type="button"
                 onClick={() => setAddModalOpen(false)}
-                className="rounded-lg p-1 text-brand-neutral hover:bg-brand-surface-muted"
+                className="ils-dashboard-modal-close"
               >
                 <X size={18} />
               </button>
@@ -1107,25 +1071,25 @@ export default function OperationsLookups() {
                 subType === 'ftl' ? (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Airport Name *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Airport Name *</label>
+                      <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                         type="text"
                         required
                         placeholder="e.g. Cairo International Airport, Borg El Arab"
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"name"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Airport / IATA Code</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Airport / IATA Code</label>
+                      <input aria-invalid={Boolean(lookupFields["code"]?.length)}
                         type="text"
                         placeholder="e.g. CAI, HBE, LXR, ASW, SSH"
                         value={formData.code}
                         onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none uppercase"
+                        className="ils-dashboard-field uppercase"
                       />
                       <ApiFieldError errors={lookupFields} field={"code"} />
                     </div>
@@ -1133,25 +1097,25 @@ export default function OperationsLookups() {
                 ) : (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Port Name *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Port Name *</label>
+                      <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                         type="text"
                         required
                         placeholder="e.g. Alexandria, Port Said, Dekheila"
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"name"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Port Code</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Port Code</label>
+                      <input aria-invalid={Boolean(lookupFields["code"]?.length)}
                         type="text"
                         placeholder="e.g. EGALY, EGPSD"
                         value={formData.code}
                         onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none uppercase"
+                        className="ils-dashboard-field uppercase"
                       />
                       <ApiFieldError errors={lookupFields} field={"code"} />
                     </div>
@@ -1161,14 +1125,14 @@ export default function OperationsLookups() {
 
               {activeTab === 'destinations' && (
                 <div>
-                  <label className="block text-xs font-semibold text-brand-text mb-1">Destination Name *</label>
-                  <input
+                  <label className="ils-dashboard-field-label">Destination Name *</label>
+                  <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                     type="text"
                     required
                     placeholder="e.g. 10th of Ramadan, 6th of October"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                    className="ils-dashboard-field"
                   />
                   <ApiFieldError errors={lookupFields} field={"name"} />
                 </div>
@@ -1177,26 +1141,26 @@ export default function OperationsLookups() {
               {activeTab === 'terminals' && (
                 subType === 'ftl' ? (
                   <div>
-                    <label className="block text-xs font-semibold text-brand-text mb-1">Terminal Name *</label>
-                    <input
+                    <label className="ils-dashboard-field-label">Terminal Name *</label>
+                    <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                       type="text"
                       required
                       placeholder="e.g. CACC Terminal, Cairo Cargo Village, EgyptAir Cargo Terminal"
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                      className="ils-dashboard-field"
                     />
                     <ApiFieldError errors={lookupFields} field={"name"} />
                   </div>
                 ) : (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Sea Port *</label>
-                      <select
+                      <label className="ils-dashboard-field-label">Sea Port *</label>
+                      <select aria-invalid={Boolean(lookupFields["portid"]?.length)}
                         required
                         value={formData.portId}
                         onChange={(e) => setFormData({ ...formData, portId: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none bg-brand-surface"
+                        className="ils-dashboard-field"
                       >
                         <option value="">-- Select Sea Port --</option>
                         {fclPortsList.map((p) => (
@@ -1208,37 +1172,37 @@ export default function OperationsLookups() {
                       <ApiFieldError errors={lookupFields} field={"portId"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Terminal Name *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Terminal Name *</label>
+                      <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                         type="text"
                         required
                         placeholder="e.g. Trans Misr Terminal, DP World Sokhna"
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"name"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Terminal Code</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Terminal Code</label>
+                      <input aria-invalid={Boolean(lookupFields["code"]?.length)}
                         type="text"
                         placeholder="e.g. TMT, DPW, SCCT"
                         value={formData.code}
                         onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none uppercase"
+                        className="ils-dashboard-field uppercase"
                       />
                       <ApiFieldError errors={lookupFields} field={"code"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Arabic Name (optional)</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Arabic Name (optional)</label>
+                      <input aria-invalid={Boolean(lookupFields["arabicname"]?.length)}
                         type="text"
                         dir="rtl"
                         placeholder="مثال: محطة تحيا مصر متعددة الأغراض"
                         value={formData.arabicName}
                         onChange={(e) => setFormData({ ...formData, arabicName: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"arabicName"} />
                     </div>
@@ -1250,36 +1214,36 @@ export default function OperationsLookups() {
                 subType === 'ftl' ? (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Driver Full Name *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Driver Full Name *</label>
+                      <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                         type="text"
                         required
                         placeholder="e.g. Ahmed Mahmoud"
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"name"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Driver / License Number</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Driver / License Number</label>
+                      <input aria-invalid={Boolean(lookupFields["drivernumber"]?.length)}
                         type="text"
                         placeholder="e.g. DRV-01, 105"
                         value={formData.driverNumber}
                         onChange={(e) => setFormData({ ...formData, driverNumber: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"driverNumber"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Mobile Number</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Mobile Number</label>
+                      <input aria-invalid={Boolean(lookupFields["mobilenumber"]?.length)}
                         type="text"
                         placeholder="e.g. 01012345678"
                         value={formData.mobileNumber}
                         onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"mobileNumber"} />
                     </div>
@@ -1287,37 +1251,37 @@ export default function OperationsLookups() {
                 ) : (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Driver Number / Code *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Driver Number / Code *</label>
+                      <input aria-invalid={Boolean(lookupFields["drivernumber"]?.length)}
                         type="text"
                         required
                         placeholder="e.g. DRV-01, 105"
                         value={formData.driverNumber}
                         onChange={(e) => setFormData({ ...formData, driverNumber: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"driverNumber"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Driver Full Name *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Driver Full Name *</label>
+                      <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                         type="text"
                         required
                         placeholder="e.g. Ahmed Mahmoud"
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"name"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Mobile Number</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Mobile Number</label>
+                      <input aria-invalid={Boolean(lookupFields["mobilenumber"]?.length)}
                         type="text"
                         placeholder="e.g. 01012345678"
                         value={formData.mobileNumber}
                         onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"mobileNumber"} />
                     </div>
@@ -1328,25 +1292,25 @@ export default function OperationsLookups() {
               {activeTab === 'lines' && (
                 <>
                   <div>
-                    <label className="block text-xs font-semibold text-brand-text mb-1">Abbreviation / Code</label>
-                    <input
+                    <label className="ils-dashboard-field-label">Abbreviation / Code</label>
+                    <input aria-invalid={Boolean(lookupFields["abbreviation"]?.length)}
                       type="text"
                       placeholder="e.g. MSC, MSK, CMA, HPL"
                       value={formData.abbreviation}
                       onChange={(e) => setFormData({ ...formData, abbreviation: e.target.value })}
-                      className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none mb-3"
+                      className="ils-dashboard-field"
                     />
                     <ApiFieldError errors={lookupFields} field={"abbreviation"} />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-brand-text mb-1">Shipping Line Name *</label>
-                    <input
+                    <label className="ils-dashboard-field-label">Shipping Line Name *</label>
+                    <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                       type="text"
                       required
                       placeholder="e.g. Mediterranean Shipping Company"
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                      className="ils-dashboard-field"
                     />
                     <ApiFieldError errors={lookupFields} field={"name"} />
                   </div>
@@ -1355,16 +1319,16 @@ export default function OperationsLookups() {
 
               {activeTab === 'transporters' && (
                 <div>
-                  <label className="block text-xs font-semibold text-brand-text mb-1">
+                  <label className="ils-dashboard-field-label">
                     {subType === 'ftl' ? 'FTL Transporter Name *' : 'Transporter / Contractor Name *'}
                   </label>
-                  <input
+                  <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                     type="text"
                     required
                     placeholder={subType === 'ftl' ? 'e.g. EURO, ALRihab, ALDAMNHORY, TAQA' : 'e.g. Egyptian Transport Co.'}
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                    className="ils-dashboard-field"
                   />
                   <ApiFieldError errors={lookupFields} field={"name"} />
                 </div>
@@ -1374,23 +1338,23 @@ export default function OperationsLookups() {
                 subType === 'ftl' ? (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Plate Number *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Plate Number *</label>
+                      <input aria-invalid={Boolean(lookupFields["platenumber"]?.length)}
                         type="text"
                         required
                         placeholder="e.g. 1234 أ ب ج / 789 XYZ"
                         value={formData.plateNumber}
                         onChange={(e) => setFormData({ ...formData, plateNumber: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"plateNumber"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Truck Type *</label>
-                      <select
+                      <label className="ils-dashboard-field-label">Truck Type *</label>
+                      <select aria-invalid={Boolean(lookupFields["trucktype"]?.length)}
                         value={formData.truckType}
                         onChange={(e) => setFormData({ ...formData, truckType: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       >
                         {FTL_TRUCK_TYPES.map((t) => (
                           <option key={t.value} value={t.value}>{t.label}</option>
@@ -1399,11 +1363,11 @@ export default function OperationsLookups() {
                       <ApiFieldError errors={lookupFields} field={"truckType"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Associated Transporter</label>
-                      <select
+                      <label className="ils-dashboard-field-label">Associated Transporter</label>
+                      <select aria-invalid={Boolean(lookupFields["ftltransporterid"]?.length)}
                         value={formData.ftlTransporterId}
                         onChange={(e) => setFormData({ ...formData, ftlTransporterId: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       >
                         <option value="">-- None / Independent --</option>
                         {ftlTransportersList.map((tr) => (
@@ -1415,14 +1379,14 @@ export default function OperationsLookups() {
                   </>
                 ) : (
                   <div>
-                    <label className="block text-xs font-semibold text-brand-text mb-1">Car Number / Plate *</label>
-                    <input
+                    <label className="ils-dashboard-field-label">Car Number / Plate *</label>
+                    <input aria-invalid={Boolean(lookupFields["carnumber"]?.length)}
                       type="text"
                       required
                       placeholder="e.g. ABC 123 / 1234 XYZ"
                       value={formData.carNumber}
                       onChange={(e) => setFormData({ ...formData, carNumber: e.target.value })}
-                      className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                      className="ils-dashboard-field"
                     />
                     <ApiFieldError errors={lookupFields} field={"carNumber"} />
                   </div>
@@ -1433,14 +1397,14 @@ export default function OperationsLookups() {
                 <button
                   type="button"
                   onClick={() => setAddModalOpen(false)}
-                  className="rounded-lg border border-brand-border px-4 py-2 text-sm font-medium text-brand-muted hover:bg-brand-surface-tint"
+                  className="ils-dashboard-button ils-dashboard-button--secondary"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-brand-primary px-4 py-2 text-sm font-semibold text-brand-inverse hover:bg-brand-primary-hover disabled:opacity-50"
+                  className="ils-dashboard-button ils-dashboard-button--primary"
                 >
                   {submitting ? 'Creating...' : 'Create'}
                 </button>
@@ -1459,7 +1423,7 @@ export default function OperationsLookups() {
               <button
                 type="button"
                 onClick={() => setEditModalOpen(false)}
-                className="rounded-lg p-1 text-brand-neutral hover:bg-brand-surface-muted"
+                className="ils-dashboard-modal-close"
               >
                 <X size={18} />
               </button>
@@ -1471,23 +1435,23 @@ export default function OperationsLookups() {
                 subType === 'ftl' ? (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Airport Name *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Airport Name *</label>
+                      <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                         type="text"
                         required
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"name"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Airport / IATA Code</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Airport / IATA Code</label>
+                      <input aria-invalid={Boolean(lookupFields["code"]?.length)}
                         type="text"
                         value={formData.code}
                         onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none uppercase"
+                        className="ils-dashboard-field uppercase"
                       />
                       <ApiFieldError errors={lookupFields} field={"code"} />
                     </div>
@@ -1495,23 +1459,23 @@ export default function OperationsLookups() {
                 ) : (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Port Name *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Port Name *</label>
+                      <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                         type="text"
                         required
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"name"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Port Code</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Port Code</label>
+                      <input aria-invalid={Boolean(lookupFields["code"]?.length)}
                         type="text"
                         value={formData.code}
                         onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none uppercase"
+                        className="ils-dashboard-field uppercase"
                       />
                       <ApiFieldError errors={lookupFields} field={"code"} />
                     </div>
@@ -1521,13 +1485,13 @@ export default function OperationsLookups() {
 
               {activeTab === 'destinations' && (
                 <div>
-                  <label className="block text-xs font-semibold text-brand-text mb-1">Destination Name *</label>
-                  <input
+                  <label className="ils-dashboard-field-label">Destination Name *</label>
+                  <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                     type="text"
                     required
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                    className="ils-dashboard-field"
                   />
                   <ApiFieldError errors={lookupFields} field={"name"} />
                 </div>
@@ -1536,25 +1500,25 @@ export default function OperationsLookups() {
               {activeTab === 'terminals' && (
                 subType === 'ftl' ? (
                   <div>
-                    <label className="block text-xs font-semibold text-brand-text mb-1">Terminal Name *</label>
-                    <input
+                    <label className="ils-dashboard-field-label">Terminal Name *</label>
+                    <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                       type="text"
                       required
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                      className="ils-dashboard-field"
                     />
                     <ApiFieldError errors={lookupFields} field={"name"} />
                   </div>
                 ) : (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Sea Port *</label>
-                      <select
+                      <label className="ils-dashboard-field-label">Sea Port *</label>
+                      <select aria-invalid={Boolean(lookupFields["portid"]?.length)}
                         required
                         value={formData.portId}
                         onChange={(e) => setFormData({ ...formData, portId: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none bg-brand-surface"
+                        className="ils-dashboard-field"
                       >
                         <option value="">-- Select Sea Port --</option>
                         {fclPortsList.map((p) => (
@@ -1566,34 +1530,34 @@ export default function OperationsLookups() {
                       <ApiFieldError errors={lookupFields} field={"portId"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Terminal Name *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Terminal Name *</label>
+                      <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                         type="text"
                         required
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"name"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Terminal Code</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Terminal Code</label>
+                      <input aria-invalid={Boolean(lookupFields["code"]?.length)}
                         type="text"
                         value={formData.code}
                         onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none uppercase"
+                        className="ils-dashboard-field uppercase"
                       />
                       <ApiFieldError errors={lookupFields} field={"code"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Arabic Name (optional)</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Arabic Name (optional)</label>
+                      <input aria-invalid={Boolean(lookupFields["arabicname"]?.length)}
                         type="text"
                         dir="rtl"
                         value={formData.arabicName}
                         onChange={(e) => setFormData({ ...formData, arabicName: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"arabicName"} />
                     </div>
@@ -1605,33 +1569,33 @@ export default function OperationsLookups() {
                 subType === 'ftl' ? (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Driver Full Name *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Driver Full Name *</label>
+                      <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                         type="text"
                         required
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"name"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Driver / License Number</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Driver / License Number</label>
+                      <input aria-invalid={Boolean(lookupFields["drivernumber"]?.length)}
                         type="text"
                         value={formData.driverNumber}
                         onChange={(e) => setFormData({ ...formData, driverNumber: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"driverNumber"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Mobile Number</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Mobile Number</label>
+                      <input aria-invalid={Boolean(lookupFields["mobilenumber"]?.length)}
                         type="text"
                         value={formData.mobileNumber}
                         onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"mobileNumber"} />
                     </div>
@@ -1639,34 +1603,34 @@ export default function OperationsLookups() {
                 ) : (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Driver Number / Code *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Driver Number / Code *</label>
+                      <input aria-invalid={Boolean(lookupFields["drivernumber"]?.length)}
                         type="text"
                         required
                         value={formData.driverNumber}
                         onChange={(e) => setFormData({ ...formData, driverNumber: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"driverNumber"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Driver Full Name *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Driver Full Name *</label>
+                      <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                         type="text"
                         required
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"name"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Mobile Number</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Mobile Number</label>
+                      <input aria-invalid={Boolean(lookupFields["mobilenumber"]?.length)}
                         type="text"
                         value={formData.mobileNumber}
                         onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"mobileNumber"} />
                     </div>
@@ -1677,24 +1641,24 @@ export default function OperationsLookups() {
               {activeTab === 'lines' && (
                 <>
                   <div>
-                    <label className="block text-xs font-semibold text-brand-text mb-1">Abbreviation / Code</label>
-                    <input
+                    <label className="ils-dashboard-field-label">Abbreviation / Code</label>
+                    <input aria-invalid={Boolean(lookupFields["abbreviation"]?.length)}
                       type="text"
                       placeholder="e.g. MSC, MSK, CMA"
                       value={formData.abbreviation}
                       onChange={(e) => setFormData({ ...formData, abbreviation: e.target.value })}
-                      className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none mb-3"
+                      className="ils-dashboard-field"
                     />
                     <ApiFieldError errors={lookupFields} field={"abbreviation"} />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-brand-text mb-1">Shipping Line Name *</label>
-                    <input
+                    <label className="ils-dashboard-field-label">Shipping Line Name *</label>
+                    <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                       type="text"
                       required
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                      className="ils-dashboard-field"
                     />
                     <ApiFieldError errors={lookupFields} field={"name"} />
                   </div>
@@ -1703,13 +1667,13 @@ export default function OperationsLookups() {
 
               {activeTab === 'transporters' && (
                 <div>
-                  <label className="block text-xs font-semibold text-brand-text mb-1">Transporter Name *</label>
-                  <input
+                  <label className="ils-dashboard-field-label">Transporter Name *</label>
+                  <input aria-invalid={Boolean(lookupFields["name"]?.length)}
                     type="text"
                     required
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                    className="ils-dashboard-field"
                   />
                   <ApiFieldError errors={lookupFields} field={"name"} />
                 </div>
@@ -1719,22 +1683,22 @@ export default function OperationsLookups() {
                 subType === 'ftl' ? (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Plate Number *</label>
-                      <input
+                      <label className="ils-dashboard-field-label">Plate Number *</label>
+                      <input aria-invalid={Boolean(lookupFields["platenumber"]?.length)}
                         type="text"
                         required
                         value={formData.plateNumber}
                         onChange={(e) => setFormData({ ...formData, plateNumber: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       />
                       <ApiFieldError errors={lookupFields} field={"plateNumber"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Truck Type *</label>
-                      <select
+                      <label className="ils-dashboard-field-label">Truck Type *</label>
+                      <select aria-invalid={Boolean(lookupFields["trucktype"]?.length)}
                         value={formData.truckType}
                         onChange={(e) => setFormData({ ...formData, truckType: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       >
                         {FTL_TRUCK_TYPES.map((t) => (
                           <option key={t.value} value={t.value}>{t.label}</option>
@@ -1743,11 +1707,11 @@ export default function OperationsLookups() {
                       <ApiFieldError errors={lookupFields} field={"truckType"} />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-brand-text mb-1">Associated Transporter</label>
-                      <select
+                      <label className="ils-dashboard-field-label">Associated Transporter</label>
+                      <select aria-invalid={Boolean(lookupFields["ftltransporterid"]?.length)}
                         value={formData.ftlTransporterId}
                         onChange={(e) => setFormData({ ...formData, ftlTransporterId: e.target.value })}
-                        className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                        className="ils-dashboard-field"
                       >
                         <option value="">-- None / Independent --</option>
                         {ftlTransportersList.map((tr) => (
@@ -1759,13 +1723,13 @@ export default function OperationsLookups() {
                   </>
                 ) : (
                   <div>
-                    <label className="block text-xs font-semibold text-brand-text mb-1">Car Number / Plate *</label>
-                    <input
+                    <label className="ils-dashboard-field-label">Car Number / Plate *</label>
+                    <input aria-invalid={Boolean(lookupFields["carnumber"]?.length)}
                       type="text"
                       required
                       value={formData.carNumber}
                       onChange={(e) => setFormData({ ...formData, carNumber: e.target.value })}
-                      className="w-full rounded-lg border border-brand-border px-3 py-2 text-sm focus:border-brand-accent focus:outline-none"
+                      className="ils-dashboard-field"
                     />
                     <ApiFieldError errors={lookupFields} field={"carNumber"} />
                   </div>
@@ -1779,7 +1743,7 @@ export default function OperationsLookups() {
                   id="isActiveToggle"
                   checked={formData.isActive}
                   onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-                  className="h-4 w-4 rounded border-brand-border text-brand-primary focus:ring-brand-accent"
+                  className="h-4 w-4 rounded-none border-brand-border text-brand-primary focus:ring-brand-accent"
                 />
                 <label htmlFor="isActiveToggle" className="text-sm font-semibold text-brand-text cursor-pointer">
                   Is Active (Available in lists and operations)
@@ -1790,14 +1754,14 @@ export default function OperationsLookups() {
                 <button
                   type="button"
                   onClick={() => setEditModalOpen(false)}
-                  className="rounded-lg border border-brand-border px-4 py-2 text-sm font-medium text-brand-muted hover:bg-brand-surface-tint"
+                  className="ils-dashboard-button ils-dashboard-button--secondary"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-brand-primary px-4 py-2 text-sm font-semibold text-brand-inverse hover:bg-brand-primary-hover disabled:opacity-50"
+                  className="ils-dashboard-button ils-dashboard-button--primary"
                 >
                   {submitting ? 'Saving...' : 'Save Changes'}
                 </button>
@@ -1810,9 +1774,9 @@ export default function OperationsLookups() {
       {/* ----------------- DELETE / DEACTIVATE MODAL ----------------- */}
       {deleteModalOpen && selectedItem && (
         <div className="ils-dashboard-modal-overlay">
-          <div className="ils-dashboard-modal-panel ils-ops-modal ils-ops-modal--confirm">
+          <div className="ils-dashboard-modal-panel ils-ops-modal ils-dashboard-modal-panel--confirm ils-ops-modal--confirm">
             <div className="ils-dashboard-modal-header flex items-center gap-3 text-brand-danger">
-              <div className="rounded-full bg-brand-danger-soft p-2">
+              <div className="rounded-none bg-brand-danger-soft p-2">
                 <AlertCircle size={22} />
               </div>
               <h3 className="text-lg font-bold text-brand-text">Deactivate {currentEntityTitle}?</h3>
@@ -1830,7 +1794,7 @@ export default function OperationsLookups() {
               <button
                 type="button"
                 onClick={() => setDeleteModalOpen(false)}
-                className="rounded-lg border border-brand-border px-4 py-2 text-sm font-medium text-brand-muted hover:bg-brand-surface-tint"
+                className="ils-dashboard-button ils-dashboard-button--secondary"
               >
                 Cancel
               </button>
@@ -1838,7 +1802,7 @@ export default function OperationsLookups() {
                 type="button"
                 disabled={submitting}
                 onClick={handleDelete}
-                className="rounded-lg bg-brand-danger px-4 py-2 text-sm font-semibold text-brand-inverse hover:bg-brand-danger disabled:opacity-50"
+                className="ils-dashboard-button ils-dashboard-button--danger"
               >
                 {submitting ? 'Deactivating...' : 'Yes, Deactivate'}
               </button>

@@ -5,14 +5,14 @@ const sections = [
     "id": "section-1",
     "heading": "Introduction",
     "paragraphs": [
-      "ILS Egypt LTd. provides freight forwarding and logistics services. This policy explains how personal information may be handled when individuals visit our website, request a quotation, communicate with our teams or use our online services. It also addresses information associated with the coordination of cargo movements and business relationships. Personal information can arise even in business-to-business transactions, for example when a shipment document identifies an individual contact or consignee."
+      "ILS Egypt Ltd. provides freight forwarding and logistics services. This policy explains how personal information may be handled when individuals visit our website, request a quotation, communicate with our teams or use our online services. It also addresses information associated with the coordination of cargo movements and business relationships. Personal information can arise even in business-to-business transactions, for example when a shipment document identifies an individual contact or consignee."
     ]
   },
   {
     "id": "section-2",
     "heading": "Scope and responsibility",
     "paragraphs": [
-      "This policy applies to interactions with ILS Egypt LTd. through its public website, My ILS online services, quotation requests, recruitment channels and business communications. It also covers personal information associated with freight forwarding and logistics arrangements.",
+      "This policy applies to interactions with ILS Egypt Ltd. through its public website, My ILS online services, quotation requests, recruitment channels and business communications. It also covers personal information associated with freight forwarding and logistics arrangements.",
       "Other organizations involved in a shipment, including carriers and public authorities, may independently determine how they process personal information. Their own privacy notices may apply."
     ]
   },
@@ -62,7 +62,7 @@ const sections = [
     "id": "section-9",
     "heading": "Customer accounts and portals",
     "paragraphs": [
-      "Authorized customer representatives and subaccount users may access online services using individual credentials and assigned permissions. Account information may include identity and contact details, company affiliation and authentication information. Information available through a portal depends on the user's role and the services enabled for that account. Users should protect their credentials, avoid sharing accounts and notify ILS Egypt LTd. if unauthorized access is suspected."
+      "Authorized customer representatives and subaccount users may access online services using individual credentials and assigned permissions. Account information may include identity and contact details, company affiliation and authentication information. Information available through a portal depends on the user's role and the services enabled for that account. Users should protect their credentials, avoid sharing accounts and notify ILS Egypt Ltd. if unauthorized access is suspected."
     ]
   },
   {
@@ -83,7 +83,7 @@ const sections = [
     "id": "section-12",
     "heading": "Sharing with logistics participants",
     "paragraphs": [
-      "Depending on the requested service, information may need to be disclosed to carriers, overseas agents, customs representatives, terminal or warehouse operators and delivery providers. For example, a delivery provider may need a consignee's address and contact number, while a carrier may require details for a transport document. ILS Egypt LTd. limits information sharing to personal, commercial and shipment-related information necessary for the relevant logistics process, in accordance with applicable privacy policies and confidentiality and data protection requirements. Public authorities may also receive information where required or permitted by law."
+      "Depending on the requested service, information may need to be disclosed to carriers, overseas agents, customs representatives, terminal or warehouse operators and delivery providers. For example, a delivery provider may need a consignee's address and contact number, while a carrier may require details for a transport document. ILS Egypt Ltd. limits information sharing to personal, commercial and shipment-related information necessary for the relevant logistics process, in accordance with applicable privacy policies and confidentiality and data protection requirements. Public authorities may also receive information where required or permitted by law."
     ]
   },
   {
@@ -104,7 +104,7 @@ const sections = [
     "id": "section-15",
     "heading": "Retention",
     "paragraphs": [
-      "ILS Egypt LTd. retains customer information and shipment documentation for five (5) years. Personal information and documents submitted by job applicants are retained for six (6) months. Other records are subject to applicable recordkeeping and privacy requirements."
+      "ILS Egypt Ltd. retains customer information and shipment documentation for five (5) years. Personal information and documents submitted by job applicants are retained for six (6) months. Other records are subject to applicable recordkeeping and privacy requirements."
     ]
   },
   {
@@ -134,7 +134,7 @@ const sections = [
     "heading": "Changes and contact information",
     "paragraphs": [
       "We may update this policy to reflect changes in our services, processing activities or applicable legal requirements.",
-      "For privacy inquiries or requests to exercise your data protection rights, please contact ILS Egypt LTd. in Cairo, Egypt, using the email address below.",
+      "For privacy inquiries or requests to exercise your data protection rights, please contact ILS Egypt Ltd. in Cairo, Egypt, using the email address below.",
       "Email: info@ilsegypt.com",
       "Telephone: +20 2 22683311 / +20 2 22683312",
       "Website: www.ilsegypt.com",

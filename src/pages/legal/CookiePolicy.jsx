@@ -5,7 +5,7 @@ const sections = [
     "id": "section-1",
     "heading": "Introduction",
     "paragraphs": [
-      "This policy explains cookies and similar browser technologies in the context of ILS Egypt LTd.'s public website and authenticated logistics portals. It should be read alongside the Privacy Policy, which addresses the broader handling of personal information associated with quotations, shipments and business relationships."
+      "This policy explains cookies and similar browser technologies in the context of ILS Egypt Ltd.'s public website and authenticated logistics portals. It should be read alongside the Privacy Policy, which addresses the broader handling of personal information associated with quotations, shipments and business relationships."
     ]
   },
   {
@@ -111,7 +111,7 @@ const sections = [
     "id": "section-11",
     "heading": "Impact of clearing storage",
     "paragraphs": [
-      "Removing authentication storage may require you to sign in again. Removing preference storage may reset the interface. Removing operational storage may discard unsaved freight entries or temporary working information. Before clearing site data, authorized operations users should confirm that important work has been saved through the appropriate system workflow. Clearing browser data does not automatically delete records already submitted to ILS Egypt LTd.."
+      "Removing authentication storage may require you to sign in again. Removing preference storage may reset the interface. Removing operational storage may discard unsaved freight entries or temporary working information. Before clearing site data, authorized operations users should confirm that important work has been saved through the appropriate system workflow. Clearing browser data does not automatically delete records already submitted to ILS Egypt Ltd.."
     ]
   },
   {
@@ -126,7 +126,7 @@ const sections = [
     "heading": "Updates and contact information",
     "paragraphs": [
       "This policy may be updated when website functionality or browser technologies change.",
-      "For privacy inquiries or requests to exercise your data protection rights, please contact ILS Egypt LTd. in Cairo, Egypt, using the email address below.",
+      "For privacy inquiries or requests to exercise your data protection rights, please contact ILS Egypt Ltd. in Cairo, Egypt, using the email address below.",
       "Email: info@ilsegypt.com",
       "Telephone: +20 2 22683311 / +20 2 22683312",
       "Website: www.ilsegypt.com"

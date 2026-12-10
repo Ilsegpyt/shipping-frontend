@@ -324,6 +324,18 @@ export default function WebsiteNavbar() {
     setExpandedMobileGroup(null);
   };
 
+  const handleLogoClick = (event) => {
+    closeMobileMenu();
+    if (
+      event.defaultPrevented || event.button !== 0 ||
+      event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+    ) return;
+
+    if (location.pathname === "/") {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    }
+  };
+
   const toggleMobileGroup = (label) => {
     setExpandedMobileGroup((current) => (current === label ? null : label));
   };
@@ -341,7 +353,7 @@ export default function WebsiteNavbar() {
             to="/"
             className="shrink-0"
             aria-label="ILS Egypt home"
-            onClick={closeMobileMenu}
+            onClick={handleLogoClick}
           >
             <img
   src={ilsLogo}

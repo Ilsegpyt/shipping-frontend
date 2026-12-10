@@ -1,8 +1,9 @@
+import { DashboardPagination, DashboardStatCard } from "../../../components/dashboard/DashboardUI";
 import Skeleton, { SkeletonStatus } from "../../../components/common/Skeleton";
 import TableSkeleton from "../../../components/common/TableSkeleton";
 import ApiFieldError from "../../../components/common/ApiFieldError";
 import "../../../components/dashboard/dashboard-ui.css";
-import { DashboardStatusBadge, DashboardPageHeader, DashboardToolbar, DashboardSearchField, DashboardActionMenu, DashboardActionItem, DashboardButton } from "../../../components/dashboard/DashboardUI";
+import { DashboardStatusBadge, DashboardPageHeader, DashboardToolbar, DashboardSearchField, DashboardActionMenu, DashboardActionItem, DashboardButton, DashboardTableSurface } from "../../../components/dashboard/DashboardUI";
 import { useEffect, useMemo, useState } from "react";
 import {
     Users,
@@ -10,8 +11,7 @@ import {
     Mail,
     ChevronDown,
     ChevronRight,
-    CheckCircle2,
-    XCircle,
+    X,
     UserPlus,
     UserMinus,
     MoreHorizontal,
@@ -447,10 +447,10 @@ export default function AccountManagerAssignments() {
                     <button
                         type="button"
                         onClick={() => setError("")}
-                        className="text-brand-danger hover:text-brand-danger font-bold px-2 py-0.5 rounded-none cursor-pointer"
-                        title="إغلاق"
+                         className="ils-dashboard-modal-close"
+                         aria-label="Dismiss error"
                     >
-                        ✕
+                        <X className="h-5 w-5" aria-hidden="true" />
                     </button>
                 </div>
             )}
@@ -460,80 +460,16 @@ export default function AccountManagerAssignments() {
                     {/* Summary */}
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                         {/* Account Managers */}
-                        <div className="rounded-none border border-brand-border bg-brand-surface p-5">
-                            <div className="flex items-center gap-4">
-                                <div className="flex h-11 w-11 items-center justify-center rounded-none bg-brand-surface-muted">
-                                    <Users className="h-5 w-5 text-brand-text" />
-                                </div>
-
-                                <div>
-                                    <p className="text-sm text-brand-muted">
-                                        Account Managers
-                                    </p>
-
-                                    <p className="mt-1 text-2xl font-semibold text-brand-text">
-                                        {assignments.length}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
+                        <DashboardStatCard label="Account Managers" value={<>{assignments.length}</>} icon={Users} />
 
                         {/* Assigned Account Managers */}
-                        <div className="rounded-none border border-brand-border bg-brand-surface p-5">
-                            <div className="flex items-center gap-4">
-                                <div className="flex h-11 w-11 items-center justify-center rounded-none bg-brand-surface-muted">
-                                    <Users className="h-5 w-5 text-brand-text" />
-                                </div>
-
-                                <div>
-                                    <p className="text-sm text-brand-muted">
-                                        Assigned Account Managers
-                                    </p>
-
-                                    <p className="mt-1 text-2xl font-semibold text-brand-text">
-                                        {assignedAccountManagersCount}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
+                        <DashboardStatCard label="Assigned Account Managers" value={<>{assignedAccountManagersCount}</>} icon={Users} />
 
                         {/* Assigned Customers */}
-                        <div className="rounded-none border border-brand-border bg-brand-surface p-5">
-                            <div className="flex items-center gap-4">
-                                <div className="flex h-11 w-11 items-center justify-center rounded-none bg-brand-surface-muted">
-                                    <Building2 className="h-5 w-5 text-brand-text" />
-                                </div>
-
-                                <div>
-                                    <p className="text-sm text-brand-muted">
-                                        Assigned Customers
-                                    </p>
-
-                                    <p className="mt-1 text-2xl font-semibold text-brand-text">
-                                        {assignedCustomersCount}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
+                        <DashboardStatCard label="Assigned Customers" value={<>{assignedCustomersCount}</>} icon={Building2} />
 
                         {/* Unassigned Customers */}
-                        <div className="rounded-none border border-brand-border bg-brand-surface p-5">
-                            <div className="flex items-center gap-4">
-                                <div className="flex h-11 w-11 items-center justify-center rounded-none bg-brand-surface-muted">
-                                    <Building2 className="h-5 w-5 text-brand-text" />
-                                </div>
-
-                                <div>
-                                    <p className="text-sm text-brand-muted">
-                                        Unassigned Customers
-                                    </p>
-
-                                    <p className="mt-1 text-2xl font-semibold text-brand-text">
-                                        {unassignedCustomers.length}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
+                        <DashboardStatCard label="Unassigned Customers" value={<>{unassignedCustomers.length}</>} icon={Building2} />
                     </div>
 
                     {/* Shared toolbar and search: preserve page-owned filtering */}
@@ -589,7 +525,7 @@ export default function AccountManagerAssignments() {
                                 </p>
                             </div>
 
-                            <div className="ils-dashboard-table-surface">
+                            <DashboardTableSurface>
                                 {paginatedManagers.length === 0 ? (
                                     <div className="px-6 py-12 text-center">
                                         <Users className="mx-auto h-8 w-8 text-brand-neutral" />
@@ -790,7 +726,7 @@ export default function AccountManagerAssignments() {
                                                                                                                 {!customer.isDeleted &&
                                                                                                                     customer.isActive && (
                                                                                                                         <>
-                                                                                                                                                                                                                                                        <button
+                                                                                                                            <button
                                                                                                                                 type="button"
                                                                                                                                 id={`assignment-actions-${customer.customerId}`}
                                                                                                                                 aria-label="Assignment actions"
@@ -849,7 +785,7 @@ export default function AccountManagerAssignments() {
                                             }
                                         />
                                     )}
-                            </div>
+                            </DashboardTableSurface>
                         </div>
                     )}
 
@@ -866,7 +802,7 @@ export default function AccountManagerAssignments() {
                                 </p>
                             </div>
 
-                            <div className="ils-dashboard-table-surface">
+                            <DashboardTableSurface>
                                 {paginatedUnassignedCustomers.length ===
                                     0 ? (
                                     <div className="px-6 py-12 text-center">
@@ -971,7 +907,7 @@ export default function AccountManagerAssignments() {
                                             }
                                         />
                                     )}
-                            </div>
+                            </DashboardTableSurface>
                         </div>
                     )}
                 </>
@@ -980,7 +916,7 @@ export default function AccountManagerAssignments() {
             {/* Assign Modal */}
             {assignModalCustomer && (
                 <div className="ils-dashboard-modal-overlay">
-                    <div className="ils-dashboard-modal-panel">
+                    <div className="ils-dashboard-modal-panel ils-dashboard-modal-panel--form">
                         <div className="ils-dashboard-modal-header">
                             <div className="flex items-start justify-between gap-4">
                                 <div>
@@ -997,9 +933,10 @@ export default function AccountManagerAssignments() {
                                     type="button"
                                     onClick={closeAssignModal}
                                     disabled={assigning}
-                                    className="rounded-none p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="ils-dashboard-modal-close"
+                                    aria-label="Close dialog"
                                 >
-                                    <XCircle className="h-5 w-5" />
+                                    <X className="h-5 w-5" aria-hidden="true" />
                                 </button>
                             </div>
                         </div>
@@ -1024,11 +961,11 @@ export default function AccountManagerAssignments() {
                             </div>
 
                             <div>
-                                <label className="mb-2 block text-sm font-medium text-brand-text">
+                                <label className="ils-dashboard-field-label">
                                     Account Manager
                                 </label>
 
-                                <select
+                                <select aria-invalid={Boolean(assignFields["accountmanagerid"]?.length)}
                                     value={
                                         selectedAccountManagerId
                                     }
@@ -1061,7 +998,7 @@ export default function AccountManagerAssignments() {
                                         )
                                     )}
                                 </select>
-<ApiFieldError errors={assignFields} field="accountManagerId" />
+                                <ApiFieldError errors={assignFields} field="accountManagerId" />
                             </div>
 
                             {assignError && (
@@ -1102,7 +1039,7 @@ export default function AccountManagerAssignments() {
             {/* Change Account Manager Modal */}
             {changeModalCustomer && (
                 <div className="ils-dashboard-modal-overlay">
-                    <div className="ils-dashboard-modal-panel">
+                    <div className="ils-dashboard-modal-panel ils-dashboard-modal-panel--form">
                         <div className="ils-dashboard-modal-header">
                             <div className="flex items-start justify-between gap-4">
                                 <div>
@@ -1121,9 +1058,10 @@ export default function AccountManagerAssignments() {
                                         closeChangeModal
                                     }
                                     disabled={changing}
-                                    className="rounded-none p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="ils-dashboard-modal-close"
+                                    aria-label="Close dialog"
                                 >
-                                    <XCircle className="h-5 w-5" />
+                                    <X className="h-5 w-5" aria-hidden="true" />
                                 </button>
                             </div>
                         </div>
@@ -1148,11 +1086,11 @@ export default function AccountManagerAssignments() {
                             </div>
 
                             <div>
-                                <label className="mb-2 block text-sm font-medium text-brand-text">
+                                <label className="ils-dashboard-field-label">
                                     New Account Manager
                                 </label>
 
-                                <select
+                                <select aria-invalid={Boolean(changeFields["accountmanagerid"]?.length)}
                                     value={
                                         selectedNewAccountManagerId
                                     }
@@ -1191,7 +1129,7 @@ export default function AccountManagerAssignments() {
                                             )
                                         )}
                                 </select>
-<ApiFieldError errors={changeFields} field="accountManagerId" />
+                                <ApiFieldError errors={changeFields} field="accountManagerId" />
                             </div>
 
                             {changeError && (
@@ -1236,7 +1174,7 @@ export default function AccountManagerAssignments() {
             {/* Remove Account Manager Modal */}
             {removeModalCustomer && (
                 <div className="ils-dashboard-modal-overlay">
-                    <div className="ils-dashboard-modal-panel">
+                    <div className="ils-dashboard-modal-panel ils-dashboard-modal-panel--confirm">
                         <div className="ils-dashboard-modal-header">
                             <div className="flex items-start justify-between gap-4">
                                 <div>
@@ -1253,9 +1191,10 @@ export default function AccountManagerAssignments() {
                                     type="button"
                                     onClick={closeRemoveModal}
                                     disabled={removing}
-                                    className="rounded-none p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="ils-dashboard-modal-close"
+                                    aria-label="Close dialog"
                                 >
-                                    <XCircle className="h-5 w-5" />
+                                    <X className="h-5 w-5" aria-hidden="true" />
                                 </button>
                             </div>
                         </div>
@@ -1328,73 +1267,15 @@ export default function AccountManagerAssignments() {
     );
 }
 
-function Pagination({
-    page,
-    totalPages,
-    totalItems,
-    pageSize,
-    onPageChange,
-}) {
-    const start =
-        totalItems === 0
-            ? 0
-            : (page - 1) * pageSize + 1;
-
-    const end = Math.min(
-        page * pageSize,
-        totalItems
-    );
-
+function Pagination({ page, totalPages, totalItems, pageSize, onPageChange }) {
     return (
-        <div className="flex flex-col gap-3 border-t border-brand-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-brand-muted">
-                Showing {start}-{end} of {totalItems}
-            </p>
-
-            <div className="flex items-center gap-1">
-                <button
-                    type="button"
-                    disabled={page === 1}
-                    onClick={() =>
-                        onPageChange(page - 1)
-                    }
-                    className="rounded-none border border-brand-border px-3 py-1.5 text-xs font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                    Previous
-                </button>
-
-                {Array.from(
-                    { length: totalPages },
-                    (_, index) => index + 1
-                ).map((pageNumber) => (
-                    <button
-                        key={pageNumber}
-                        type="button"
-                        onClick={() =>
-                            onPageChange(pageNumber)
-                        }
-                        className={`h-8 min-w-8 rounded-none px-2 text-xs font-medium transition ${pageNumber === page
-                                ? "bg-brand-primary text-brand-inverse"
-                                : "text-brand-muted hover:bg-brand-surface-muted"
-                            }`}
-                    >
-                        {pageNumber}
-                    </button>
-                ))}
-
-                <button
-                    type="button"
-                    disabled={
-                        page === totalPages
-                    }
-                    onClick={() =>
-                        onPageChange(page + 1)
-                    }
-                    className="rounded-none border border-brand-border px-3 py-1.5 text-xs font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                    Next
-                </button>
-            </div>
-        </div>
+        <DashboardPagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            onPrevious={() => onPageChange(page - 1)}
+            onNext={() => onPageChange(page + 1)}
+        />
     );
 }

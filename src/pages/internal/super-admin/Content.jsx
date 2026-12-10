@@ -2,7 +2,7 @@ import { ListSkeleton } from "../../../components/dashboard/DashboardContentSkel
 import { resolveStaticLinkUrl, getSafeCmsLink } from "../../../utils/staticLinkPages";
 import ApiFieldError from "../../../components/common/ApiFieldError";
 import { DashboardPage, DashboardPageHeader, DashboardButton, DashboardTableSurface, DashboardStatusBadge, DashboardActionMenu, DashboardActionItem } from "../../../components/dashboard/DashboardUI";
-import { Plus, ChevronDown, ChevronRight, Ellipsis } from "lucide-react";
+import { Plus, ChevronDown, ChevronRight, Ellipsis,X } from "lucide-react";
 import "../../../components/dashboard/content-management.css";
 import { useEffect, useState } from "react";
 
@@ -15,6 +15,7 @@ import RepeatableSection from "../../../components/common/RepeatableSection";
 import ContentBlockEditor from "../../../components/common/ContentBlockEditor";
 import { createEmptyAboutPage, parseAboutPage, serializeAboutPage, StructuredAboutEditor } from "../../../components/common/StructuredAboutContent";
 import { cleanImageUrl } from "../../../utils/mediaUrl";
+import { getImageFileError } from "../../../utils/fileValidation.js";
 import { extractApiErrorMessage, extractApiFieldErrors } from "../../../utils/errorUtils";
 
 const PHILOSOPHY_SCHEMA = "ils-philosophy-v2";
@@ -676,6 +677,14 @@ export default function Content() {
 
     }
 
+    const validationError = getImageFileError(file);
+    if (validationError) {
+      setSaveFields({});
+      setSaveError(validationError);
+      e.target.value = "";
+      return;
+    }
+
     try {
 
       setUploadingImage(true);
@@ -1180,7 +1189,7 @@ export default function Content() {
         <div className="ils-content-editor border border-brand-border bg-brand-surface shadow-sm">
           {/* Form Header */}
 
-          <div className="flex items-center justify-between border-b border-brand-border px-5 py-4">
+          <div className="ils-dashboard-modal-header flex items-center justify-between">
             <div>
               <h2 className="text-base font-semibold text-brand-text">
                 {editingContentId ? "Edit Content" : "Add Content"}
@@ -1202,9 +1211,9 @@ export default function Content() {
 
                 setSaveError(""); setSaveFields({});
               }}
-              className="text-sm text-brand-neutral hover:text-brand-text"
+               className="ils-dashboard-modal-close"
             >
-              ✕
+              <X className="h-5 w-5" />
             </button>
           </div>
 
@@ -1214,17 +1223,17 @@ export default function Content() {
             {/* Title */}
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-brand-text">
+              <label className="ils-dashboard-field-label">
                 Title
               </label>
 
-              <input
+              <input aria-invalid={Boolean(saveFields["title"]?.length)}
                 type="text"
                 name="title"
                 value={form.title}
                 onChange={handleFormChange}
                 placeholder="Enter title"
-                className="w-full rounded-lg border border-brand-border px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
+                className="ils-dashboard-field"
               />
 <ApiFieldError errors={saveFields} field={"title"} />
             </div>
@@ -1232,15 +1241,15 @@ export default function Content() {
             {/* Type */}
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-brand-text">
+              <label className="ils-dashboard-field-label">
                 Type
               </label>
 
-              <select
+              <select aria-invalid={Boolean(saveFields["type"]?.length)}
                 name="type"
                 value={form.type}
                 onChange={handleTypeChange}
-                className="w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
+                className="ils-dashboard-field"
               >
                 <option value="Category">Category</option>
 
@@ -1256,15 +1265,15 @@ export default function Content() {
             {/* Parent Content */}
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-brand-text">
+              <label className="ils-dashboard-field-label">
                 Parent Content
               </label>
 
-              <select
+              <select aria-invalid={Boolean(saveFields["parentid"]?.length)}
                 name="parentId"
                 value={form.parentId}
                 onChange={handleFormChange}
-                className="w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
+                className="ils-dashboard-field"
               >
                 <option value="">No Parent (Root Content)</option>
 
@@ -1309,7 +1318,7 @@ export default function Content() {
                   </div>
                 ) : (
                   <>
-                    <label className="mb-2 block text-sm font-medium text-brand-text">
+                    <label className="ils-dashboard-field-label">
                       Body
                     </label>
                     <RichTextEditor
@@ -1328,32 +1337,32 @@ export default function Content() {
             {form.type === "Post" && (
               <>
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-brand-text">
+                  <label className="ils-dashboard-field-label">
                     Category
                   </label>
 
-                  <input
+                  <input aria-invalid={Boolean(saveFields["category"]?.length)}
                     type="text"
                     name="category"
                     value={form.category}
                     onChange={handleFormChange}
                     placeholder="e.g. Company News"
-                    className="w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
+                    className="ils-dashboard-field"
                   />
 <ApiFieldError errors={saveFields} field={"category"} />
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-brand-text">
+                  <label className="ils-dashboard-field-label">
                     Published Date
                   </label>
 
-                  <input
+                  <input aria-invalid={Boolean(saveFields["publishedat"]?.length)}
                     type="date"
                     name="publishedAt"
                     value={form.publishedAt}
                     onChange={handleFormChange}
-                    className="w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
+                    className="ils-dashboard-field"
                   />
 <ApiFieldError errors={saveFields} field={"publishedAt"} />
                 </div>
@@ -1364,7 +1373,7 @@ export default function Content() {
 
             {supportsHeroUpload(form.type, form.linkUrl, form.title) && (
               <div>
-                <label className="mb-2 block text-sm font-medium text-brand-text">
+                <label className="ils-dashboard-field-label">
                   {form.type === "Post" ? "Featured Image" : "Hero Image (optional — uses default when empty)"}
                 </label>
 
@@ -1373,7 +1382,7 @@ export default function Content() {
                   accept="image/*"
                   onChange={handleFeaturedImageChange}
                   disabled={uploadingImage}
-                  className="w-full rounded-lg border border-brand-border bg-brand-surface px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
+                  className="ils-dashboard-field"
                 />
 
                 {uploadingImage && (
@@ -1413,17 +1422,17 @@ export default function Content() {
 
             {form.type === "Link" && !resolveStaticLinkUrl(form.title, form.linkUrl) && (
               <div>
-                <label className="mb-2 block text-sm font-medium text-brand-text">
+                <label className="ils-dashboard-field-label">
                   Link URL
                 </label>
 
-                <input
+                <input aria-invalid={Boolean(saveFields["linkurl"]?.length)}
                   type="text"
                   name="linkUrl"
                   value={form.linkUrl}
                   onChange={handleFormChange}
                   placeholder="/resources/example or https://example.com"
-                  className="w-full rounded-lg border border-brand-border px-3 py-2.5 text-sm outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue"
+                  className="ils-dashboard-field"
                 />
 <ApiFieldError errors={saveFields} field={"linkUrl"} />
               </div>
@@ -1433,22 +1442,21 @@ export default function Content() {
           {/* Save Error */}
 
           {saveError && (
-            <div className="mx-5 mb-4 flex items-center justify-between rounded-lg border border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
+            <div className="mx-5 mb-4 flex items-center justify-between rounded-none border border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
               <span>{saveError}</span>
               <button
                 type="button"
                 onClick={() => setSaveError("")}
-                className="ml-3 font-bold text-brand-danger hover:text-brand-danger"
-                title="Close"
+                 className="ils-dashboard-modal-close"
               >
-                ✕
+                <X className="h-5 w-5" />
               </button>
             </div>
           )}
 
           {/* Form Actions */}
 
-          <div className="flex justify-end gap-3 border-t border-brand-border px-5 py-4">
+          <div className="ils-dashboard-modal-footer">
             <button
               type="button"
               onClick={() => {
@@ -1485,7 +1493,7 @@ export default function Content() {
           <div role="alertdialog" aria-modal="true" aria-labelledby="content-delete-title" className="ils-dashboard-dialog ils-dashboard-modal-panel ils-dashboard-modal-panel--confirm w-full bg-brand-surface shadow-2xl">
             <div className="border-b border-brand-danger-soft px-6 py-5">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-danger-soft text-brand-danger">
+                <div className="flex h-10 w-10 items-center justify-center rounded-none bg-brand-danger-soft text-brand-danger">
                   <span className="text-lg font-bold">!</span>
                 </div>
 
@@ -1545,22 +1553,21 @@ export default function Content() {
       {/* Delete Error */}
 
       {deleteError && (
-        <div className="flex items-center justify-between rounded-lg border border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
+        <div className="flex items-center justify-between rounded-none border border-brand-danger-border bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
           <span>{deleteError}</span>
           <button
             type="button"
             onClick={() => setDeleteError("")}
-            className="ml-3 font-bold text-brand-danger hover:text-brand-danger"
-            title="Close"
+             className="ils-dashboard-modal-close"
           >
-            ✕
+            <X className="h-5 w-5" />
           </button>
         </div>
       )}
 
       {/* Content List */}
 
-      <div className="overflow-hidden rounded-xl border border-brand-border bg-brand-surface shadow-sm">
+      <div className="overflow-hidden rounded-none border border-brand-border bg-brand-surface shadow-sm">
         <div className="border-b border-brand-border px-5 py-4">
           <h2 className="text-sm font-semibold text-brand-text">
             Website Content
@@ -1577,10 +1584,10 @@ export default function Content() {
             <button
               type="button"
               onClick={() => setError("")}
-              className="ml-3 font-bold text-brand-danger hover:text-brand-danger"
-              title="Close"
+               className="ils-dashboard-modal-close"
+               aria-label="Dismiss error"
             >
-              ✕
+              <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
         )}
@@ -1627,7 +1634,7 @@ export default function Content() {
                         </div>
 
                     <div className="relative shrink-0">
-                      <button type="button" id={`content-actions-${content.id}`} className="ils-content-action-trigger" aria-label={`Actions for ${content.title}`} aria-expanded={openActionMenu === `root-${content.id}`} onClick={() => setOpenActionMenu((current) => current === `root-${content.id}` ? null : `root-${content.id}`)}>
+                      <button type="button" id={`content-actions-${content.id}`} className="ils-dashboard-action-trigger" aria-label={`Actions for ${content.title}`} aria-expanded={openActionMenu === `root-${content.id}`} onClick={() => setOpenActionMenu((current) => current === `root-${content.id}` ? null : `root-${content.id}`)}>
                         <Ellipsis size={19} />
                       </button>
                       {openActionMenu === `root-${content.id}` && <DashboardActionMenu anchorId={`content-actions-${content.id}`}>
@@ -1669,7 +1676,7 @@ export default function Content() {
                                 </div>
 
                                 <div className="relative shrink-0">
-                                  <button type="button" id={`content-actions-${child.id}`} className="ils-content-action-trigger" aria-label={`Actions for ${child.title}`} aria-expanded={openActionMenu === `child-${child.id}`} onClick={() => setOpenActionMenu((current) => current === `child-${child.id}` ? null : `child-${child.id}`)}>
+                                  <button type="button" id={`content-actions-${child.id}`} className="ils-dashboard-action-trigger" aria-label={`Actions for ${child.title}`} aria-expanded={openActionMenu === `child-${child.id}`} onClick={() => setOpenActionMenu((current) => current === `child-${child.id}` ? null : `child-${child.id}`)}>
                                     <Ellipsis size={19} />
                                   </button>
                                   {openActionMenu === `child-${child.id}` && <DashboardActionMenu anchorId={`content-actions-${child.id}`}>

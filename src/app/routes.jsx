@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { getAccessToken } from "../services/api";
 import ProtectedRoute from "../auth/ProtectedRoute";
 import LoadingScreen from "../components/common/LoadingScreen";
 import { canViewFtlDashboard, getPortalHome } from "../auth/portalHome";
@@ -11,8 +12,9 @@ import {
   canViewCustomsSupplementary,
 } from "../services/customsClearanceService";
 
-const loadWebsiteLayout = () => import("../layouts/WebsiteLayout");
-const WebsiteLayout = lazy(loadWebsiteLayout);
+import { loadWebsiteLayout, loadHome, initialHomeRoute } from "./initialHomeRoute";
+
+const LazyWebsiteLayout = lazy(loadWebsiteLayout);
 const InternalLayout = lazy(() => import("../layouts/InternalLayout"));
 const CustomerLayout = lazy(() => import("../layouts/CustomerLayout"));
 const SubAccountLayout = lazy(() => import("../layouts/SubAccountLayout"));
@@ -20,17 +22,7 @@ const SubAccountLayout = lazy(() => import("../layouts/SubAccountLayout"));
 // Public pages
 const PrivacyPolicy = lazy(() => import("../pages/legal/PrivacyPolicy"));
 const CookiePolicy = lazy(() => import("../pages/legal/CookiePolicy"));
-const loadHome = () => import("../pages/public/Home");
-const Home = lazy(loadHome);
-
-if (window.location.pathname === "/") {
-  Promise.all([
-    loadWebsiteLayout(),
-    loadHome(),
-  ]).catch(() => {
-    // Keep normal React.lazy error handling.
-  });
-}
+const LazyHome = lazy(loadHome);
 const loadCmsPublicPage = () =>
   import("../pages/public/CmsPublicPage");
 
@@ -68,7 +60,8 @@ const Values = lazy(() => import("../pages/public/About ILS/Values"));
 // import Certificates from "../pages/public/About ILS/certificates";
 const News = lazy(() => import("../pages/public/news/News"));
 const Incoterms = lazy(() => import("../pages/public/resources/Incoterms"));
-const CbmCalculator = lazy(() => import("../pages/public/resources/CbmCalculator"));
+const loadCbmCalculator = () => import("../pages/public/resources/CbmCalculator");
+let CbmCalculator = lazy(loadCbmCalculator);
 const ContainerTypes = lazy(() => import("../pages/public/resources/ContainerTypes"));
 const CustomsDutiesCalculator = lazy(() => import("../pages/public/resources/CustomsDutiesCalculator"));
 const DangerousGoodsLabels = lazy(() => import("../pages/public/resources/DangerousGoodsLabels"));
@@ -80,7 +73,8 @@ const Recruitment = lazy(() => import("../pages/public/Join ILS/Recruitment"));
 const ILSBranches = lazy(() => import("../pages/public/Contact ILS/ILSBranches"));
 const GetAQuote = lazy(() => import("../pages/public/Contact ILS/GetAQuote"));
 
-const NewsDetails = lazy(() => import("../pages/public/news/NewsDetails"));
+const loadNewsDetails = () => import("../pages/public/news/NewsDetails");
+let NewsDetails = lazy(loadNewsDetails);
 
 // Industry pages
 const HealthcareLogistics = lazy(() => import("../pages/public/industries/HealthcareLogistics"));
@@ -93,13 +87,76 @@ const Technology = lazy(() => import("../pages/public/industries/Technology"));
 // Solutions
 const Solutions = lazy(() => import("../pages/public/solutions/Solutions"));
 const AirFreight = lazy(() => import("../pages/public/solutions/AirFreight"));
-const SeaFreight = lazy(() => import("../pages/public/solutions/SeaFreight"));
+const loadSeaFreight = () => import("../pages/public/solutions/SeaFreight");
+let SeaFreight = lazy(loadSeaFreight);
 const RoadTransportation = lazy(() => import("../pages/public/solutions/RoadTransportation"));
 const CustomsClearance = lazy(() => import("../pages/public/solutions/CustomsClearance"));
 const ProjectTransport = lazy(() => import("../pages/public/solutions/ProjectTransport"));
 const WarehousingDistribution = lazy(() => import("../pages/public/solutions/WarehousingDistribution"));
 const Consolidations = lazy(() => import("../pages/public/solutions/Consolidations"));
 const CargoInsurance = lazy(() => import("../pages/public/solutions/CargoInsurance"));
+
+// Direct-entry experiment: preload only the requested public route.
+// Keep React.lazy for all other routes and for preparation failures.
+let preparedWebsiteLayout = null;
+
+// Stage 2: warm only the CMS data needed by Sea Freight, without delaying render.
+async function warmInitialSeaFreightContent() {
+  try {
+    const { default: contentService } = await import("../services/publicContentService");
+    const token = getAccessToken();
+    const response = await contentService.getRootContent();
+    const roots = Array.isArray(response?.data)
+      ? response.data
+      : Array.isArray(response?.data?.items) ? response.data.items : [];
+
+    // Do not continue an early request chain under a different auth session.
+    if (getAccessToken() !== token) return;
+
+    const category = roots.find((item) =>
+      (item?.type === "Category" || item?.type === 1) &&
+      String(item.title || "").trim().toLowerCase().replace(/\s+/g, " ") === "ils solutions"
+    );
+    if (category?.id) await contentService.getChildren(category.id);
+  } catch {
+    // The existing page and navbar retain their normal loading/error handling.
+  }
+}
+
+export function prepareInitialPublicRoute(pathname = window.location.pathname) {
+  const path = pathname.replace(/\/+$/, "").toLowerCase();
+  let loadPage;
+  let setPage;
+
+  if (path === "/solutions/sea-freight") {
+    loadPage = loadSeaFreight;
+    setPage = (Page) => { SeaFreight = Page; };
+  } else if (path === "/resources/cbm-calculator") {
+    loadPage = loadCbmCalculator;
+    setPage = (Page) => { CbmCalculator = Page; };
+  } else if (/^\/news\/[^/]+$/.test(path)) {
+    loadPage = loadNewsDetails;
+    setPage = (Page) => { NewsDetails = Page; };
+  } else {
+    return null;
+  }
+
+  // Start the existing route preparation and CMS warm-up independently.
+  const preparation = Promise.all([loadWebsiteLayout(), loadPage()]);
+  if (path === "/solutions/sea-freight") {
+    void warmInitialSeaFreightContent();
+  }
+
+  return preparation
+    .then(([layout, page]) => {
+      // Use resolved components for the first render, not a fresh lazy wrapper.
+      preparedWebsiteLayout = layout.default;
+      setPage(page.default);
+    })
+    .catch(() => {
+      // Keep the original lazy route behavior if preparation fails.
+    });
+}
 
 // Auth pages
 const Login = lazy(() => import("../pages/auth/Login"));
@@ -186,6 +243,9 @@ function PublicNotFound() {
 }
 
 export default function AppRoutes() {
+  const WebsiteLayout = initialHomeRoute.WebsiteLayout ?? preparedWebsiteLayout ?? LazyWebsiteLayout;
+  const Home = initialHomeRoute.Home ?? LazyHome;
+
   return (
     <Suspense fallback={<LoadingScreen />}>
     <Routes>

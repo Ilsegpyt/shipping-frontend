@@ -3,7 +3,7 @@ import { sanitizePhoneInput } from "../../utils/phoneInput.js";
 import ApiFieldError from "../../components/common/ApiFieldError";
 import { extractApiFieldErrors, extractApiErrorMessage } from '../../utils/errorUtils.js';
 import { useEffect, useState, useRef } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import contentService from "../../services/publicContentService";
 import useSolutionHeroImages from "../../hooks/useSolutionHeroImages";
 import contactInquiriesService from "../../services/contactInquiriesService";
@@ -136,11 +136,11 @@ const formatDate = (date) => {
 const stripHtml = (html) => {
   if (!html) return "";
 
-  const temp = document.createElement("div");
+  const temp = document.createElement("template");
 
   temp.innerHTML = html;
 
-  return temp.textContent || temp.innerText || "";
+  return temp.content.textContent || "";
 };
 
 const getExcerpt = (body, maxLength = 180) => {
@@ -208,7 +208,8 @@ function HomeBelowFold() {
   const solutionImage = useSolutionHeroImages({
   waitForCms: true,
 });
-  const { hash } = useLocation();
+  const { pathname, search, hash, state } = useLocation();
+  const navigate = useNavigate();
   const [newsItems, setNewsItems] = useState([]);
 
   const [airFreightContent, setAirFreightContent] = useState(null);
@@ -233,16 +234,39 @@ function HomeBelowFold() {
   useEffect(() => {
     if (!hash) return;
 
-    const sectionId = decodeURIComponent(hash.slice(1));
+    let sectionId;
+    try {
+      sectionId = decodeURIComponent(hash.slice(1));
+    } catch {
+      return;
+    }
+
+    const clearOnExit = sectionId === "contact" || sectionId === "solutions";
     let attempts = 0;
     let frameId;
+    let observer;
+    let hasEntered = false;
 
     const scrollToSection = () => {
       const section = document.getElementById(sectionId);
 
       if (section) {
+        if (clearOnExit && "IntersectionObserver" in window) {
+          observer = new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting && entry.intersectionRatio > 0) {
+              hasEntered = true;
+            } else if (hasEntered && !entry.isIntersecting) {
+              observer.disconnect();
+              navigate({ pathname, search, hash: "" }, { replace: true, state });
+            }
+          });
+          observer.observe(section);
+        }
+
         section.scrollIntoView({
-          behavior: "smooth",
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "instant"
+            : "smooth",
           block: "start",
         });
         return;
@@ -260,8 +284,9 @@ function HomeBelowFold() {
       if (frameId) {
         cancelAnimationFrame(frameId);
       }
+      observer?.disconnect();
     };
-  }, [hash]);
+  }, [hash, pathname, search, state, navigate]);
 
   useEffect(() => {
     let isMounted = true;
@@ -465,11 +490,11 @@ function HomeBelowFold() {
               Industries
             </p>
 
-            <h2 className="mt-3 text-xl font-semibold tracking-tight text-brand-primary sm:mt-4 sm:text-2xl lg:text-3xl">
+            <h2 className="mt-3 ils-type-section-title tracking-tight text-brand-primary sm:mt-4">
               Logistics expertise built around your industry.
             </h2>
 
-            <p className="mt-4 text-sm leading-6 text-slate-600 sm:mt-5 sm:text-base sm:leading-7 lg:text-sm">
+            <p className="mt-4 text-paragraph sm:mt-5">
               Industry-focused logistics solutions designed to support your
               operations, supply chain and business goals.
             </p>
@@ -544,11 +569,11 @@ function HomeBelowFold() {
                 ILS Solutions
               </p>
 
-              <h2 className="mt-3 text-xl font-semibold tracking-tight text-brand-primary sm:mt-4 sm:text-2xl lg:text-3xl">
+              <h2 className="mt-3 ils-type-section-title tracking-tight text-brand-primary sm:mt-4">
                 End-to-end logistics solutions.
               </h2>
 
-              <p className="mt-4 text-sm leading-6 text-slate-600 sm:mt-5 sm:text-base sm:leading-7 lg:text-sm">
+              <p className="mt-4 text-paragraph sm:mt-5">
                 Flexible logistics solutions designed to move your cargo
                 efficiently across every stage of the supply chain.
               </p>
@@ -627,11 +652,11 @@ function HomeBelowFold() {
               ILS Partners
             </p>
 
-            <h2 className="mt-3 text-xl font-semibold tracking-tight text-brand-primary sm:mt-4 sm:text-2xl lg:text-3xl">
+            <h2 className="mt-3 ils-type-section-title tracking-tight text-brand-primary sm:mt-4">
               Connected to a global network.
             </h2>
 
-            <p className="mt-4 text-sm leading-6 text-slate-600 sm:mt-5 sm:text-base sm:leading-7 lg:text-sm">
+            <p className="mt-4 text-paragraph sm:mt-5">
               Strong partnerships help us deliver reliable logistics solutions
               across global markets.
             </p>
@@ -707,11 +732,11 @@ function HomeBelowFold() {
                 Media Room
               </p>
 
-              <h2 className="mt-3 text-xl font-semibold tracking-tight text-brand-primary sm:mt-4 sm:text-2xl lg:text-3xl">
+              <h2 className="mt-3 ils-type-section-title tracking-tight text-brand-primary sm:mt-4">
                 Latest from ILS.
               </h2>
 
-              <p className="mt-4 text-sm leading-6 text-slate-600 sm:mt-5 sm:text-base sm:leading-7 lg:text-sm">
+              <p className="mt-4 text-paragraph sm:mt-5">
                 Discover the latest news, industry insights and milestones from
                 ILS Egypt.
               </p>
@@ -763,7 +788,7 @@ function HomeBelowFold() {
                     {news.title}
                   </h3>
 
-                  <p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-600">
+                  <p className="mt-4 line-clamp-3 text-paragraph">
                     {news.excerpt}
                   </p>
 
@@ -793,7 +818,7 @@ function HomeBelowFold() {
                 Why ILS
               </p>
 
-              <h2 className="mt-3 max-w-xl text-xl font-semibold leading-tight tracking-tight text-brand-primary sm:mt-4 sm:text-xl lg:text-xl">
+              <h2 className="mt-3 max-w-xl ils-type-section-title leading-tight tracking-tight text-brand-primary sm:mt-4">
                 Why ILS should be your transport and logistics company of choice
               </h2>
 
@@ -843,11 +868,11 @@ function HomeBelowFold() {
                 Contact ILS
               </p>
 
-              <h2 className="mt-3 max-w-xl text-xl font-semibold leading-tight tracking-tight text-brand-primary sm:mt-4 sm:text-2xl lg:text-3xl">
+              <h2 className="mt-3 max-w-xl ils-type-section-title leading-tight tracking-tight text-brand-primary sm:mt-4">
                 Let’s move your business forward.
               </h2>
 
-              <p className="mt-5 max-w-xl text-sm leading-7 text-slate-600 sm:mt-6 sm:text-base sm:leading-8 lg:text-sm">
+              <p className="mt-5 max-w-xl text-paragraph sm:mt-6">
                 Tell us what you need and our team will get back to you to
                 discuss the right logistics solution for your business.
               </p>
@@ -1043,7 +1068,7 @@ function IndustryCard({ icon, title, description, to }) {
         {icon}
       </div>
       <h3 className="text-sm font-semibold text-brand-primary sm:text-base">{title}</h3>
-      <p className="mt-3 flex-1 text-sm leading-7 text-brand-muted">{description}</p>
+      <p className="mt-3 flex-1 text-paragraph">{description}</p>
       <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-brand-primary">
         Explore industry <ArrowUpRight size={16} aria-hidden="true" />
       </span>
@@ -1131,7 +1156,7 @@ function WhyCard({ number, title, description }) {
         {title}
       </h3>
 
-      <p className="mt-2 text-sm leading-6 text-brand-muted">
+      <p className="mt-2 text-paragraph">
         {description}
       </p>
     </article>

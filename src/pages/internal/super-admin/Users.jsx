@@ -1,11 +1,11 @@
+import { DashboardPagination } from "../../../components/dashboard/DashboardUI";
 import { TableSkeletonRows } from "../../../components/common/TableSkeleton";
 import { sanitizePhoneInput } from "../../../utils/phoneInput.js";
 import ApiFieldError from '../../../components/common/ApiFieldError';
 import { DashboardPage, DashboardPageHeader, DashboardButton, DashboardToolbar, DashboardSearchField, DashboardTableSurface, DashboardStatusBadge, DashboardActionMenu, DashboardActionItem } from '../../../components/dashboard/DashboardUI';
 import { useEffect, useMemo, useState } from 'react';
 import {
-    ChevronLeft,
-    ChevronRight,
+
     Ellipsis,
     Plus,
     RefreshCw,
@@ -666,15 +666,15 @@ export default function Users() {
 
             {/* Error */}
             {error && (
-                <div className="flex items-center justify-between rounded-lg border border-brand-danger-soft bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger shadow-xs transition">
+                <div className="flex items-center justify-between border border-brand-danger-soft bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger shadow-xs transition">
                     <span>{error}</span>
                     <button
                         type="button"
                         onClick={() => setError('')}
-                        className="text-brand-danger hover:text-brand-danger font-bold px-2 py-0.5 rounded cursor-pointer"
-                        title="إغلاق"
+aria-label="Dismiss error"
+                         className="ils-dashboard-modal-close"
                     >
-                        ✕
+                        <X className="h-5 w-5" aria-hidden="true" />
                     </button>
                 </div>
             )}
@@ -695,7 +695,7 @@ export default function Users() {
                                             filteredUsers.length === 0
                                         }
                                         aria-label="Select all users"
-                                        className="h-4 w-4 rounded border-brand-secondary text-brand-primary focus:ring-brand-accent"
+                                        className="h-4 w-4 rounded-none border-brand-secondary text-brand-primary focus:ring-brand-accent"
                                     />
                                 </th>
 
@@ -760,7 +760,7 @@ export default function Users() {
                                                         )
                                                     }
                                                     aria-label={`Select ${user.name}`}
-                                                    className="h-4 w-4 rounded border-brand-secondary text-brand-primary focus:ring-brand-accent"
+                                                    className="h-4 w-4 rounded-none border-brand-secondary text-brand-primary focus:ring-brand-accent"
                                                 />
                                             </td>
 
@@ -796,7 +796,7 @@ export default function Users() {
                                                     id={`dashboard-user-actions-${user.id}`}
                                                     aria-label={`Actions for ${user.name}`}
                                                     aria-expanded={isMenuOpen}
-                                                    className="rounded-lg p-2 text-brand-muted transition hover:bg-brand-surface-muted hover:text-brand-text"
+                                                    className="ils-dashboard-action-trigger"
                                                 >
                                                     <Ellipsis className="h-5 w-5" />
                                                 </button>
@@ -832,60 +832,28 @@ export default function Users() {
                 </div>
 
                 {/* Pagination */}
-                <div className="flex items-center justify-between border-t border-brand-border px-6 py-4">
-                    <p className="text-sm text-brand-muted">
-                        Showing page{' '}
-                        <span className="font-medium text-brand-text">
-                            {pageNumber}
-                        </span>{' '}
-                        of{' '}
-                        <span className="font-medium text-brand-text">
-                            {totalPages}
-                        </span>{' '}
-                        —{' '}
-                        <span className="font-medium text-brand-text">
-                            {totalCount}
-                        </span>{' '}
-                        users
-                    </p>
-
-                    <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={handlePreviousPage}
-                            disabled={loading || pageNumber <= 1}
-                            className="inline-flex items-center gap-1 rounded-lg border border-brand-border px-3 py-2 text-sm font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                            <ChevronLeft className="h-4 w-4" />
-                            Previous
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={handleNextPage}
-                            disabled={
-                                loading || pageNumber >= totalPages
-                            }
-                            className="inline-flex items-center gap-1 rounded-lg border border-brand-border px-3 py-2 text-sm font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                            Next
-                            <ChevronRight className="h-4 w-4" />
-                        </button>
-                    </div>
-                </div>
+                <DashboardPagination
+                    page={pageNumber}
+                    totalPages={totalPages}
+                    totalItems={totalCount}
+                    pageSize={PAGE_SIZE}
+                    onPrevious={handlePreviousPage}
+                    onNext={handleNextPage}
+                    disabled={loading}
+                />
             </DashboardTableSurface>
 
             {/* Add User Modal */}
             {isAddUserModalOpen && (
                 <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/40 px-4"
+                    className="ils-dashboard-modal-overlay"
                     onClick={closeAddUserModal}
                 >
                     <div
-                        className="ils-dashboard-dialog w-full max-w-lg rounded-2xl bg-brand-surface shadow-2xl"
+                        className="ils-dashboard-dialog ils-dashboard-modal-panel ils-dashboard-modal-panel--form"
                         onClick={(event) => event.stopPropagation()}
                     >
-                        <div className="flex items-center justify-between border-b border-brand-border px-6 py-5">
+                        <div className="ils-dashboard-modal-header flex items-center justify-between gap-4">
                             <div>
                                 <h2 className="text-lg font-semibold text-brand-text">
                                     Add User
@@ -901,21 +869,21 @@ export default function Users() {
                                 onClick={closeAddUserModal}
                                 disabled={creatingUser}
                                 aria-label="Close modal"
-                                className="rounded-lg p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-modal-close"
                             >
                                 <X className="h-5 w-5" />
                             </button>
                         </div>
 
-                        <div className="space-y-5 px-6 py-6">
+                        <div className="ils-dashboard-modal-body">
                             {addUserError && (
-                                <div className="rounded-lg border border-brand-danger-soft bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
+                                <div className="border border-brand-danger-soft bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
                                     {addUserError}
                                 </div>
                             )}
 
                             {createSuccess && (
-                                <div className="rounded-lg border border-brand-success-soft bg-brand-success-soft px-4 py-3 text-sm text-brand-success">
+                                <div className="border border-brand-success-soft bg-brand-success-soft px-4 py-3 text-sm text-brand-success">
                                     <p className="font-semibold">
                                         Internal user created successfully.
                                     </p>
@@ -929,7 +897,7 @@ export default function Users() {
                             <div>
                                 <label
                                     htmlFor="new-user-name"
-                                    className="mb-2 block text-sm font-medium text-brand-text"
+                                    className="ils-dashboard-field-label"
                                 >
                                     Full Name *
                                 </label>
@@ -942,7 +910,7 @@ export default function Users() {
                                     value={newUser.name}
                                     onChange={handleNewUserChange}
                                     disabled={creatingUser || createSuccess}
-                                    className="h-11 w-full rounded-lg border border-brand-border px-3 text-sm text-brand-text outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue disabled:cursor-not-allowed disabled:bg-brand-surface-tint"
+                                    className="ils-dashboard-field"
                                 />
                                 <ApiFieldError errors={addUserErrorFields} field="name" />
                             </div>
@@ -950,7 +918,7 @@ export default function Users() {
                             <div>
                                 <label
                                     htmlFor="new-user-email"
-                                    className="mb-2 block text-sm font-medium text-brand-text"
+                                    className="ils-dashboard-field-label"
                                 >
                                     Email Address *
                                 </label>
@@ -963,7 +931,7 @@ export default function Users() {
                                     value={newUser.email}
                                     onChange={handleNewUserChange}
                                     disabled={creatingUser || createSuccess}
-                                    className="h-11 w-full rounded-lg border border-brand-border px-3 text-sm text-brand-text outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue disabled:cursor-not-allowed disabled:bg-brand-surface-tint"
+                                    className="ils-dashboard-field"
                                 />
                                 <ApiFieldError errors={addUserErrorFields} field="email" />
                             </div>
@@ -971,7 +939,7 @@ export default function Users() {
                             <div>
                                 <label
                                     htmlFor="new-user-phone"
-                                    className="mb-2 block text-sm font-medium text-brand-text"
+                                    className="ils-dashboard-field-label"
                                 >
                                     Phone Number
                                 </label>
@@ -985,7 +953,7 @@ export default function Users() {
                                     value={newUser.phone}
                                     onChange={handleNewUserChange}
                                     disabled={creatingUser || createSuccess}
-                                    className="h-11 w-full rounded-lg border border-brand-border px-3 text-sm text-brand-text outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue disabled:cursor-not-allowed disabled:bg-brand-surface-tint"
+                                    className="ils-dashboard-field"
                                 />
                                 <ApiFieldError errors={addUserErrorFields} field="phone" />
                             </div>
@@ -993,7 +961,7 @@ export default function Users() {
                             <div>
                                 <label
                                     htmlFor="new-user-role"
-                                    className="mb-2 block text-sm font-medium text-brand-text"
+                                    className="ils-dashboard-field-label"
                                 >
                                     Role *
                                 </label>
@@ -1009,7 +977,7 @@ export default function Users() {
                                         creatingUser ||
                                         createSuccess
                                     }
-                                    className="h-11 w-full rounded-lg border border-brand-border bg-brand-surface px-3 text-sm text-brand-text outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue disabled:cursor-not-allowed disabled:bg-brand-surface-tint"
+                                    className="ils-dashboard-modal-select"
                                 >
                                     <option value="">
                                         {rolesLoading
@@ -1030,12 +998,12 @@ export default function Users() {
                             </div>
                         </div>
 
-                        <div className="flex justify-end gap-3 border-t border-brand-border px-6 py-4">
+                        <div className="ils-dashboard-modal-footer">
                             <button
                                 type="button"
                                 onClick={closeAddUserModal}
                                 disabled={creatingUser}
-                                className="rounded-lg border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-button ils-dashboard-button--secondary"
                             >
                                 {createSuccess ? 'Close' : 'Cancel'}
                             </button>
@@ -1045,7 +1013,7 @@ export default function Users() {
                                     type="button"
                                     onClick={handleCreateUser}
                                     disabled={creatingUser || rolesLoading}
-                                    className="inline-flex items-center gap-2 rounded-lg bg-brand-primary px-4 py-2.5 text-sm font-medium text-brand-inverse transition hover:bg-brand-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="ils-dashboard-button ils-dashboard-button--primary"
                                 >
                                     {creatingUser && (
                                         <RefreshCw className="h-4 w-4 animate-spin" />
@@ -1064,14 +1032,14 @@ export default function Users() {
             {/* Edit User Modal */}
             {isEditModalOpen && selectedUser && (
                 <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/40 px-4"
+                    className="ils-dashboard-modal-overlay"
                     onClick={closeEditModal}
                 >
                     <div
-                        className="ils-dashboard-dialog w-full max-w-lg rounded-2xl bg-brand-surface shadow-2xl"
+                        className="ils-dashboard-dialog ils-dashboard-modal-panel ils-dashboard-modal-panel--form"
                         onClick={(event) => event.stopPropagation()}
                     >
-                        <div className="flex items-center justify-between border-b border-brand-border px-6 py-5">
+                        <div className="ils-dashboard-modal-header flex items-center justify-between gap-4">
                             <div>
                                 <h2 className="text-lg font-semibold text-brand-text">
                                     Edit User
@@ -1087,15 +1055,15 @@ export default function Users() {
                                 onClick={closeEditModal}
                                 disabled={saving}
                                 aria-label="Close modal"
-                                className="rounded-lg p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-modal-close"
                             >
                                 <X className="h-5 w-5" />
                             </button>
                         </div>
 
-                        <div className="space-y-5 px-6 py-6">
+                        <div className="ils-dashboard-modal-body">
                             {modalError && (
-                                <div className="rounded-lg border border-brand-danger-soft bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
+                                <div className="border border-brand-danger-soft bg-brand-danger-soft px-4 py-3 text-sm text-brand-danger">
                                     {modalError}
                                 </div>
                             )}
@@ -1103,7 +1071,7 @@ export default function Users() {
                             <div>
                                 <label
                                     htmlFor="edit-user-name"
-                                    className="mb-2 block text-sm font-medium text-brand-text"
+                                    className="ils-dashboard-field-label"
                                 >
                                     Name
                                 </label>
@@ -1116,7 +1084,7 @@ export default function Users() {
                                     value={editForm.name}
                                     onChange={handleFormChange}
                                     disabled={saving}
-                                    className="h-11 w-full rounded-lg border border-brand-border px-3 text-sm text-brand-text outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue disabled:cursor-not-allowed disabled:bg-brand-surface-tint"
+                                    className="ils-dashboard-field"
                                 />
                                 <ApiFieldError errors={modalErrorFields} field="name" />
                             </div>
@@ -1124,7 +1092,7 @@ export default function Users() {
                             <div>
                                 <label
                                     htmlFor="edit-user-email"
-                                    className="mb-2 block text-sm font-medium text-brand-text"
+                                    className="ils-dashboard-field-label"
                                 >
                                     Email
                                 </label>
@@ -1137,7 +1105,7 @@ export default function Users() {
                                     value={editForm.email}
                                     onChange={handleFormChange}
                                     disabled={saving}
-                                    className="h-11 w-full rounded-lg border border-brand-border px-3 text-sm text-brand-text outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue disabled:cursor-not-allowed disabled:bg-brand-surface-tint"
+                                    className="ils-dashboard-field"
                                 />
                                 <ApiFieldError errors={modalErrorFields} field="email" />
                             </div>
@@ -1145,7 +1113,7 @@ export default function Users() {
                             <div>
                                 <label
                                     htmlFor="edit-user-phone"
-                                    className="mb-2 block text-sm font-medium text-brand-text"
+                                    className="ils-dashboard-field-label"
                                 >
                                     Phone
                                 </label>
@@ -1159,18 +1127,18 @@ export default function Users() {
                                     value={editForm.phone}
                                     onChange={handleFormChange}
                                     disabled={saving}
-                                    className="h-11 w-full rounded-lg border border-brand-border px-3 text-sm text-brand-text outline-none transition focus:border-brand-accent focus:ring-2 focus:ring-brand-surface-blue disabled:cursor-not-allowed disabled:bg-brand-surface-tint"
+                                    className="ils-dashboard-field"
                                 />
                                 <ApiFieldError errors={modalErrorFields} field="phone" />
                             </div>
                         </div>
 
-                        <div className="flex justify-end gap-3 border-t border-brand-border px-6 py-4">
+                        <div className="ils-dashboard-modal-footer">
                             <button
                                 type="button"
                                 onClick={closeEditModal}
                                 disabled={saving}
-                                className="rounded-lg border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-button ils-dashboard-button--secondary"
                             >
                                 Cancel
                             </button>
@@ -1179,7 +1147,7 @@ export default function Users() {
                                 type="button"
                                 onClick={handleSaveChanges}
                                 disabled={saving}
-                                className="inline-flex items-center gap-2 rounded-lg bg-brand-primary px-4 py-2.5 text-sm font-medium text-brand-inverse transition hover:bg-brand-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-button ils-dashboard-button--primary"
                             >
                                 {saving && (
                                     <RefreshCw className="h-4 w-4 animate-spin" />
@@ -1305,14 +1273,14 @@ export default function Users() {
             {/* Change Status Modal */}
             {isStatusModalOpen && statusUser && (
                 <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/40 px-4"
+                    className="ils-dashboard-modal-overlay"
                     onClick={closeStatusModal}
                 >
                     <div
-                        className="ils-dashboard-dialog w-full max-w-md rounded-2xl bg-brand-surface shadow-2xl"
+                        className="ils-dashboard-dialog ils-dashboard-modal-panel ils-dashboard-modal-panel--confirm"
                         onClick={(event) => event.stopPropagation()}
                     >
-                        <div className="flex items-center justify-between border-b border-brand-border px-6 py-5">
+                        <div className="ils-dashboard-modal-header flex items-center justify-between gap-4">
                             <h2 className="text-lg font-semibold text-brand-text">
                                 {isActive(statusUser.status)
                                     ? 'Deactivate User'
@@ -1324,13 +1292,13 @@ export default function Users() {
                                 onClick={closeStatusModal}
                                 disabled={changingStatus}
                                 aria-label="Close modal"
-                                className="rounded-lg p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-modal-close"
                             >
                                 <X className="h-5 w-5" />
                             </button>
                         </div>
 
-                        <div className="px-6 py-6">
+                        <div className="ils-dashboard-modal-body">
                             <p className="text-sm leading-6 text-brand-muted">
                                 Are you sure you want to{' '}
                                 <span className="font-semibold text-brand-text">
@@ -1346,12 +1314,12 @@ export default function Users() {
                             </p>
                         </div>
 
-                        <div className="flex justify-end gap-3 border-t border-brand-border px-6 py-4">
+                        <div className="ils-dashboard-modal-footer">
                             <button
                                 type="button"
                                 onClick={closeStatusModal}
                                 disabled={changingStatus}
-                                className="rounded-lg border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-button ils-dashboard-button--secondary"
                             >
                                 Cancel
                             </button>
@@ -1360,10 +1328,11 @@ export default function Users() {
                                 type="button"
                                 onClick={handleConfirmStatusChange}
                                 disabled={changingStatus}
-                                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium text-brand-inverse transition disabled:cursor-not-allowed disabled:opacity-50 ${isActive(statusUser.status)
-                                    ? 'bg-brand-danger hover:bg-brand-danger'
-                                    : 'bg-brand-success hover:bg-brand-success'
-                                    }`}
+                                className={`ils-dashboard-button ${
+    isActive(statusUser.status)
+        ? 'ils-dashboard-button--danger'
+        : 'ils-dashboard-button--success'
+}`}
                             >
                                 {changingStatus && (
                                     <RefreshCw className="h-4 w-4 animate-spin" />
@@ -1383,14 +1352,14 @@ export default function Users() {
             {/* Delete Single User Modal */}
             {isDeleteModalOpen && deleteUser && (
                 <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/40 px-4"
+                    className="ils-dashboard-modal-overlay"
                     onClick={closeDeleteModal}
                 >
                     <div
-                        className="ils-dashboard-dialog w-full max-w-md rounded-2xl bg-brand-surface shadow-2xl"
+                        className="ils-dashboard-dialog ils-dashboard-modal-panel ils-dashboard-modal-panel--confirm"
                         onClick={(event) => event.stopPropagation()}
                     >
-                        <div className="flex items-center justify-between border-b border-brand-border px-6 py-5">
+                        <div className="ils-dashboard-modal-header flex items-center justify-between gap-4">
                             <h2 className="text-lg font-semibold text-brand-text">
                                 Delete User
                             </h2>
@@ -1400,13 +1369,13 @@ export default function Users() {
                                 onClick={closeDeleteModal}
                                 disabled={deleting}
                                 aria-label="Close modal"
-                                className="rounded-lg p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-modal-close"
                             >
                                 <X className="h-5 w-5" />
                             </button>
                         </div>
 
-                        <div className="px-6 py-6">
+                        <div className="ils-dashboard-modal-body">
                             <p className="text-sm leading-6 text-brand-muted">
                                 Are you sure you want to delete user{' '}
                                 <span className="font-semibold text-brand-text">
@@ -1420,12 +1389,12 @@ export default function Users() {
                             </p>
                         </div>
 
-                        <div className="flex justify-end gap-3 border-t border-brand-border px-6 py-4">
+                        <div className="ils-dashboard-modal-footer">
                             <button
                                 type="button"
                                 onClick={closeDeleteModal}
                                 disabled={deleting}
-                                className="rounded-lg border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-button ils-dashboard-button--secondary"
                             >
                                 Cancel
                             </button>
@@ -1434,7 +1403,7 @@ export default function Users() {
                                 type="button"
                                 onClick={handleConfirmDelete}
                                 disabled={deleting}
-                                className="inline-flex items-center gap-2 rounded-lg bg-brand-danger px-4 py-2.5 text-sm font-medium text-brand-inverse transition hover:bg-brand-danger disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-button ils-dashboard-button--danger"
                             >
                                 {deleting && (
                                     <RefreshCw className="h-4 w-4 animate-spin" />
@@ -1450,14 +1419,14 @@ export default function Users() {
             {/* Bulk Delete Modal */}
             {isBulkDeleteModalOpen && (
                 <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-brand-text/40 px-4"
+                    className="ils-dashboard-modal-overlay"
                     onClick={closeBulkDeleteModal}
                 >
                     <div
-                        className="ils-dashboard-dialog w-full max-w-md rounded-2xl bg-brand-surface shadow-2xl"
+                        className="ils-dashboard-dialog ils-dashboard-modal-panel ils-dashboard-modal-panel--confirm"
                         onClick={(event) => event.stopPropagation()}
                     >
-                        <div className="flex items-center justify-between border-b border-brand-border px-6 py-5">
+                        <div className="ils-dashboard-modal-header flex items-center justify-between gap-4">
                             <h2 className="text-lg font-semibold text-brand-text">
                                 Delete Selected Users
                             </h2>
@@ -1467,13 +1436,13 @@ export default function Users() {
                                 onClick={closeBulkDeleteModal}
                                 disabled={bulkDeleting}
                                 aria-label="Close modal"
-                                className="rounded-lg p-2 text-brand-neutral transition hover:bg-brand-surface-muted hover:text-brand-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-modal-close"
                             >
                                 <X className="h-5 w-5" />
                             </button>
                         </div>
 
-                        <div className="px-6 py-6">
+                        <div className="ils-dashboard-modal-body">
                             <p className="text-sm leading-6 text-brand-muted">
                                 Are you sure you want to delete{' '}
                                 <span className="font-semibold text-brand-text">
@@ -1487,12 +1456,12 @@ export default function Users() {
                             </p>
                         </div>
 
-                        <div className="flex justify-end gap-3 border-t border-brand-border px-6 py-4">
+                        <div className="ils-dashboard-modal-footer">
                             <button
                                 type="button"
                                 onClick={closeBulkDeleteModal}
                                 disabled={bulkDeleting}
-                                className="rounded-lg border border-brand-border px-4 py-2.5 text-sm font-medium text-brand-muted transition hover:bg-brand-surface-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-button ils-dashboard-button--secondary"
                             >
                                 Cancel
                             </button>
@@ -1501,7 +1470,7 @@ export default function Users() {
                                 type="button"
                                 onClick={handleConfirmBulkDelete}
                                 disabled={bulkDeleting}
-                                className="inline-flex items-center gap-2 rounded-lg bg-brand-danger px-4 py-2.5 text-sm font-medium text-brand-inverse transition hover:bg-brand-danger disabled:cursor-not-allowed disabled:opacity-50"
+                                className="ils-dashboard-button ils-dashboard-button--danger"
                             >
                                 {bulkDeleting && (
                                     <RefreshCw className="h-4 w-4 animate-spin" />

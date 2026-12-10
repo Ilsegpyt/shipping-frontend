@@ -7,6 +7,8 @@ import newsHeroImage from '../../../assets/website/news/06deaf3c-354a-4853-a3d6-
 
 import contentService from '../../../services/publicContentService';
 import { cleanImageUrl, cleanHtmlImages, prioritizeContentImages } from '../../../utils/mediaUrl';
+import { sanitizeCmsHtml } from '../../../utils/sanitizeCmsHtml';
+import { CmsSeo } from '../../../seo/Seo';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
@@ -140,6 +142,7 @@ export default function NewsDetails() {
 
     return (
         <main className="min-h-screen bg-brand-surface">
+            <CmsSeo content={content} article />
             <SharedCmsPageHero label="Media Room" title={content.title} image={newsHeroImage} />
 
             {/* ==================== Article ==================== */}
@@ -162,9 +165,9 @@ export default function NewsDetails() {
                                 {date && <><span aria-hidden="true">·</span><time dateTime={content.publishedAt}>{date}</time></>}
                             </div>
                             <div
-                                className="prose prose-slate max-w-3xl prose-p:text-base prose-p:leading-8 prose-p:text-brand-muted sm:prose-p:text-sm"
+                                className="prose prose-slate max-w-3xl text-paragraph"
                                 dangerouslySetInnerHTML={{
-                                    __html: prioritizeContentImages(cleanHtmlImages(content.body, API_BASE_URL)),
+                                    __html: sanitizeCmsHtml(prioritizeContentImages(cleanHtmlImages(sanitizeCmsHtml(content.body), API_BASE_URL))),
                                 }}
                             />
 
